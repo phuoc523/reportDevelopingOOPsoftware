@@ -8,6 +8,23 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RolePermissionsTest {
     @Test
+    void effectiveGrantUnionAgreesWithSinglePermissionChecks() {
+        var roles = Role.values();
+        for (int mask = 0; mask < (1 << roles.length); mask++) {
+            var assigned = java.util.EnumSet.noneOf(Role.class);
+            for (int i = 0; i < roles.length; i++) {
+                if ((mask & (1 << i)) != 0) assigned.add(roles[i]);
+            }
+            for (Set<Permission> grants : java.util.List.of(Set.<Permission>of(),
+                Set.of(Permission.MACHINE_CONFIGURE, Permission.REFUND_APPROVE, Permission.TENANT_MANAGE))) {
+                var effective = RolePermissions.effectivePermissions(assigned, grants);
+                for (var permission : Permission.values()) {
+                    assertEquals(RolePermissions.allowed(assigned, grants, permission), effective.contains(permission));
+                }
+            }
+        }
+    }
+    @Test
     void pendingStaffHasNoEffectiveOperationalRoleGrantsOrScopes() {
         User user = new User("staff", "staff@example.com", "hash", "Staff", Role.OPERATIONS_MANAGER);
         user.setTenantId(9L);

@@ -70,10 +70,16 @@ public final class RolePermissions {
     }
 
     public static Set<Permission> effectivePermissions(Set<Role> roles, Set<Permission> explicitGrants) {
-        EnumSet<Permission> effective = EnumSet.noneOf(Permission.class);
-        for (Permission permission : Permission.values()) {
-            if (allowed(roles, explicitGrants, permission)) effective.add(permission);
+        if (roles.contains(Role.PLATFORM_SUPER_ADMIN)) {
+            return Set.copyOf(MATRIX.get(Role.PLATFORM_SUPER_ADMIN));
         }
+        EnumSet<Permission> effective = EnumSet.noneOf(Permission.class);
+        for (Role role : roles) {
+            effective.addAll(MATRIX.getOrDefault(role, Set.of()));
+        }
+        effective.removeAll(HIGH_RISK);
+        if (explicitGrants != null) effective.addAll(explicitGrants);
+        effective.removeAll(PLATFORM_ONLY);
         return Set.copyOf(effective);
     }
 
