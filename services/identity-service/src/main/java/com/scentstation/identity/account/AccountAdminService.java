@@ -6,7 +6,6 @@ import com.scentstation.identity.dto.SearchPage;
 import com.scentstation.identity.entity.Role;
 import com.scentstation.identity.entity.User;
 import com.scentstation.identity.rbac.AccessPolicy;
-import com.scentstation.identity.rbac.AccountPrincipal;
 import com.scentstation.identity.rbac.Permission;
 import com.scentstation.identity.rbac.RolePermissions;
 import com.scentstation.identity.repository.UserRepository;
@@ -150,8 +149,6 @@ public class AccountAdminService {
     public AccountResponse roles(Long id, Roles r, boolean platform) {
         User u = target(id, platform, true);
         checkRoles(r.roles(), platform);
-        if (!platform && !BRAND_ASSIGNABLE.containsAll(r.roles()))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cannot assign privileged role");
         if (r.roles().contains(Role.PLATFORM_SUPER_ADMIN) && u.getTenantId() != null)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Platform role requires platform account");
         if (!r.roles().contains(Role.PLATFORM_SUPER_ADMIN) && u.getTenantId() == null)

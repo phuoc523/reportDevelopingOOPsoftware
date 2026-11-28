@@ -77,10 +77,8 @@ public class AuthService {
         user.setLocked(false);
         user.setPendingApproval(true);
         user = users.save(user);
-        if (audit != null) {
-            audit.record(user.getId(), request.tenantId(), "STAFF_REGISTRATION_REQUESTED", "USER",
-                user.getId().toString(), null, request.requestedRole().name());
-        }
+        audit.record(user.getId(), request.tenantId(), "STAFF_REGISTRATION_REQUESTED", "USER",
+            user.getId().toString(), null, request.requestedRole().name());
         return new StaffRegisterResponse(
             user.getId(), user.getUsername(), request.tenantId(), request.requestedRole().name(),
             "PENDING_APPROVAL",
@@ -104,10 +102,8 @@ public class AuthService {
         user.setLocked(false);
         user.setPendingApproval(false);
         user = users.save(user);
-        if (audit != null) {
-            audit.record(user.getId(), null, "STAFF_ACCOUNT_REGISTERED", "USER",
-                user.getId().toString(), null, "UNASSIGNED_STAFF");
-        }
+        audit.record(user.getId(), null, "STAFF_ACCOUNT_REGISTERED", "USER",
+            user.getId().toString(), null, "UNASSIGNED_STAFF");
         return response(user);
     }
 
@@ -131,10 +127,8 @@ public class AuthService {
         user.setRoles(Set.of(request.requestedRole()));
         user.setPendingApproval(true);
         users.save(user);
-        if (audit != null) {
-            audit.record(user.getId(), request.tenantId(), "STAFF_ROLE_REQUEST_SUBMITTED", "USER",
-                user.getId().toString(), null, request.requestedRole().name());
-        }
+        audit.record(user.getId(), request.tenantId(), "STAFF_ROLE_REQUEST_SUBMITTED", "USER",
+            user.getId().toString(), null, request.requestedRole().name());
         return new StaffRegisterResponse(
             user.getId(), user.getUsername(), request.tenantId(), request.requestedRole().name(),
             "PENDING_APPROVAL",
@@ -161,10 +155,8 @@ public class AuthService {
         }
         user.setUsername(nextUsername);
         users.save(user);
-        if (audit != null) {
-            audit.record(actor.id(), actor.tenantId(), "USERNAME_CHANGED_SELF", "USER",
-                actor.id().toString(), previousUsername, nextUsername);
-        }
+        audit.record(actor.id(), actor.tenantId(), "USERNAME_CHANGED_SELF", "USER",
+            actor.id().toString(), previousUsername, nextUsername);
         return response(user);
     }
 
@@ -178,10 +170,8 @@ public class AuthService {
         }
         user.setPassword(passwordEncoder.encode(request.newPassword()));
         users.save(user);
-        if (audit != null) {
-            audit.record(actor.id(), actor.tenantId(), "PASSWORD_CHANGED_SELF", "USER",
-                actor.id().toString(), null, "bcrypt-hash-updated");
-        }
+        audit.record(actor.id(), actor.tenantId(), "PASSWORD_CHANGED_SELF", "USER",
+            actor.id().toString(), null, "bcrypt-hash-updated");
     }
 
     @Transactional
@@ -205,16 +195,16 @@ public class AuthService {
         loginAttempts.reserve(candidate.map(User::getId).orElse(null), username);
         User user = candidate
             .orElseThrow(() -> {
-                if (audit != null) audit.authAttempt(null, null, null, false);
+                audit.authAttempt(null, null, false);
                 return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid username or password");
             });
         if (!user.isActive() || user.isLocked() || !passwordEncoder.matches(request.password(), user.getPassword())
             || (user.getTenantId() != null
                 && tenantRepository.findStatusById(user.getTenantId()).orElse(null) != Tenant.Status.ACTIVE)) {
-            if (audit != null) audit.authAttempt(user.getId(), user.getTenantId(), null, false);
+            audit.authAttempt(user.getId(), user.getTenantId(), false);
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid username or password");
         }
-        if (audit != null) audit.authAttempt(user.getId(), user.getTenantId(), null, true);
+        audit.authAttempt(user.getId(), user.getTenantId(), true);
         return response(user);
     }
 
@@ -224,7 +214,7 @@ public class AuthService {
         User user = users.findByIdForUpdate(actor.id()).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid session"));
         user.revokeSessions(); // Revokes all previously issued JWTs for this account.
-        if (audit != null) audit.record(actor.id(), actor.tenantId(), "LOGOUT", "USER",
+        audit.record(actor.id(), actor.tenantId(), "LOGOUT", "USER",
             actor.id().toString(), null, "tokens-revoked");
     }
 

@@ -24,10 +24,22 @@ Lệnh chạy Maven với Java 21 trong container giới hạn 2 CPU và 2 GiB, 
 | `GET /api/auth/me` | Trả về vai trò và quyền đang có hiệu lực. |
 | `POST /api/auth/change-username`, `change-password`, `logout` | Quản lý thông tin và phiên. |
 
-Quản trị viên xử lý yêu cầu theo các route `approve-registration` và `reject-registration` trên tài nguyên tài khoản. Tài khoản chờ duyệt có vai trò hiệu lực `STAFF`, quyền và phạm vi vận hành rỗng. Quản trị viên vẫn xem được vai trò được đề nghị trong danh sách tài khoản. Khi duyệt, phiên chờ duyệt bị thu hồi và nhân viên đăng nhập lại để nhận quyền. Khi từ chối, tài khoản bị khóa và yêu cầu vai trò, quyền tường minh, phạm vi máy và địa điểm bị gỡ.
+Quản trị viên xử lý yêu cầu qua `POST /api/brand/users/{id}/approve`, `POST /api/brand/users/{id}/reject` hoặc các route tương ứng dưới `/api/platform/users`. Tài khoản chờ duyệt có vai trò hiệu lực `STAFF`, quyền và phạm vi vận hành rỗng. Quản trị viên vẫn xem được vai trò được đề nghị trong danh sách tài khoản. Khi duyệt, phiên chờ duyệt bị thu hồi và nhân viên đăng nhập lại để nhận quyền. Khi từ chối, tài khoản bị khóa và yêu cầu vai trò, quyền tường minh, phạm vi máy và địa điểm bị gỡ.
+
+Identity giới hạn 8 lượt đăng nhập trong 5 phút theo tài khoản, tính cả lượt thành công. Yêu cầu quá hạn mức trả `429` và `Retry-After`. Khi Redis không khả dụng, đăng nhập trả `503`. Đổi mật khẩu và đăng xuất thu hồi toàn bộ JWT cũ của tài khoản.
 
 JWT được ký bằng secret đã cấu hình. Identity đối chiếu chữ ký, thời hạn, định danh tài khoản và phiên bản phiên với trạng thái hiện hành. Sau khi triển khai, người dùng có JWT cũ thiếu `userId` cần đăng nhập lại một lần. Dữ liệu duyệt, trạng thái khóa, vai trò và phạm vi đến từ Identity. Các dịch vụ nội bộ lấy principal qua `POST /internal/auth/introspect` với bearer token và khóa liên dịch vụ.
 
 ## Phạm vi thương hiệu và Redis
 
 Identity đối chiếu trạng thái tenant từ MySQL trên các yêu cầu xác thực có tenant. Cache Redis lưu snapshot hồ sơ hiển thị theo mã định danh tenant. Gateway dùng Redis để đếm yêu cầu theo principal đã xác minh hoặc địa chỉ kết nối cho người dùng ẩn danh. Xem [hành vi của Gateway](redis/gateway.md), [quy ước API](api-conventions.md) và [UML Identity](../architecture/identity-service/README.md).
+
+## Tìm kiếm và phân trang
+
+Dùng `GET /api/platform/users/search` hoặc `GET /api/brand/users/search` với `q`, `role`, `active`, `locked`, `pendingApproval` và `tenantId` tùy chọn. Dùng `GET /api/audit/search` với `q`, `action`, `outcome`, `targetType`, `actorId`, `tenantId`, `from` và `to` tùy chọn. Khoảng thời gian Audit tính từ `from` và loại trừ `to`, theo ISO 8601.
+
+Các API tìm kiếm trả về `items`, `page`, `size`, `totalElements` và `totalPages`. Trang bắt đầu từ 0, mặc định 25 và tối đa 100 mục. Các API danh sách cũ tiếp tục trả về mảng.
+
+## Tích hợp
+
+Sau khi nhóm duyệt và tích hợp nhánh cleanup, thành viên đồng bộ nhánh làm việc bằng Git và dùng lại lệnh khởi động hiện tại. Với stack Docker Compose đang chạy, cập nhật hai image bằng `docker compose up -d --build identity-service api-gateway` và chạy smoke test theo hướng dẫn trên. Background service và thông tin cấu hình vẫn lấy từ stack hiện hành.

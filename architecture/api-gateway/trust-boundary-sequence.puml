@@ -9,18 +9,25 @@ title API GATEWAY - TRUST BOUNDARY FILTER AS-IS
 
 actor Client
 participant "GatewayTrustBoundaryFilter" as Filter
+participant "GatewayRateLimitFilter" as Limiter
+database Redis
 participant "Route chain" as Chain
 participant "Downstream service" as Service
 
 Client -> Filter : request(path, headers)
+Filter -> Filter : generate UUID requestId and prepare access log
 alt URL chứa segment "internal"
   Filter --> Client : 403 Forbidden
 else public route
-  Filter -> Filter : generate UUID requestId
   Filter -> Filter : remove exact RESERVED headers
   Filter -> Filter : remove x-verified-* / x-internal-* / x-authenticated-*
   Filter -> Filter : replace X-Request-Id
-  Filter -> Chain : sanitized request
+  Filter -> Limiter : sanitized request
+  Limiter -> Redis : increment principal or IP counter by API group
+  break rate limit or dependency unavailable
+    Limiter --> Client : 429 Retry-After or 503
+  end
+  Limiter -> Chain : admitted request
   Chain -> Service : routed request
   Service --> Chain : response
   Chain --> Filter : response

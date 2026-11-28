@@ -27,8 +27,8 @@ public class AuditService {
         repository.save(new AuditEvent(actorId, tenantId, action, type, targetId, "SUCCESS", before, after));
     }
 
-    public void authAttempt(Long actorId, Long tenantId, String username, boolean successful) {
-        // Never log raw credentials; usernames here are deliberately omitted from targetId.
+    public void authAttempt(Long actorId, Long tenantId, boolean successful) {
+        // The user ID is sufficient to correlate a login event.
         repository.save(new AuditEvent(actorId, tenantId, "LOGIN", "USER", actorId == null ? "unknown" : actorId.toString(),
             successful ? "SUCCESS" : "FAILURE", null, null));
     }
