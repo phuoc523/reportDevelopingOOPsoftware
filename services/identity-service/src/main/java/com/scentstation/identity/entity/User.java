@@ -4,6 +4,7 @@ import com.scentstation.identity.rbac.Permission;
 import jakarta.persistence.*;
 import java.util.HashSet;
 import java.util.Set;
+import org.hibernate.annotations.BatchSize;
 
 @Entity
 @Table(name = "users")
@@ -33,23 +34,27 @@ public class User {
     private long tokenVersion = 0;
 
     @ElementCollection(fetch = FetchType.EAGER)
+    @BatchSize(size = 32)
     @CollectionTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"),
         uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "role_name"}))
     @Enumerated(EnumType.STRING) @Column(name = "role_name", nullable = false, length = 48)
     private Set<Role> roles = new HashSet<>();
 
     @ElementCollection(fetch = FetchType.EAGER)
+    @BatchSize(size = 32)
     @CollectionTable(name = "user_permission_grants", joinColumns = @JoinColumn(name = "user_id"),
         uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "permission_name"}))
     @Enumerated(EnumType.STRING) @Column(name = "permission_name", nullable = false, length = 64)
     private Set<Permission> permissionGrants = new HashSet<>();
 
     @ElementCollection(fetch = FetchType.EAGER)
+    @BatchSize(size = 32)
     @CollectionTable(name = "user_location_scopes", joinColumns = @JoinColumn(name = "user_id"))
     @Column(name = "location_id", nullable = false)
     private Set<Long> locationIds = new HashSet<>();
 
     @ElementCollection(fetch = FetchType.EAGER)
+    @BatchSize(size = 32)
     @CollectionTable(name = "user_machine_scopes", joinColumns = @JoinColumn(name = "user_id"))
     @Column(name = "machine_id", nullable = false)
     private Set<Long> machineIds = new HashSet<>();
