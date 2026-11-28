@@ -17,11 +17,14 @@ import com.scentstation.identity.rbac.AccessPolicy;
 import com.scentstation.identity.rbac.RolePermissions;
 import com.scentstation.identity.tenant.Tenant;
 import com.scentstation.identity.tenant.TenantRepository;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +42,8 @@ public class AuthService {
     private final AccessPolicy access;
     private final TenantRepository tenantRepository;
     private final LoginAttemptSecurity loginAttempts;
+    @Autowired(required = false)
+    private ObservationRegistry observations = ObservationRegistry.NOOP;
 
     public AuthService(UserRepository users, PasswordEncoder encoder, JwtService jwt,
                        AuditService audit, AccessPolicy access, TenantRepository tenantRepository,
@@ -190,6 +195,10 @@ public class AuthService {
     }
 
     public AuthResponse login(LoginRequest request) {
+        return Observation.createNotStarted("identity.login", observations).observe(() -> authenticate(request));
+    }
+
+    private AuthResponse authenticate(LoginRequest request) {
         String username = request.username().trim();
         var candidate = users.findByUsername(username);
         loginAttempts.reserve(candidate.map(User::getId).orElse(null), username);
