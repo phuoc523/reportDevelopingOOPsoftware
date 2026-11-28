@@ -1,6 +1,7 @@
 package com.scentstation.identity.account;
 
 import com.scentstation.identity.account.AccountRequests.*;
+import com.scentstation.identity.dto.SearchPage;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -28,6 +29,22 @@ public class AdminUserController {
     @GetMapping("/brand/users")
     @PreAuthorize("@accessPolicy.has('BRAND_USER_MANAGE')")
     public List<AccountResponse> listBrand() { return service.list(false, null); }
+
+    @GetMapping("/platform/users/search")
+    @PreAuthorize("@accessPolicy.platform()")
+    public SearchPage<AccountResponse> searchPlatform(@RequestParam(required = false) Long tenantId,
+        @ModelAttribute AccountSearch filters, @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "25") int size) {
+        return service.search(true, tenantId, filters, page, size);
+    }
+
+    @GetMapping("/brand/users/search")
+    @PreAuthorize("@accessPolicy.has('BRAND_USER_MANAGE')")
+    public SearchPage<AccountResponse> searchBrand(@RequestParam(required = false) Long tenantId,
+        @ModelAttribute AccountSearch filters, @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "25") int size) {
+        return service.search(false, tenantId, filters, page, size);
+    }
 
     @GetMapping("/platform/users/{id}")
     @PreAuthorize("@accessPolicy.platform()")

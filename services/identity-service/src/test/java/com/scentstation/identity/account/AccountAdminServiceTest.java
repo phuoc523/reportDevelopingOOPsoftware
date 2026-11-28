@@ -53,7 +53,7 @@ class AccountAdminServiceTest {
     @Test void brandAdminCannotGrantHighRiskAction() {
         brandAdmin();
         User user = technician(1L);
-        when(users.findById(15L)).thenReturn(Optional.of(user));
+        when(users.findByIdForUpdate(15L)).thenReturn(Optional.of(user));
         assertThrows(ResponseStatusException.class, () -> service.grants(15L,
             new Grants(Set.of(Permission.REFUND_APPROVE)), false));
         assertTrue(user.getPermissionGrants().isEmpty());
@@ -63,7 +63,7 @@ class AccountAdminServiceTest {
     @Test void brandAdminCannotAssignPlatformRole() {
         brandAdmin();
         User user = technician(1L);
-        when(users.findById(15L)).thenReturn(Optional.of(user));
+        when(users.findByIdForUpdate(15L)).thenReturn(Optional.of(user));
         assertThrows(ResponseStatusException.class, () -> service.roles(15L,
             new Roles(Set.of(Role.PLATFORM_SUPER_ADMIN)), false));
         assertEquals(Set.of(Role.TECHNICIAN), user.getRoles());
@@ -73,7 +73,7 @@ class AccountAdminServiceTest {
     @Test void brandAdminCannotChangeAnotherTenantsScope() {
         brandAdmin();
         User user = technician(2L);
-        when(users.findById(15L)).thenReturn(Optional.of(user));
+        when(users.findByIdForUpdate(15L)).thenReturn(Optional.of(user));
         assertThrows(ResponseStatusException.class, () -> service.scopes(15L,
             new Scopes(Set.of(42L), Set.of(99L)), false));
         verifyNoInteractions(audit);
@@ -82,7 +82,7 @@ class AccountAdminServiceTest {
     @Test void platformAdminMayExplicitlyGrantDiagnosticSpray() {
         platformAdmin();
         User user = technician(1L);
-        when(users.findById(15L)).thenReturn(Optional.of(user));
+        when(users.findByIdForUpdate(15L)).thenReturn(Optional.of(user));
         var result = service.grants(15L, new Grants(Set.of(Permission.DIAGNOSTIC_SPRAY)), true);
         assertEquals(Set.of(Permission.DIAGNOSTIC_SPRAY), result.explicitGrants());
         verify(audit).record(eq(1L), eq(1L), eq("GRANTS_CHANGED"), eq("USER"),
@@ -92,7 +92,7 @@ class AccountAdminServiceTest {
     @Test void lockingUserRevokesExistingTokenVersion() {
         brandAdmin();
         User user = technician(1L);
-        when(users.findById(15L)).thenReturn(Optional.of(user));
+        when(users.findByIdForUpdate(15L)).thenReturn(Optional.of(user));
         long tokenVersion = user.getTokenVersion();
         service.status(15L, new Status(true, true), false);
         assertTrue(user.isLocked());

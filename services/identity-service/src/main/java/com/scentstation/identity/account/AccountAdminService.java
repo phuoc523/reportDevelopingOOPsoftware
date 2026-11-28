@@ -2,6 +2,7 @@ package com.scentstation.identity.account;
 
 import com.scentstation.identity.account.AccountRequests.*;
 import com.scentstation.identity.audit.AuditService;
+import com.scentstation.identity.dto.SearchPage;
 import com.scentstation.identity.entity.Role;
 import com.scentstation.identity.entity.User;
 import com.scentstation.identity.rbac.AccessPolicy;
@@ -35,11 +36,6 @@ public class AccountAdminService {
         this.access = access; this.audit = audit;
     }
 
-    private User get(Long id) {
-        return users.findById(id).orElseThrow(() ->
-            new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
-    }
-
     private void requireAdmin(boolean platform) {
         if (platform ? !access.platform() : !access.has(Permission.BRAND_USER_MANAGE))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Administrator permission required");
@@ -65,9 +61,10 @@ public class AccountAdminService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Platform administrator must have a single platform role");
     }
 
-    private User target(Long id, boolean platform) {
+    private User target(Long id, boolean platform, boolean forUpdate) {
         requireAdmin(platform);
-        User target = get(id);
+        User target = (forUpdate ? users.findByIdForUpdate(id) : users.findById(id)).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
         if (!platform && !Objects.equals(access.current().tenantId(), target.getTenantId()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cannot manage another tenant");
         if (!platform) tenants.requireActive(target.getTenantId());
@@ -109,12 +106,20 @@ public class AccountAdminService {
     }
 
     public AccountResponse detail(Long id, boolean platform) {
-        return AccountResponse.from(target(id, platform));
+        return AccountResponse.from(target(id, platform, false));
+    }
+
+    @Transactional(readOnly = true)
+    public SearchPage<AccountResponse> search(boolean platform, Long requestedTenantId,
+                                             AccountSearch filters, int page, int size) {
+        Long tenantId = effectiveTenant(requestedTenantId, platform);
+        var result = users.findAll(filters.within(tenantId), SearchPage.request(page, size, "id"));
+        return SearchPage.from(result.map(AccountResponse::from));
     }
 
     @Transactional
     public AccountResponse updateProfile(Long id, Profile r, boolean platform) {
-        User u = target(id, platform);
+        User u = target(id, platform, true);
         String email = r.email().trim().toLowerCase(Locale.ROOT);
         if (!u.getEmail().equals(email) && users.existsByEmail(email)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already exists");
@@ -143,7 +148,7 @@ public class AccountAdminService {
 
     @Transactional
     public AccountResponse roles(Long id, Roles r, boolean platform) {
-        User u = target(id, platform);
+        User u = target(id, platform, true);
         checkRoles(r.roles(), platform);
         if (!platform && !BRAND_ASSIGNABLE.containsAll(r.roles()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cannot assign privileged role");
@@ -161,7 +166,7 @@ public class AccountAdminService {
 
     @Transactional
     public AccountResponse grants(Long id, Grants r, boolean platform) {
-        User u = target(id, platform);
+        User u = target(id, platform, true);
         if (r.permissions().stream().anyMatch(RolePermissions::isPlatformOnly))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Platform privileges are role-controlled, not delegated");
         if (!platform && r.permissions().stream().anyMatch(p -> !RolePermissions.mayBrandDelegate(p)))
@@ -174,7 +179,7 @@ public class AccountAdminService {
 
     @Transactional
     public AccountResponse status(Long id, Status r, boolean platform) {
-        User u = target(id, platform);
+        User u = target(id, platform, true);
         if (u.getId().equals(access.current().id()) && (!r.active() || r.locked()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot deactivate or lock own account");
         if (u.isActive() != r.active()) u.setActive(r.active());
@@ -186,7 +191,7 @@ public class AccountAdminService {
 
     @Transactional
     public AccountResponse scopes(Long id, Scopes r, boolean platform) {
-        User u = target(id, platform);
+        User u = target(id, platform, true);
         u.setLocationIds(validIds(r.locationIds()));
         u.setMachineIds(validIds(r.machineIds()));
         audit.record(access.current().id(), u.getTenantId(), "SCOPES_CHANGED", "USER", id(u), null, "updated");
@@ -195,7 +200,7 @@ public class AccountAdminService {
 
     @Transactional
     public void resetPassword(Long id, Password r, boolean platform) {
-        User u = target(id, platform);
+        User u = target(id, platform, true);
         Set<Role> targetRoles = RolePermissions.effectiveRoles(u.getRoles(), u.getRole());
         if (targetRoles.contains(Role.CUSTOMER)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
@@ -207,7 +212,7 @@ public class AccountAdminService {
 
     @Transactional
     public AccountResponse approveRegistration(Long id, boolean platform) {
-        User u = target(id, platform);
+        User u = target(id, platform, true);
         if (!u.isPendingApproval()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Tài khoản này không ở trạng thái chờ phê duyệt.");
         }
@@ -222,7 +227,7 @@ public class AccountAdminService {
 
     @Transactional
     public AccountResponse rejectRegistration(Long id, boolean platform) {
-        User u = target(id, platform);
+        User u = target(id, platform, true);
         if (!u.isPendingApproval()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Tài khoản này không ở trạng thái chờ phê duyệt.");
         }
