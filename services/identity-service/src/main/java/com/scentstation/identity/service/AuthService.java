@@ -38,12 +38,15 @@ public class AuthService {
     private final AuditService audit;
     private final AccessPolicy access;
     private final TenantRepository tenantRepository;
+    private final LoginAttemptSecurity loginAttempts;
 
     public AuthService(UserRepository users, PasswordEncoder encoder, JwtService jwt,
-                       AuditService audit, AccessPolicy access, TenantRepository tenantRepository) {
+                       AuditService audit, AccessPolicy access, TenantRepository tenantRepository,
+                       LoginAttemptSecurity loginAttempts) {
         this.users = users; this.passwordEncoder = encoder;
         this.jwtService = jwt; this.audit = audit; this.access = access;
         this.tenantRepository = tenantRepository;
+        this.loginAttempts = loginAttempts;
     }
 
     public List<PublicTenantSummary> listActiveTenants() {
@@ -143,7 +146,7 @@ public class AuthService {
     @Transactional
     public AuthResponse changeOwnUsername(ChangeUsernameRequest request) {
         var actor = access.current();
-        User user = users.findById(actor.id()).orElseThrow(() ->
+        User user = users.findByIdForUpdate(actor.id()).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid session"));
         String nextUsername = request.newUsername().trim();
         if (nextUsername.length() < 3 || nextUsername.length() > 80 || nextUsername.chars().anyMatch(Character::isWhitespace)) {
@@ -168,7 +171,7 @@ public class AuthService {
     @Transactional
     public void changeOwnPassword(ChangePasswordRequest request) {
         var actor = access.current();
-        User user = users.findById(actor.id()).orElseThrow(() ->
+        User user = users.findByIdForUpdate(actor.id()).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid session"));
         if (!passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mật khẩu hiện tại không đúng.");
@@ -197,12 +200,17 @@ public class AuthService {
     }
 
     public AuthResponse login(LoginRequest request) {
-        User user = users.findByUsername(request.username().trim())
+        String username = request.username().trim();
+        var candidate = users.findByUsername(username);
+        loginAttempts.reserve(candidate.map(User::getId).orElse(null), username);
+        User user = candidate
             .orElseThrow(() -> {
                 if (audit != null) audit.authAttempt(null, null, null, false);
                 return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid username or password");
             });
-        if (!user.isActive() || user.isLocked() || !passwordEncoder.matches(request.password(), user.getPassword())) {
+        if (!user.isActive() || user.isLocked() || !passwordEncoder.matches(request.password(), user.getPassword())
+            || (user.getTenantId() != null
+                && tenantRepository.findStatusById(user.getTenantId()).orElse(null) != Tenant.Status.ACTIVE)) {
             if (audit != null) audit.authAttempt(user.getId(), user.getTenantId(), null, false);
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid username or password");
         }
@@ -213,7 +221,7 @@ public class AuthService {
     @Transactional
     public void logout() {
         var actor = access.current();
-        User user = users.findById(actor.id()).orElseThrow(() ->
+        User user = users.findByIdForUpdate(actor.id()).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid session"));
         user.revokeSessions(); // Revokes all previously issued JWTs for this account.
         if (audit != null) audit.record(actor.id(), actor.tenantId(), "LOGOUT", "USER",

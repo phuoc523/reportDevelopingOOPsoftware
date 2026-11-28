@@ -2,13 +2,19 @@ package com.scentstation.identity.tenant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.scentstation.identity.service.LoginAttemptSecurity;
 import java.time.Duration;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -64,5 +70,18 @@ class RedisTenantProfileCacheIntegrationTest {
         Thread.sleep(250);
 
         assertNull(cache.get(profile.id()));
+    }
+
+    @Test
+    void loginBudgetStopsAtEightReservationsAndReportsExpiry() {
+        var limiter = new LoginAttemptSecurity(redis);
+        String username = UUID.randomUUID().toString();
+        for (int i = 0; i < 8; i++) {
+            limiter.reserve(null, username);
+        }
+        var failure = assertThrows(ResponseStatusException.class, () -> limiter.reserve(null, username));
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, failure.getStatusCode());
+        long seconds = Long.parseLong(failure.getHeaders().getFirst("Retry-After"));
+        assertTrue(seconds > 0 && seconds <= 300);
     }
 }

@@ -37,7 +37,8 @@ class AuthServiceTest {
         passwordEncoder = mock(PasswordEncoder.class);
         jwtService = mock(JwtService.class);
         authService = new AuthService(users, passwordEncoder, jwtService,
-                mock(AuditService.class), mock(AccessPolicy.class), mock(TenantRepository.class));
+                mock(AuditService.class), mock(AccessPolicy.class), mock(TenantRepository.class),
+                mock(LoginAttemptSecurity.class));
     }
 
     @Test
@@ -124,7 +125,7 @@ class AuthServiceTest {
         var access = mock(AccessPolicy.class);
         var tenants = mock(TenantRepository.class);
         authService = new AuthService(users, passwordEncoder, jwtService,
-                mock(AuditService.class), access, tenants);
+                mock(AuditService.class), access, tenants, mock(LoginAttemptSecurity.class));
         User user = new User("operator", "operator@example.com", "hash", "Operator", Role.OPERATIONS_MANAGER);
         user.setTenantId(9L);
         when(access.current()).thenReturn(new AccountPrincipal(7L, "operator", 9L,
