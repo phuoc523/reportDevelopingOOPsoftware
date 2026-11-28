@@ -39,7 +39,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/internal/auth/introspect").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/auth/logout").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
-                .requestMatchers(HttpMethod.GET, "/api/audit/recent").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/audit/recent", "/api/audit/search").authenticated()
                 .requestMatchers("/api/platform/**").hasRole("PLATFORM_SUPER_ADMIN")
                 // Brand controllers enforce fine-grained permissions with @PreAuthorize/service checks.
                 .requestMatchers("/api/brand/**").authenticated()
