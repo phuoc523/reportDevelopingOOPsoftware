@@ -6,6 +6,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,6 +15,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.http.server.PathContainer;
 import org.springframework.http.server.PathContainer.PathSegment;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
@@ -58,10 +60,7 @@ public class GatewayRateLimitFilter implements GlobalFilter, Ordered {
         if (!enabled || shouldBypass(exchange)) {
             return chain.filter(exchange);
         }
-        String path = exchange.getRequest().getPath().pathWithinApplication().elements().stream()
-            .map(element -> element instanceof PathSegment segment ? segment.valueToMatch() : element.value())
-            .collect(Collectors.joining());
-        Group group = Group.forPath(path);
+        Group group = Group.forPath(exchange.getRequest().getPath().pathWithinApplication().elements());
         long limit = Math.min(requestLimit, group.ceiling);
         return identityResolver.resolve(exchange)
                 .flatMap(identity -> store.increment(redisKey(group, identity), window))
@@ -88,7 +87,7 @@ public class GatewayRateLimitFilter implements GlobalFilter, Ordered {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
                     .digest(identity.getBytes(StandardCharsets.UTF_8));
-            return KEY_PREFIX + group.name().toLowerCase(Locale.ROOT) + ":" + HexFormat.of().formatHex(digest);
+            return group.keyPrefix + HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is required for rate-limit key hashing", exception);
         }
@@ -111,20 +110,36 @@ public class GatewayRateLimitFilter implements GlobalFilter, Ordered {
         AUTHENTICATION(30), ADMINISTRATION(60), DEFAULT(Long.MAX_VALUE);
 
         private final long ceiling;
+        private final String keyPrefix;
 
-        Group(long ceiling) { this.ceiling = ceiling; }
-
-        static Group forPath(String path) {
-            if (inNamespace(path, "/api/auth")) return AUTHENTICATION;
-            if (inNamespace(path, "/api/admin") || inNamespace(path, "/api/platform")
-                || inNamespace(path, "/api/brand") || inNamespace(path, "/api/audit")) {
-                return ADMINISTRATION;
-            }
-            return DEFAULT;
+        Group(long ceiling) {
+            this.ceiling = ceiling;
+            this.keyPrefix = KEY_PREFIX + name().toLowerCase(Locale.ROOT) + ":";
         }
 
-        private static boolean inNamespace(String path, String prefix) {
-            return path.equals(prefix) || path.startsWith(prefix + "/");
+        static Group forPath(List<PathContainer.Element> elements) {
+            if (elements.size() < 2 || !(elements.get(1) instanceof PathSegment root)) return DEFAULT;
+            String prefix = root.valueToMatch();
+            if ("api".equals(prefix)) {
+                if (elements.size() < 4 || !(elements.get(3) instanceof PathSegment namespace)) return DEFAULT;
+                return classify(namespace.valueToMatch());
+            }
+            if (!prefix.startsWith("api/")) return DEFAULT;
+            // Preserve behavior for decoded separators inside a segment.
+            String decoded = elements.stream()
+                .map(element -> element instanceof PathSegment segment ? segment.valueToMatch() : element.value())
+                .collect(Collectors.joining());
+            return decoded.startsWith("/api/") ? classify(decoded.substring(5)) : DEFAULT;
+        }
+
+        private static Group classify(String namespace) {
+            int separator = namespace.indexOf('/');
+            String name = separator < 0 ? namespace : namespace.substring(0, separator);
+            return switch (name) {
+                case "auth" -> AUTHENTICATION;
+                case "admin", "platform", "brand", "audit" -> ADMINISTRATION;
+                default -> DEFAULT;
+            };
         }
     }
 }

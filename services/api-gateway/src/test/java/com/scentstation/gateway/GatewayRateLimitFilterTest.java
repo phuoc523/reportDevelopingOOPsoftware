@@ -126,4 +126,18 @@ class GatewayRateLimitFilterTest {
         assertTrue(admin.getResponse().getStatusCode() == null);
         assertTrue(!keys.get(0).equals(keys.get(1)));
     }
+
+    @Test
+    void matchesTheDecodedNamespaceWithoutMatchingLookalikePrefixes() {
+        var keys = new java.util.ArrayList<String>();
+        var filter = new GatewayRateLimitFilter(exchange -> Mono.just("identity:12:8"),
+            (key, window) -> { keys.add(key); return Mono.just(1L); }, true, 120, Duration.ofMinutes(1));
+        for (String path : java.util.List.of("/api/auth/login", "/api/%61uth/login", "/api/authentication")) {
+            var request = MockServerHttpRequest.method(org.springframework.http.HttpMethod.GET,
+                java.net.URI.create(path)).build();
+            filter.filter(MockServerWebExchange.from(request), ignored -> Mono.empty()).block();
+        }
+        assertEquals(keys.get(0), keys.get(1));
+        assertTrue(!keys.get(0).equals(keys.get(2)));
+    }
 }
