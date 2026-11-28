@@ -111,4 +111,19 @@ class GatewayRateLimitFilterTest {
 
         assertTrue(forwarded.get());
     }
+
+    @Test
+    void authenticationAndAdministrationUseIndependentBudgets() {
+        var keys = new java.util.ArrayList<String>();
+        var filter = new GatewayRateLimitFilter(exchange -> Mono.just("identity:12:8"),
+            (key, window) -> { keys.add(key); return Mono.just(31L); }, true, 120, Duration.ofMinutes(1));
+        var auth = MockServerWebExchange.from(MockServerHttpRequest.post("/api/auth/login").build());
+        var admin = MockServerWebExchange.from(MockServerHttpRequest.get("/api/brand/users/search").build());
+        filter.filter(auth, ignored -> Mono.error(new AssertionError("authentication ceiling"))).block();
+        filter.filter(admin, ignored -> Mono.empty()).block();
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, auth.getResponse().getStatusCode());
+        assertTrue(auth.getResponse().getBodyAsString().block().contains("RATE_LIMIT_EXCEEDED"));
+        assertTrue(admin.getResponse().getStatusCode() == null);
+        assertTrue(!keys.get(0).equals(keys.get(1)));
+    }
 }
