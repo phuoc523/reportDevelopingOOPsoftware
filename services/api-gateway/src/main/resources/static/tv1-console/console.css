@@ -17,8 +17,9 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .account { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 14px; }
 main { margin: 0; padding: 0; }
 h1 { font-size: clamp(24px,3vw,34px); margin: 4px 0; letter-spacing: -.03em; color: var(--green); }
-.eyebrow,.nav-caption { font-size: 11px; letter-spacing: .13em; font-weight: 700; color: #92733e; }
-.muted,footer,.sidebar-user { margin-top: auto; border-top: 1px solid rgba(255,255,255,.1); padding: 18px 6px 0; display: flex; gap: 10px; align-items: center; }
+.eyebrow { font-size: 11px; letter-spacing: .13em; font-weight: 700; color: #92733e; }
+.muted,footer { font-size: 13px; color: var(--muted); }
+.sidebar-user { margin-top: auto; border-top: 1px solid rgba(255,255,255,.1); padding: 18px 6px 0; display: flex; gap: 10px; align-items: center; }
 .sidebar-user>span { width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%; background: #d4b876; color: #1d2b24; display: grid; place-items: center; font-size: 12px; font-weight: 750; }
 .sidebar-user div { min-width: 0; }
 .sidebar-user strong,.sidebar-user small { display: block; overflow: hidden; text-overflow: ellipsis; }
@@ -38,13 +39,11 @@ button:focus-visible,input:focus-visible,select:focus-visible { outline: 3px sol
 .workspace-main { grid-column: 2; min-width: 0; }
 .scope { color: #68726c; font-weight: 600; }
 aside { position: fixed; inset: 0 auto 0 0; width: 272px; background: linear-gradient(180deg,var(--green),#18382f); color: #eef3ef; display: flex; flex-direction: column; padding: 26px 17px 20px; box-shadow: 12px 0 28px rgba(17,42,35,.08); }
-.nav-caption { color: #d6bb7f; padding: 0 10px 10px; margin: 0; }
 nav { display: grid; gap: 4px; margin-top: 20px; overflow: auto; padding-right: 2px; }
 nav button { display: flex; align-items: center; gap: 12px; text-align: left; padding: 11px 12px; background: transparent; color: #b4c2bc; border: 0; font-size: 13px; }
 nav button span { color: #d5b875; width: 18px; text-align: center; font-size: 15px; }
 nav button[aria-current="page"] { background: rgba(255,255,255,.11); color: white; box-shadow: inset 3px 0 #d2b36f; font-weight: 650; }
 nav button:hover { background: rgba(255,255,255,.065); color: white; }
-.sidebar-note { color: #9fb3a9; line-height: 1.6; padding: 18px 10px 0; border-top: 1px solid #334a40; margin: 22px 0 0; }
 .content { min-width: 0; padding: 34px; }
 .content > .eyebrow { margin: 0 0 10px; }
 .section-head,.paging { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
