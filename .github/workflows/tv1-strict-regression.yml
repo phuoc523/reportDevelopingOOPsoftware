@@ -65,7 +65,7 @@ jobs:
       - run: npm run build
   isolated-tv1:
     if: github.ref == 'refs/heads/feature/phung-identity-platform-advanced'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
       COMPOSE_PROJECT_NAME: tv1-ci-${{ github.run_id }}
