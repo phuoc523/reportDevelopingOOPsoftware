@@ -39,6 +39,13 @@ jobs:
           node --check services/api-gateway/src/main/resources/static/tv1-console/console.js
           node --check services/api-gateway/src/main/resources/static/tv1-console/metrics.js
           node --test services/api-gateway/src/test/js/metrics.test.cjs
+      - name: Parse Windows launcher
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'RUN-SCENTSTATION-ADVANCED.ps1'), [ref]$tokens, [ref]$errors)
+          if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }
       - name: Test Identity
         working-directory: services/identity-service
         run: mvn -B -ntp test

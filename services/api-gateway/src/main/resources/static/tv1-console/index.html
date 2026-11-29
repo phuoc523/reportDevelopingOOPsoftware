@@ -11,8 +11,8 @@
 <script src="./console.js" defer></script>
 </head>
 <body>
-<header><div class="brand"><span class="brand-mark" aria-hidden="true">S.</span><div>SCENTSTATION<small>IDENTITY &amp; PLATFORM</small></div></div><div class="account"><span id="identity"></span><button id="logout" hidden>Đăng xuất mọi phiên</button></div></header>
 <main>
+<div id="login-brand" class="login-brand"><span class="brand-mark" aria-hidden="true">S.</span><div>SCENTSTATION<small>TRUNG TÂM BẢO MẬT</small></div></div>
 <section id="login" class="login">
 <p class="eyebrow">SCENTSTATION · BẢO MẬT &amp; NỀN TẢNG</p>
 <h1>Đăng nhập quản trị</h1>
@@ -21,12 +21,13 @@
 </section>
 <p id="message" role="status" aria-live="polite"></p>
 <div id="workspace" hidden>
-<aside><p class="nav-caption">TRUNG TÂM BẢO MẬT</p><nav aria-label="Chức năng TV1">
+<aside><div class="brand"><span class="brand-mark" aria-hidden="true">S.</span><div>SCENTSTATION<small>TRUNG TÂM BẢO MẬT</small></div></div><nav aria-label="Chức năng TV1">
 <button data-page="overview"><span aria-hidden="true">▦</span>Tổng quan bảo mật</button>
 <button data-page="audit"><span aria-hidden="true">≡</span>Nhật ký &amp; CSV</button>
 <button data-page="policies"><span aria-hidden="true">◇</span>Chính sách hiện hành</button>
 <button data-page="health"><span aria-hidden="true">◉</span>Giám sát nền tảng</button>
-</nav><p class="sidebar-note">Platform Super Admin<br>Truy cập theo quyền hiện hành</p></aside>
+</nav><div class="sidebar-user"><span id="avatar" aria-hidden="true"></span><div><strong id="identity"></strong><small>Quản trị nền tảng</small></div></div></aside>
+<div class="workspace-main"><header><div class="scope">Phạm vi: Toàn nền tảng</div><div class="account"><button id="logout" hidden>Đăng xuất mọi phiên</button></div></header>
 <section class="content"><p class="eyebrow">SCENTSTATION · TRUNG TÂM BẢO MẬT &amp; NỀN TẢNG</p><div class="section-head"><div><h1 id="heading">Tổng quan bảo mật</h1><p id="description" class="muted"></p></div><button id="reload">Làm mới</button></div>
 <div id="overview" class="panel"></div>
 <div id="audit" hidden class="panel"><form id="filters"><label>Tìm kiếm<input name="q" maxlength="100" placeholder="Hành động hoặc mã đối tượng"></label><label>Tenant ID<input name="tenantId" type="number" min="1" step="1"></label><label>Kết quả<select name="outcome"><option value="">Tất cả</option><option value="SUCCESS">Thành công</option><option value="FAILURE">Thất bại</option></select></label><button>Tìm</button></form>
@@ -34,6 +35,6 @@
 <div class="paging"><button id="prev" disabled>Trang trước</button><span id="page-label"></span><button id="next" disabled>Trang sau</button></div></div>
 <div id="policies" hidden class="panel"></div><div id="health" hidden class="panel"></div>
 <footer>TV1 · Identity &amp; Platform — dữ liệu từ API hiện hành. Chính sách chỉ đọc.</footer>
-</section></div>
+</section></div></div>
 </main>
 </body></html>

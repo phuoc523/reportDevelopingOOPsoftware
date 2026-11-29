@@ -7,8 +7,8 @@ const descriptions = {overview:'Theo dõi tài khoản, thương hiệu và ho�
 const names = {overview:'Tổng quan bảo mật',audit:'Nhật ký & CSV',policies:'Chính sách hiện hành',health:'Giám sát nền tảng'};
 function notice(text) { $('message').textContent = text; }
 function clearSession() {
-  epoch++; token = null; previousMetrics = null; appliedFilters = new URLSearchParams(); $('workspace').hidden = true; $('login').hidden = false;
-  $('logout').hidden = true; $('identity').textContent = '';
+  epoch++; token = null; previousMetrics = null; appliedFilters = new URLSearchParams(); $('workspace').hidden = true; $('login').hidden = false; $('login-brand').hidden = false; $('login').after($('message'));
+  $('logout').hidden = true; $('identity').textContent = ''; $('avatar').textContent = '';
   for (const id of ['overview','policies','health','rows']) $(id).replaceChildren();
   $('audit-count').textContent = ''; $('page-label').textContent = '';
   $('filters').reset(); page = 0; pages = 0; active = 'overview';
@@ -116,7 +116,7 @@ $('login-form').addEventListener('submit',async e=>{
     token=data.token;
     const me=await json('/api/auth/me');
     if(!Array.isArray(me.roles)||!me.roles.includes('PLATFORM_SUPER_ADMIN')) throw new Error('Chỉ Platform Super Admin được truy cập Console.');
-    $('identity').textContent=me.username; $('login').hidden=true; $('workspace').hidden=false; $('logout').hidden=false; choose('overview');
+    $('identity').textContent=me.username; $('avatar').textContent=me.username.slice(0,2).toUpperCase(); $('login').hidden=true; $('login-brand').hidden=true; $('workspace').hidden=false; $('logout').hidden=false; $('heading').closest('.section-head').after($('message')); choose('overview');
   } catch(err){clearSession();notice(err.message);} finally {form.elements.password.value='';submit.disabled=false;}
 });
 $('logout').addEventListener('click',async()=>{
