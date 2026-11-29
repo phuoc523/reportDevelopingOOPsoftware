@@ -2,10 +2,12 @@
 const $ = id => document.getElementById(id);
 const root = '/api/platform/tv1-console';
 let token = null, active = 'overview', page = 0, pages = 0, epoch = 0;
+let previousMetrics = null, appliedFilters = new URLSearchParams();
+const descriptions = {overview:'Theo dõi tài khoản, thương hiệu và hoạt động đăng nhập trong 24 giờ.',audit:'Tra cứu sự kiện bảo mật, phân trang và xuất dữ liệu theo bộ lọc đã áp dụng.',policies:'Cấu hình xác thực và bộ nhớ đệm hiện hành.',health:'Trạng thái dịch vụ và số liệu Gateway từ Prometheus.'};
 const names = {overview:'Tổng quan bảo mật',audit:'Nhật ký & CSV',policies:'Chính sách hiện hành',health:'Giám sát nền tảng'};
 function notice(text) { $('message').textContent = text; }
 function clearSession() {
-  epoch++; token = null; $('workspace').hidden = true; $('login').hidden = false;
+  epoch++; token = null; previousMetrics = null; appliedFilters = new URLSearchParams(); $('workspace').hidden = true; $('login').hidden = false;
   $('logout').hidden = true; $('identity').textContent = '';
   for (const id of ['overview','policies','health','rows']) $(id).replaceChildren();
   $('audit-count').textContent = ''; $('page-label').textContent = '';
@@ -26,6 +28,7 @@ function metric(container, label, value) {
   const card = document.createElement('div'); card.className = 'metric';
   const title = document.createElement('span'); title.textContent = label;
   const val = document.createElement('strong'); val.textContent = value ?? 'Chưa có dữ liệu';
+  if (String(val.textContent).length > 18) val.className = 'compact';
   card.append(title,val); container.append(card);
 }
 function cards(id, entries) {
@@ -33,22 +36,33 @@ function cards(id, entries) {
   for (const [label,value] of entries) metric(box,label,value);
   $(id).replaceChildren(box);
 }
+function note(id, text) {
+  const p = document.createElement('p'); p.className = 'panel-note'; p.textContent = text; $(id).append(p);
+}
+function duration(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return 'Không khả dụng';
+  if (ms % 3600000 === 0) return ms/3600000+' giờ';
+  if (ms % 60000 === 0) return ms/60000+' phút';
+  return ms/1000+' giây';
+}
 function params() {
-  const result = new URLSearchParams();
-  for (const [key,val] of new FormData($('filters'))) if (String(val).trim()) result.set(key,String(val).trim());
+  const result = new URLSearchParams(appliedFilters);
   result.set('page',String(page)); result.set('size','25'); return result;
 }
 async function load() {
   if (!token) return;
   const current = ++epoch, selected = active;
   notice('Đang tải dữ liệu…');
+  if (selected === 'audit') { $('export').disabled = true; $('prev').disabled = true; $('next').disabled = true; }
   try {
     if (selected === 'overview') {
       const d = await json(root+'/overview'); if (current !== epoch) return;
-      cards('overview',[['Tài khoản',d.accounts],['Thương hiệu',d.tenants],['Đăng nhập thành công / 24h',d.loginSuccess24h],['Đăng nhập thất bại / 24h',d.loginFailure24h],['Cập nhật',new Date(d.measuredAt).toLocaleString('vi-VN')]]);
+      cards('overview',[['Tài khoản',d.accounts],['Thương hiệu',d.tenants],['Đăng nhập thành công / 24h',d.loginSuccess24h],['Đăng nhập thất bại / 24h',d.loginFailure24h]]);
+      note('overview','Cập nhật: '+new Date(d.measuredAt).toLocaleString('vi-VN')+' · Số lượt đăng nhập lấy từ Audit Log.');
     } else if (selected === 'policies') {
       const d = await json(root+'/policies'); if (current !== epoch) return;
-      cards('policies',[['Tenant Cache',d.tenantCacheEnabled?'Bật':'Tắt'],['Cache TTL',d.tenantCacheTtlSeconds+' giây'],['JWT hết hạn sau',d.jwtExpirationMs/60000+' phút'],['Đăng xuất','Thu hồi toàn bộ phiên'],['Giới hạn lượt thử đăng nhập','8 lượt / 5 phút'],['Refresh token',d.refreshTokenSupported?'Có':'Chưa hỗ trợ'],['Thu hồi từng phiên',d.individualSessionsSupported?'Có':'Chưa hỗ trợ']]);
+      cards('policies',[['Tenant Cache',d.tenantCacheEnabled?'Bật':'Tắt'],['Cache TTL',d.tenantCacheTtlSeconds+' giây'],['Thời hạn JWT',duration(d.jwtExpirationMs)],['Đăng xuất','Thu hồi mọi phiên'],['Giới hạn đăng nhập','8 lượt / 5 phút']]);
+      note('policies','Giới hạn tính cả lượt đăng nhập thành công. Chỉ đọc; refresh token và thu hồi từng phiên chưa hỗ trợ.');
     } else if (selected === 'audit') {
       const d = await json('/api/audit/search?'+params()); if (current !== epoch) return;
       pages = d.totalPages; $('audit-count').textContent = d.totalElements+' bản ghi phù hợp';
@@ -56,7 +70,9 @@ async function load() {
       for (const item of d.items) {
         const tr = document.createElement('tr');
         for (const v of [new Date(item.occurredAt).toLocaleString('vi-VN'),item.tenantId,item.actorId,item.action,[item.targetType,item.targetId].filter(Boolean).join(' / '),item.outcome]) {
-          const td = document.createElement('td'); td.textContent = v ?? '—'; tr.append(td);
+          const td = document.createElement('td'); td.textContent = v ?? '—';
+          if (tr.children.length===5 && (v==='SUCCESS'||v==='FAILURE')) td.className=v==='SUCCESS'?'result-success':'result-failure';
+          tr.append(td);
         }
         $('rows').append(tr);
       }
@@ -70,19 +86,15 @@ async function load() {
       ]);
       if (current !== epoch) return;
       const [gateway,identity,metrics] = checks;
-      const entries = [['Gateway',gateway.status==='fulfilled'?gateway.value.status:'Không khả dụng'],['Identity',identity.status==='fulfilled'?identity.value:'Không khả dụng']];
-      if (metrics.status==='fulfilled') {
-        let count=0,sum=0,foundCount=false,foundSum=false;
-        for (const line of metrics.value.split('\n')) {
-          const match = line.match(/^spring_cloud_gateway_requests_seconds_(count|sum)(?:\{[^}]*\})?\s+([0-9.eE+-]+)(?:\s|$)/);
-          if (!match) continue;
-          const number=Number(match[2]); if (!Number.isFinite(number)) continue;
-          if (match[1]==='count') {count+=number;foundCount=true;} else {sum+=number;foundSum=true;}
-        }
-        entries.push(['Request Gateway (từ lúc khởi động)',foundCount?count:'Chưa có metric'],['Độ trễ trung bình',foundCount&&foundSum&&count>0?(sum/count*1000).toFixed(1)+' ms':'Chưa có metric']);
-      } else entries.push(['Prometheus Gateway','Không khả dụng']);
-      entries.push(['Cache hit/miss riêng','Chưa hỗ trợ']);
+      const entries = [['Gateway',gateway.status==='fulfilled'?gateway.value.status:'Không khả dụng'],['Identity',identity.status==='fulfilled'&&identity.value.trim()==='Identity Service is running'?'Đang chạy':'Không xác nhận']];
+      const currentMetrics = metrics.status==='fulfilled' ? Tv1Metrics.parse(metrics.value) : null;
+      const delta = Tv1Metrics.interval(previousMetrics,currentMetrics);
+      previousMetrics = currentMetrics;
+      entries.push(['Request từ lúc khởi động',currentMetrics?currentMetrics.count:'Không khả dụng']);
+      entries.push(['Độ trễ TB tích lũy',currentMetrics&&currentMetrics.count>0?(currentMetrics.sum/currentMetrics.count*1000).toFixed(1)+' ms':'Chưa có mẫu']);
+      entries.push(['Độ trễ TB giữa 2 lần đo',delta&&delta.meanMs!==null?delta.meanMs.toFixed(1)+' ms':'Chưa có mẫu']);
       cards('health',entries);
+      note('health', 'Số liệu Gateway gồm các request được Micrometer ghi nhận, không phải độ trễ riêng Identity hay P95. '+(delta?'Khoảng đo mới: '+delta.count+' request.':'Bấm Làm mới sau khi có thêm request để đo khoảng mới.')+' Nếu metric thiếu hoặc reset, không hiển thị số giả. Cache hit/miss riêng chưa hỗ trợ.');
     }
     if (current===epoch) notice('');
   } catch(e) {if (current===epoch || !token) notice(e.message);}
@@ -93,7 +105,7 @@ function choose(name) {
     if(el.dataset.page===name) el.setAttribute('aria-current','page'); else el.removeAttribute('aria-current');
     $(el.dataset.page).hidden=el.dataset.page!==name;
   }
-  $('heading').textContent=names[name]; void load();
+  $('heading').textContent=names[name]; $('description').textContent=descriptions[name]; void load();
 }
 $('login-form').addEventListener('submit',async e=>{
   e.preventDefault(); const form=e.currentTarget, submit=form.querySelector('button'); submit.disabled=true;
@@ -114,7 +126,7 @@ $('logout').addEventListener('click',async()=>{
 });
 for (const el of document.querySelectorAll('nav [data-page]')) el.addEventListener('click',()=>choose(el.dataset.page));
 $('reload').addEventListener('click',()=>void load());
-$('filters').addEventListener('submit',e=>{e.preventDefault();page=0;void load();});
+$('filters').addEventListener('submit',e=>{e.preventDefault(); appliedFilters = new URLSearchParams(); for(const [key,val] of new FormData(e.currentTarget)) if(String(val).trim()) appliedFilters.set(key,String(val).trim()); page=0;void load();});
 $('prev').addEventListener('click',()=>{if(page>0){page--;void load();}});
 $('next').addEventListener('click',()=>{if(page+1<pages){page++;void load();}});
 $('export').addEventListener('click',async()=>{

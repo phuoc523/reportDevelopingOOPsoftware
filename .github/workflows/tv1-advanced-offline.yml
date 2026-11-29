@@ -35,7 +35,10 @@ jobs:
         with:
           node-version: '24'
       - name: Check Console JavaScript
-        run: node --check services/api-gateway/src/main/resources/static/tv1-console/console.js
+        run: |
+          node --check services/api-gateway/src/main/resources/static/tv1-console/console.js
+          node --check services/api-gateway/src/main/resources/static/tv1-console/metrics.js
+          node --test services/api-gateway/src/test/js/metrics.test.cjs
       - name: Test Identity
         working-directory: services/identity-service
         run: mvn -B -ntp test
