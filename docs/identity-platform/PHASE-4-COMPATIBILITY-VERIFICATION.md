@@ -43,4 +43,4 @@ Nhánh: `cleanup/phung-identity-platform` · Commit nền: `17bbb41` · Không s
 ## 4. Trạng thái tích hợp
 
 - **Chưa tự động migration** trên `scentstation-local-identity-db-1` (giữ nguyên database/volumes theo quy định).
-- Việc triển khai `identity-service` từ `cleanup/phung-identity-platform` lên stack BE-FE đang chạy chỉ cần giữ `ddl-auto: update` (đã kiểm chứng trên bản sao cô lập) hoặc được nhóm duyệt chạy `ALTER TABLE users ADD COLUMN pending_approval BIT(1) NOT NULL DEFAULT 0;` trước khi `docker compose up -d --build identity-service api-gateway`.
+- Bản sao cô lập chứng minh cột mới có thể được thêm với giá trị mặc định 0 và giữ các tài khoản cũ. Trên stack BE-FE hiện tại, việc cập nhật Identity bị chặn cho đến khi migration được phê duyệt. Không khởi động image Identity mới trên schema thiếu cột với `ddl-auto: update`, vì Hibernate có thể tự chạy DDL.
