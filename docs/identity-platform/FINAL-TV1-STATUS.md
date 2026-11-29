@@ -1,6 +1,6 @@
 # FINAL TV1 STATUS · Identity & Platform
 
-Ngày kiểm tra 29/11/2026. Nhánh local `cleanup/phung-identity-platform`, checkpoint Java dùng để đóng gói `6b66851b2cfd9216e87e0ad69086d7048429f58d`. Gateway mới đang chạy. Identity mới **BLOCKED** trên schema live hiện tại. [Draft PR #10](https://github.com/phuoc523/reportDevelopingOOPsoftware/pull/10) tiếp tục chờ duyệt.
+Ngày kiểm tra 29/11/2026. Nhánh local `cleanup/phung-identity-platform`, checkpoint Java dùng để đóng gói `6b66851b2cfd9216e87e0ad69086d7048429f58d`. Gateway mới đang chạy. Identity mới đang healthy trên live sau migration đã duyệt. Xem [kết quả rollout mới nhất](#cập-nhật-triển-khai-identity-live-ngày-29112026). Các mục trước phần cập nhật ghi lại trạng thái tại checkpoint cũ. [Draft PR #10](https://github.com/phuoc523/reportDevelopingOOPsoftware/pull/10) tiếp tục chờ duyệt.
 
 ## File và phạm vi
 
@@ -74,3 +74,31 @@ docker compose up -d --no-deps --no-build --pull never --force-recreate --wait -
 ```
 
 HEAD GitHub lúc bàn giao là `327a105` ở main, `38e4e90` ở BE-FE và `f8000fa` ở nhánh cleanup remote. Các commit local và Draft PR chờ phê duyệt push. Không merge vào nhánh chung.
+
+## Cập nhật triển khai Identity live ngày 29/11/2026
+
+Identity từ `ea8631f` đang healthy. Bản build dùng source từ Git archive và xác minh SHA-256 của JAR trong container. Gateway, Device Simulator và các container Compose khác giữ nguyên ID suốt lần triển khai.
+
+- Image Identity live: `sha256:95fad1c17ddd493492504307a2257e33806db025233568d52909a8328c659225`.
+- SHA-256 JAR: `7ebfc6551fdc7d7f480a336282e2cb089cfc76237244349753f1743f2a9d8352`.
+- Backup trước migration: `E:\Doan\temp\tv1-identity-backup-20261129-120057`. Dump 23.618 byte, SHA-256 `6904bfd3a5c47153b203b2b93b205947342a689f6446886fa87e994aa4c389ae`. Đã kiểm tra lại checksum trước lần triển khai thứ hai.
+- MySQL có thêm `users.pending_approval BIT(1) NOT NULL DEFAULT 0`. Trước khi áp dụng, đã đối chiếu 12 tài khoản hiện có và không phát hiện yêu cầu phê duyệt đang mở. Sau migration, cả 12 có giá trị 0. Dấu vân tay dữ liệu tài khoản, vai trò, quyền và phạm vi cùng metadata các cột cũ trùng bản chụp trước.
+- Lần đầu đã rollback riêng Identity khi smoke vượt hạn mức Gateway và nhận 429. Cột bổ sung được giữ lại. Sau khi hết cửa sổ hạn mức, lượt triển khai với bốn mẫu cho mỗi tuyến giữ image mới. Không đổi cấu hình Gateway hay Redis.
+
+| Tuyến qua Gateway | HTTP trước → sau | Trung bình trước → sau (ms) | P95 trước → sau (ms) |
+|---|---|---:|---:|
+| `/actuator/health` | 200 → 200 | 21,18 → 9,04 | 55,80 → 10,42 |
+| `/api/auth/health` | 200 → 200 | 56,02 → 19,46 | 97,74 → 37,80 |
+| `/api/auth/tenants` | 401 → 200 | 59,96 → 24,12 | 88,04 → 30,77 |
+| `/api/auth/me` | 401 → 401 | 56,93 → 11,36 | 107,93 → 11,97 |
+| `/api/platform/users` | 401 → 401 | 47,31 → 13,10 | 54,34 → 14,98 |
+
+Mỗi lượt có một request khởi động cho mỗi tuyến và bốn mẫu đo tuần tự. Cả hai lượt có 0 phản hồi 5xx. Một mẫu Docker stats mỗi lượt cho RAM 287,5 → 284,8 MiB trên giới hạn 512 MiB và CPU 0,37% → 0,30%. Mẫu nhỏ và mã HTTP của API tenant thay đổi, nên chưa đủ để kết luận hiệu năng cải thiện.
+
+Live trả đúng ba tenant, đăng nhập sai trả 401, Admin Web và Kiosk Web trả 200 ở trang gốc và tuyến health proxy. Đăng nhập thành công, JWT, quyền quản trị và logout đã kiểm tra với tài khoản thử trên MySQL/Redis cô lập từ cùng source. Chưa xác minh các ca xác thực thành công bằng tài khoản live hoặc thao tác nghiệp vụ trên web. Lỗi telemetry của Kiosk 9101 đã có từ trước.
+
+Sau khi commit được đưa vào nhánh nhóm đã duyệt, thành viên pull và chạy lại quy trình cũ, build lại image Identity nếu quy trình hiện tại yêu cầu. Đã kiểm tra startup tự bổ sung cột trên bản sao database cũ và bootstrap/restart trên database mới bằng cấu hình mặc định dự án. Database cũ có hồ sơ phê duyệt chưa giải quyết sẽ dừng để bảo toàn quyền truy cập, cần rà soát hồ sơ trước khi chạy tiếp. Xem [điều kiện migration](PENDING-APPROVAL-MIGRATION.md).
+
+Image rollback cục bộ còn ở `scentstation-local-identity-service:tv1-rollback-9a2125f0815f`. Khi cần rollback, dừng riêng Identity. Chỉ chạy lại image cũ sau khi kiểm tra không có tài khoản đang hoạt động, chưa khóa và chờ duyệt. Gắn tag `scentstation-local-identity-service:latest` cho image rollback rồi chạy `docker compose up -d --no-deps --no-build --pull never --force-recreate --wait identity-service`. Giữ cột bổ sung và dữ liệu. Nếu có tài khoản ở trạng thái trên, giữ Identity dừng để tránh bỏ qua kiểm soát phê duyệt.
+
+Chỉ bổ sung báo cáo này trong lượt triển khai. Nhánh local chưa push hoặc merge. PR #10 vẫn Draft.
