@@ -71,7 +71,6 @@ jobs:
       COMPOSE_PROJECT_NAME: tv1-ci-${{ github.run_id }}
       API_GATEWAY_PORT: '18080'
       TV1_ISOLATED_REGRESSION: '1'
-      TV1_SCREENSHOTS: ${{ runner.temp }}/tv1-screenshots
     steps:
       - uses: actions/checkout@v4
         with:
@@ -110,6 +109,8 @@ jobs:
           python -m pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
       - name: Strict live HTTP and browser tests
+        env:
+          TV1_SCREENSHOTS: ${{ runner.temp }}/tv1-screenshots
         run: |
           mkdir -p "$TV1_SCREENSHOTS"
           python docs/identity-platform/tests/strict-regression.py
@@ -118,7 +119,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: strict-tv1-browser-${{ github.sha }}
-          path: ${{ env.TV1_SCREENSHOTS }}
+          path: ${{ runner.temp }}/tv1-screenshots
           if-no-files-found: ignore
           retention-days: 7
       - name: Inspect isolated stack status
