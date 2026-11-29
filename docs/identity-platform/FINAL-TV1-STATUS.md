@@ -95,10 +95,28 @@ Identity từ `ea8631f` đang healthy. Bản build dùng source từ Git archive
 
 Mỗi lượt có một request khởi động cho mỗi tuyến và bốn mẫu đo tuần tự. Cả hai lượt có 0 phản hồi 5xx. Một mẫu Docker stats mỗi lượt cho RAM 287,5 → 284,8 MiB trên giới hạn 512 MiB và CPU 0,37% → 0,30%. Mẫu nhỏ và mã HTTP của API tenant thay đổi, nên chưa đủ để kết luận hiệu năng cải thiện.
 
-Live trả đúng ba tenant, đăng nhập sai trả 401, Admin Web và Kiosk Web trả 200 ở trang gốc và tuyến health proxy. Đăng nhập thành công, JWT, quyền quản trị và logout đã kiểm tra với tài khoản thử trên MySQL/Redis cô lập từ cùng source. Chưa xác minh các ca xác thực thành công bằng tài khoản live hoặc thao tác nghiệp vụ trên web. Lỗi telemetry của Kiosk 9101 đã có từ trước.
+Live trả đúng ba tenant, đăng nhập sai trả 401, Admin Web và Kiosk Web trả 200 ở trang gốc và tuyến health proxy. Đăng nhập thành công, JWT, quyền quản trị và logout đã kiểm tra với tài khoản thử trên MySQL/Redis cô lập từ cùng source. Các ca xác thực thành công bằng tài khoản live đã được xác minh ở mục nghiệm thu bên dưới. Các thao tác nghiệp vụ trên web chưa được kiểm tra trong lượt này. Lỗi telemetry của Kiosk 9101 đã có từ trước.
 
 Sau khi commit được đưa vào nhánh nhóm đã duyệt, thành viên pull và chạy lại quy trình cũ, build lại image Identity nếu quy trình hiện tại yêu cầu. Đã kiểm tra startup tự bổ sung cột trên bản sao database cũ và bootstrap/restart trên database mới bằng cấu hình mặc định dự án. Database cũ có hồ sơ phê duyệt chưa giải quyết sẽ dừng để bảo toàn quyền truy cập, cần rà soát hồ sơ trước khi chạy tiếp. Xem [điều kiện migration](PENDING-APPROVAL-MIGRATION.md).
 
 Image rollback cục bộ còn ở `scentstation-local-identity-service:tv1-rollback-9a2125f0815f`. Khi cần rollback, dừng riêng Identity. Chỉ chạy lại image cũ sau khi kiểm tra không có tài khoản đang hoạt động, chưa khóa và chờ duyệt. Gắn tag `scentstation-local-identity-service:latest` cho image rollback rồi chạy `docker compose up -d --no-deps --no-build --pull never --force-recreate --wait identity-service`. Giữ cột bổ sung và dữ liệu. Nếu có tài khoản ở trạng thái trên, giữ Identity dừng để tránh bỏ qua kiểm soát phê duyệt.
 
 Chỉ bổ sung báo cáo này trong lượt triển khai. Nhánh local chưa push hoặc merge. PR #10 vẫn Draft.
+
+## Nghiệm thu xác thực live ngày 29/11/2026
+
+Smoke qua Gateway với hai tài khoản hiện có. JWT của mỗi tài khoản trả đúng định danh từ phiên đăng nhập khi gọi `/api/auth/me`.
+
+| Kiểm tra | Admin | Limited |
+|---|---:|---:|
+| Đăng nhập `POST /api/auth/login` | 200 | 200 |
+| JWT `GET /api/auth/me` | 200 | 200 |
+| Quyền `GET /api/platform/users/search?page=0&size=1` | 200 | 403 |
+| `POST /api/auth/logout` | 204 | 204 |
+| Dùng lại JWT đã logout trên `GET /api/auth/me` | 401 | 401 |
+
+Audit Log MySQL khớp hai lượt HTTP theo thời điểm và theo tài khoản. Giờ địa phương UTC+7. Admin ghi `LOGIN / SUCCESS` lúc 12:38:39 và `LOGOUT / SUCCESS` lúc 12:38:41. Limited ghi `LOGIN / SUCCESS` lúc 12:39:59 và `LOGOUT / SUCCESS` lúc 12:40:00.
+
+Lệnh cũ `docker compose up -d --build` đã kiểm tra với `docker compose --dry-run up -d --build`. Lần kiểm tra này không chạy lại toàn bộ stack live hoặc toàn bộ hồi quy. Căn cứ chạy thực tế là Identity live và các lần khởi động bằng cấu hình mặc định trên MySQL cũ và mới đã ghi ở trên.
+
+`git diff --check origin/main...HEAD` sạch. Toàn bộ phần thay đổi của nhánh so với `main` thuộc Identity, Gateway và tài liệu, script TV1. Chênh lệch frontend, Compose và service khác khi đối chiếu `BE-FE-full-services` có sẵn trong lịch sử `main`. Lượt nghiệm thu chỉ cập nhật báo cáo. Chờ duyệt push nhánh `cleanup/phung-identity-platform` vào Draft PR #10. Chưa push hoặc merge.
