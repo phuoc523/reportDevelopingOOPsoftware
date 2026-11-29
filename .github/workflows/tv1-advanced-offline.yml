@@ -2,7 +2,7 @@ name: TV1 Advanced - test and offline images
 
 on:
   push:
-    branches: [feature/phung-identity-platform-advanced]
+    branches: [feature/phung-identity-platform-clean]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   verify-and-package:
-    if: github.ref == 'refs/heads/feature/phung-identity-platform-advanced'
+    if: github.ref == 'refs/heads/feature/phung-identity-platform-clean'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:

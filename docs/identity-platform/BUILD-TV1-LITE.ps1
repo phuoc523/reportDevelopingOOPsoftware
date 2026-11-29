@@ -11,7 +11,7 @@ foreach ($command in @('git','docker','tar.exe')) {
     }
 }
 $branch = git -C $root branch --show-current
-if ($LASTEXITCODE -ne 0 -or $branch -ne 'feature/phung-identity-platform-advanced') {
+if ($LASTEXITCODE -ne 0 -or $branch -ne 'feature/phung-identity-platform-clean') {
     throw 'Run this script from the committed TV1 Advanced branch.'
 }
 $sha = git -C $root rev-parse HEAD

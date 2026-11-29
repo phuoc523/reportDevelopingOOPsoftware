@@ -15,7 +15,7 @@ foreach ($exe in @('git','docker','node.exe','npm.cmd')) {
     if (-not (Get-Command $exe -ErrorAction SilentlyContinue)) { throw "Missing prerequisite: $exe" }
 }
 $branch = git -C $root branch --show-current
-if ($LASTEXITCODE -ne 0 -or $branch -ne 'feature/phung-identity-platform-advanced') { throw 'Use the Advanced branch.' }
+if ($LASTEXITCODE -ne 0 -or $branch -ne 'feature/phung-identity-platform-clean') { throw 'Use the Advanced branch.' }
 $sha = git -C $root rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or "$sha" -notmatch '^[0-9a-f]{40}$') { throw 'Cannot read commit.' }
 $dirty = git -C $root status --porcelain --untracked-files=no
