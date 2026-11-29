@@ -21,6 +21,9 @@ participant "Calling service" as Caller
 Client -> AuthController : POST /api/auth/login
 AuthController -> AuthService : login(request)
 AuthService -> DB : find user by username
+note right of AuthService
+  Micrometer records login latency.
+end note
 AuthService -> Redis : reserve login attempt
 Redis --> AuthService : remaining window or admitted
 break limiter rejects or Redis is unavailable
@@ -37,6 +40,10 @@ end
 == Service-to-service authorization ==
 Caller -> JwtFilter : POST /internal/auth/introspect\nBearer JWT + service key
 JwtFilter -> JwtService : verify signature, expiry and read session
+note left of JwtFilter
+  One token parse per authentication.
+  Micrometer records verification latency.
+end note
 JwtFilter -> DB : load current user
 JwtFilter -> DB : check live tenant status when assigned
 note right of JwtFilter

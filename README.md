@@ -20,6 +20,8 @@ Vietnamese integration notes: [Tích hợp Reporting](docs/reporting-integration
 Shared Redis setup, cache boundaries, and verification steps are in the
 [Redis guide](docs/redis/README.md).
 The [Identity and Platform guide](docs/identity-platform.md) includes the one-command PowerShell demo and verification.
+See the [final Identity and Gateway verification report](docs/identity-platform/FINAL-VERIFICATION.md) for snapshot results and integration conditions.
+The [Phase 3.1 verification report](docs/identity-platform/PERFORMANCE-VERIFICATION.md) records the tested performance changes and measurements.
 Kafka topics, outbox guarantees, DLT handling and remaining synchronous boundaries
 are documented in [Kafka integration](docs/kafka-integration.md).
 

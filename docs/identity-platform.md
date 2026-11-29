@@ -43,3 +43,5 @@ Các API tìm kiếm trả về `items`, `page`, `size`, `totalElements` và `to
 ## Tích hợp
 
 Sau khi nhóm duyệt và tích hợp nhánh cleanup, thành viên đồng bộ nhánh làm việc bằng Git và dùng lại lệnh khởi động hiện tại. Với stack Docker Compose đang chạy, cập nhật hai image bằng `docker compose up -d --build identity-service api-gateway` và chạy smoke test theo hướng dẫn trên. Background service và thông tin cấu hình vẫn lấy từ stack hiện hành.
+
+Với database tạo từ bản `BE-FE-full-services` cũ, đối chiếu sự tồn tại của `users.pending_approval` trước khi chạy lại Identity. Mapping của nhánh BE-FE gốc chưa có cột này, còn luồng duyệt nhân viên từ `main` sử dụng nó. Nếu cột chưa có và yêu cầu giữ nguyên schema vẫn áp dụng, việc triển khai vào database đó đang bị chặn. Kết quả trên database test mới không thay thế bước đối chiếu này.
