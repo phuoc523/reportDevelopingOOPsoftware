@@ -12,6 +12,7 @@ participant AuthController
 participant AuthService
 participant JwtService
 database identity_db as DB
+database Redis
 participant "JWT Authentication Filter" as JwtFilter
 participant "InternalIntrospectionController" as Internal
 participant AccessPolicy
@@ -20,6 +21,11 @@ participant "Calling service" as Caller
 Client -> AuthController : POST /api/auth/login
 AuthController -> AuthService : login(request)
 AuthService -> DB : find user by username
+AuthService -> Redis : reserve login attempt
+Redis --> AuthService : remaining window or admitted
+break limiter rejects or Redis is unavailable
+  AuthService --> Client : 429 Retry-After or 503
+end
 alt invalid password or inactive/locked account
   AuthService --> Client : 401 Unauthorized
 else valid account
