@@ -1,0 +1,79 @@
+name: TV1 Advanced - test and offline images
+
+on:
+  push:
+    branches: [feature/phung-identity-platform-advanced]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tv1-advanced-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-and-package:
+    if: github.ref == 'refs/heads/feature/phung-identity-platform-advanced'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      MAVEN_OPTS: -Xms64m -Xmx384m -XX:ActiveProcessorCount=2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: |
+            services/identity-service/pom.xml
+            services/api-gateway/pom.xml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check Console JavaScript
+        run: node --check services/api-gateway/src/main/resources/static/tv1-console/console.js
+      - name: Test Identity
+        working-directory: services/identity-service
+        run: mvn -B -ntp test
+      - name: Test Gateway
+        if: success() || failure()
+        working-directory: services/api-gateway
+        run: mvn -B -ntp test
+      - name: Upload Maven reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tv1-test-reports-${{ github.sha }}
+          path: services/*/target/surefire-reports/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Build and package tested revision
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          short="${GITHUB_SHA:0:12}"
+          out="$RUNNER_TEMP/tv1-output"
+          mkdir -p "$out"
+          for service in identity-service api-gateway; do
+            stage="$(mktemp -d)"
+            git archive "$GITHUB_SHA" "services/$service" infra/docker/backend.Dockerfile | tar -xf - -C "$stage"
+            docker build -f "$stage/infra/docker/backend.Dockerfile" --build-arg "SERVICE=$service" -t "scentstation-tv1-advanced:$service-$short" "$stage"
+            rm -rf -- "$stage"
+          done
+          docker save "scentstation-tv1-advanced:identity-service-$short" "scentstation-tv1-advanced:api-gateway-$short" | gzip -1 > "$out/tv1-images.tar.gz"
+          printf '%s\n' "$GITHUB_SHA" > "$out/COMMIT.txt"
+          (cd "$out" && sha256sum tv1-images.tar.gz COMMIT.txt > SHA256SUMS)
+      - name: Upload offline images
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tv1-offline-images-${{ github.sha }}
+          path: ${{ runner.temp }}/tv1-output/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
