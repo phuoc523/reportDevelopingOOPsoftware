@@ -687,6 +687,50 @@ services:
         --create --if-not-exists --topic dispense-events.v1.DLT
         --partitions 3 --replication-factor 1
 
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    profiles: ["monitoring"]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+    restart: unless-stopped
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.69.0
+    profiles: ["monitoring"]
+    environment:
+      REDIS_ADDR: "redis://redis:${REDIS_PORT:-6379}"
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - default
+      - redis-internal
+    restart: unless-stopped
+
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.8.0
+    profiles: ["monitoring"]
+    command:
+      - --kafka.server=kafka:29092
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.26.0
+    profiles: ["monitoring"]
+    command:
+      - --config.file=/etc/blackbox_exporter/blackbox.yml
+    volumes:
+      - ./monitoring/prometheus/blackbox.yml:/etc/blackbox_exporter/blackbox.yml:ro
+    restart: unless-stopped
+
   prometheus:
     image: prom/prometheus:v3.2.1
     profiles: ["monitoring"]
@@ -704,6 +748,14 @@ services:
       - prometheus-data:/prometheus
     depends_on:
       alertmanager:
+        condition: service_started
+      cadvisor:
+        condition: service_started
+      redis-exporter:
+        condition: service_started
+      kafka-exporter:
+        condition: service_started
+      blackbox-exporter:
         condition: service_started
     restart: unless-stopped
 

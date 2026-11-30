@@ -283,22 +283,16 @@ public class MachineService {
 
     @Transactional
     public MachineResponse updateOperatingHours(@NonNull Long id, UpdateOperatingHoursRequest request, String actorId) {
-        if ((request.getStartTime() == null) != (request.getEndTime() == null)) {
-            throw new InvalidOperationException("Both operating-hours values must be supplied, or both must be null to clear the schedule");
-        }
-        if (request.getStartTime() != null && request.getStartTime().equals(request.getEndTime())) {
-            throw new InvalidOperationException("Operating-hours start and end times cannot be equal");
-        }
         Machine machine = requireMachine(id);
         LocalTime oldStart = machine.getOperatingHoursStart();
         LocalTime oldEnd = machine.getOperatingHoursEnd();
-        machine.setOperatingHoursStart(request.getStartTime());
-        machine.setOperatingHoursEnd(request.getEndTime());
+        machine.setOperatingHoursStart(null);
+        machine.setOperatingHoursEnd(null);
         Machine saved = machines.save(machine);
         saveHistory(saved, MachineHistoryAction.OPERATING_HOURS_CHANGED,
             saved.getTenantId(), saved.getTenantId(), saved.getLocationId(), saved.getLocationId(),
             "Operating hours changed from " + oldStart + "-" + oldEnd + " to "
-                + (request.getStartTime() == null ? "24/7" : request.getStartTime() + "-" + request.getEndTime()), actorId);
+                + "24/7", actorId);
         return MachineResponse.from(saved);
     }
 

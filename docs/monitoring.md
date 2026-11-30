@@ -7,6 +7,16 @@ internal `scentstation-backend` Docker network. Alertmanager forwards firing
 and resolved alerts to Notification Service. Grafana provisions the Prometheus
 datasource and the `ScentStation Backend Services` dashboard.
 
+The monitoring profile also scrapes cAdvisor container CPU/memory, Redis and
+Kafka exporters, and Blackbox TCP probes for all MySQL listeners and the MQTT
+broker. Exporter ports are internal to the Compose network and are not
+published on the host. MySQL probes verify TCP reachability only; they do not
+measure query performance or database internals. cAdvisor reports Docker
+container metrics, not Windows host metrics when running through Docker
+Desktop. Depending on the Docker Desktop engine's filesystem access, cAdvisor
+may expose aggregate cgroup metrics without per-container names; the dashboard
+uses cgroup IDs and does not claim per-service container breakdown.
+
 | Component | Metrics target |
 |---|---|
 | API Gateway | `api-gateway:8080/actuator/prometheus` |
@@ -29,6 +39,7 @@ Set a local Grafana password in the git-ignored root `.env` file:
 ```dotenv
 GRAFANA_ADMIN_USER=admin
 GRAFANA_ADMIN_PASSWORD=replace-with-a-strong-local-password
+GRAFANA_PORT=3002
 NOTIFICATION_MONITORING_DEFAULT_TENANT_ID=1
 ```
 
@@ -43,17 +54,19 @@ docker compose --profile monitoring ps
 - Targets: `http://localhost:9091/targets`
 - Rules: `http://localhost:9091/rules`
 - Alertmanager: `http://localhost:9093`
-- Grafana: `http://localhost:3001`
+- Grafana: `http://localhost:3002` for this local setup.
 
-Grafana uses port `3001` because the Mock Payment Web already uses port
-`3000`. The Grafana container refuses to start when
+The default Grafana port is `3001`; change `GRAFANA_PORT` if another local
+service already uses that port. The Grafana container refuses to start when
 `GRAFANA_ADMIN_PASSWORD` is empty.
 
 ## Dashboard and alerts
 
 The provisioned dashboard contains availability, request rate, HTTP 5xx,
 p95 latency, JVM heap, CPU, garbage collection, and HikariCP panels. The
-service selector is populated from the Prometheus `service` label.
+service selector is populated from the Prometheus `service` label. The
+dashboard also shows the top cgroups by CPU and memory. On Docker Desktop,
+these may be aggregate cgroups rather than individual containers.
 
 Prometheus evaluates the rules in `monitoring/prometheus/alerts.yml`:
 
@@ -61,7 +74,10 @@ Prometheus evaluates the rules in `monitoring/prometheus/alerts.yml`:
 - fewer than eight configured targets;
 - HTTP 5xx rate above 5%;
 - p95 latency above one second;
-- JVM heap usage above 85%.
+- JVM heap usage above 85%;
+- unreachable MySQL/MQTT TCP endpoints;
+- Redis or Kafka unavailable;
+- a monitoring exporter unavailable.
 
 Alertmanager sends its standard webhook payload to
 `POST /internal/events/prometheus-alerts`. The request uses the same
@@ -93,9 +109,23 @@ Then verify that all eight targets are `UP` and query:
 
 ```promql
 up{job="scentstation-services"}
+up{job="scentstation-containers"}
+up{job="scentstation-redis"}
+up{job="scentstation-kafka"}
+probe_success{job="scentstation-dependency-probes"}
+redis_up
+kafka_brokers
+container_memory_working_set_bytes{job="scentstation-containers"}
 http_server_requests_seconds_count
 jvm_memory_used_bytes
 ```
+
+The dependency probes only establish that a TCP connection can be opened.
+For deeper MySQL monitoring (connections, query rate, InnoDB, replication),
+deploy a MySQL exporter with a dedicated least-privilege monitoring account;
+do not give an exporter a database root password. Alertmanager currently
+delivers to the in-app Notification Service; email, chat, or on-call routing
+requires a separately configured receiver and destination credentials.
 
 Prometheus, Alertmanager, the generated Alertmanager credential, and Grafana
 use named volumes. Do not run `docker compose down -v` unless deleting

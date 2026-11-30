@@ -1,5 +1,7 @@
 package com.scentstation.identity.service;
 
+import com.scentstation.identity.entity.Role;
+import com.scentstation.identity.entity.User;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
@@ -21,5 +23,17 @@ class JwtServiceSecurityTest {
             .compact();
 
         assertEquals(-1L, new JwtService(SECRET, 60_000).extractTokenVersion(token));
+    }
+
+    @Test
+    void generatedTokenCanBeValidatedWithItsUsernameAndTokenVersion() {
+        JwtService jwtService = new JwtService(SECRET, 60_000);
+        User user = new User("kiosk.customer", "customer@example.com", "hash", "Kiosk Customer", Role.CUSTOMER);
+        user.revokeSessions();
+
+        String token = jwtService.generateToken(user);
+
+        assertEquals("kiosk.customer", jwtService.extractUsername(token));
+        assertEquals(user.getTokenVersion(), jwtService.extractTokenVersion(token));
     }
 }

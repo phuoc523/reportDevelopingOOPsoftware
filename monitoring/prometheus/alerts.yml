@@ -83,3 +83,43 @@ groups:
           summary: "Order Kafka outbox is not draining"
           description: "The {{ $labels.event }} outbox has remained non-empty for at least ten minutes."
           runbook: "Check Order Service, Kafka health, topic availability and consumer/DLT status before replaying or deleting any outbox row."
+
+      - alert: MonitoringExporterDown
+        expr: up{job=~"scentstation-containers|scentstation-redis|scentstation-kafka|scentstation-blackbox"} == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Monitoring exporter {{ $labels.job }} is unavailable"
+          description: "Prometheus cannot scrape {{ $labels.instance }} for at least two minutes."
+          runbook: "Check the exporter container and its dependencies."
+
+      - alert: DependencyPortUnavailable
+        expr: probe_success{job="scentstation-dependency-probes"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Dependency {{ $labels.instance }} is unreachable"
+          description: "The TCP connection probe to {{ $labels.instance }} has failed for at least one minute."
+          runbook: "Check the dependency container, its healthcheck, and Docker network membership."
+
+      - alert: RedisUnavailable
+        expr: redis_up{job="scentstation-redis"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis is unavailable"
+          description: "The Redis exporter cannot execute Redis health checks."
+          runbook: "Check Redis container health, configured port, and credentials."
+
+      - alert: KafkaBrokerUnavailable
+        expr: kafka_brokers{job="scentstation-kafka"} < 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No Kafka brokers are available"
+          description: "The Kafka exporter reports no reachable brokers."
+          runbook: "Check Kafka health and the internal listener at kafka:29092."
