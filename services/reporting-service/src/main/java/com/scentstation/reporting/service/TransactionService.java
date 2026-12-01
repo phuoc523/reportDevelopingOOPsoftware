@@ -137,10 +137,6 @@ public class TransactionService {
         // Case 2: Reject conflicting transaction data.
         if (!Objects.equals(normalizeToSecond(transaction.getCreatedAt()), normalizedCreatedAt)
                 || !transaction.getOrderId().equals(orderId)
-                || transaction.getAmount()
-                        .compareTo(request.amount()) != 0
-                || !transaction.getCurrency()
-                        .equalsIgnoreCase(currency)
                 || conflicts(transaction.getTenantId(), request.tenantId())
                 || conflicts(transaction.getMachineId(), request.machineId())
                 || conflicts(transaction.getSlotId(), request.slotId())
@@ -150,6 +146,16 @@ public class TransactionService {
                     HttpStatus.CONFLICT,
                     "Transaction data conflicts with existing reference"
             );
+        }
+
+        boolean dataUpdated = false;
+        if (transaction.getAmount().compareTo(request.amount()) != 0) {
+            transaction.setAmount(request.amount());
+            dataUpdated = true;
+        }
+        if (!transaction.getCurrency().equalsIgnoreCase(currency)) {
+            transaction.setCurrency(currency);
+            dataUpdated = true;
         }
 
         boolean scopeEnriched = applyScope(transaction, request.tenantId(), request.machineId(),
@@ -184,7 +190,9 @@ public class TransactionService {
             }
 
             // Idempotent synchronization.
-            return toResponse(scopeEnriched ? transactionRepository.save(transaction) : transaction);
+            return toResponse(dataUpdated || scopeEnriched
+                    ? transactionRepository.save(transaction)
+                    : transaction);
         }
 
         // Case 4: Protect terminal transaction statuses.
@@ -197,11 +205,15 @@ public class TransactionService {
                 );
             }
 
-            return toResponse(scopeEnriched ? transactionRepository.save(transaction) : transaction);
+            return toResponse(dataUpdated || scopeEnriched
+                    ? transactionRepository.save(transaction)
+                    : transaction);
         }
 
         if ("PENDING".equals(status)) {
-            return toResponse(scopeEnriched ? transactionRepository.save(transaction) : transaction);
+            return toResponse(dataUpdated || scopeEnriched
+                    ? transactionRepository.save(transaction)
+                    : transaction);
         }
 
         // Case 5: Update a pending transaction.

@@ -57,7 +57,7 @@ function installKioskMocks(
 const baseMachine: Machine = {
   id: 9101, tenantId: '12', locationId: 'LOC-1', name: 'Kiosk Lobby',
   deviceRegistrationStatus: 'ACTIVE', operationalStatus: 'ONLINE',
-  operatingHoursStart: '08:00:00', operatingHoursEnd: '22:00:00',
+  operatingHoursStart: null, operatingHoursEnd: null,
   lastSeenAt: null, maintenanceChecklistComplete: true, postMaintenanceTestPassed: true,
 }
 
@@ -79,7 +79,12 @@ describe('P5.1 & P5.4 — Availability, dispensing labels, and QR countdown', ()
     assert.equal(availabilityText({ ...baseSlot, status: 'EMPTY' }, true, baseProduct, baseMachine), 'Đã hết nước hoa')
     assert.equal(availabilityText({ ...baseSlot, enabled: false }, true, baseProduct, baseMachine), 'Đầu phun đang bị khóa')
     assert.equal(
-      availabilityText({ ...baseSlot, available: false, availabilityReason: 'Machine is outside operating hours' }, true, baseProduct, baseMachine),
+      availabilityText(
+        { ...baseSlot, available: false, availabilityReason: 'Machine is outside operating hours' },
+        true,
+        baseProduct,
+        { ...baseMachine, operatingHoursStart: '08:00:00', operatingHoursEnd: '22:00:00' },
+      ),
       'Máy hiện ngoài giờ phục vụ (08:00–22:00)',
     )
   })

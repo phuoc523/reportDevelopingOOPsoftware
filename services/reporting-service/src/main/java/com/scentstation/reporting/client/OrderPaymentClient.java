@@ -50,6 +50,11 @@ public class OrderPaymentClient {
                     HttpStatus.BAD_GATEWAY,
                     "Order Service returned an error",
                     ex);
+        } catch (java.util.concurrent.CancellationException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Cannot communicate with Order Service",
+                    ex);
         } catch (RestClientException ex) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_GATEWAY,

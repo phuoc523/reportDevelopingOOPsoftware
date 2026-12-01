@@ -128,11 +128,23 @@ public class MachineAuthorization {
     }
 
     private void requireMachineScope(IdentityPrincipal actor, Machine machine) {
-        if (!actor.machineIds().isEmpty() && !actor.machineIds().contains(machine.getId())) {
-            throw forbidden("Machine access is not allowed");
-        }
-        if (!actor.locationIds().isEmpty()) {
-            requireLocation(actor, machine.getLocationId());
+        if (technician(actor)) {
+            if (actor.machineIds().isEmpty()
+                || !actor.machineIds().contains(machine.getId())) {
+                throw forbidden("Machine access is not allowed");
+            }
+            Long locationScope = MachineIdentifiers.exactNumericScope(machine.getLocationId());
+            if (!actor.locationIds().isEmpty()
+                && (locationScope == null || !actor.locationIds().contains(locationScope))) {
+                throw forbidden("Location access is not allowed");
+            }
+        } else {
+            if (!actor.machineIds().isEmpty() && !actor.machineIds().contains(machine.getId())) {
+                throw forbidden("Machine access is not allowed");
+            }
+            if (!actor.locationIds().isEmpty()) {
+                requireLocation(actor, machine.getLocationId());
+            }
         }
     }
 

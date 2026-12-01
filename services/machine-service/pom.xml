@@ -16,6 +16,7 @@
     <description>ScentStation Machine Service</description>
     <properties>
         <java.version>21</java.version>
+        <byte-buddy.version>1.18.15</byte-buddy.version>
     </properties>
     <dependencies>
         <dependency>

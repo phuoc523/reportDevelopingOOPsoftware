@@ -39,6 +39,14 @@ public class AccessPolicy {
         if (!tenant(tenantId)) return false;
         if (platform()) return true;
         AccountPrincipal a = current();
+        if (a.roles().contains(Role.TECHNICIAN)) {
+            return locationId != null
+                && machineId != null
+                && !a.locationIds().isEmpty()
+                && !a.machineIds().isEmpty()
+                && a.locationIds().contains(locationId)
+                && a.machineIds().contains(machineId);
+        }
         if (locationId != null && !a.locationIds().isEmpty() && !a.locationIds().contains(locationId)) return false;
         if (machineId != null && !a.machineIds().isEmpty() && !a.machineIds().contains(machineId)) return false;
         return true;

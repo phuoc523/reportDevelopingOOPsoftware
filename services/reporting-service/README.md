@@ -15,8 +15,8 @@ verified user's access; API authorization is still enforced on every request.
 
 Run `docker compose up -d --build` from the repository root and run
 `pwsh -File scripts/Test-ReportingIntegration.ps1` after the backend starts.
-The smoke test writes a demo order and checks that Reporting receives its payment
-and updates the same transaction from PENDING to PAID. It also checks that
+The smoke test writes a demo order and checks that the Reporting data path
+and transaction APIs work. It also checks that
 the dashboard can reach Machine and Operation through their internal HTTP APIs.
 It verifies that replaying a payment keeps the same Reporting row and that
 internal synchronization rejects requests without an API key.
@@ -25,9 +25,9 @@ the script, or pass `-SyncApiKey` to the script. Use `-GatewayUrl` and
 `-ReportingUrl` when running on different local ports.
 
 - Dashboard via Gateway: `GET http://localhost:8080/api/reporting/dashboard?tenantId=1&period=day`.
-- Reporting stores its own copy of payments by payment reference. Order writes a
-  payment outbox row in the same database transaction and publishes it to
-  `payment-events.v1`. Broker outages are retried without rolling back payment.
+- Reporting stores its own copy of payments by payment reference. Apache NiFi
+  synchronizes `order_db.payments` to `scentstation_reporting.transactions` using
+  `updated_at` and UPSERT by `reference`. Reporting does not consume Payment Kafka events.
 - Replay a payment using
   `POST http://localhost:8086/api/reporting/internal/transactions/sync-from-order/{reference}`
   with the `X-Internal-Api-Key` header. Set the same `REPORTING_SYNC_API_KEY`
@@ -37,9 +37,9 @@ the script, or pass `-SyncApiKey` to the script. Use `-GatewayUrl` and
   the tenant verified by Identity; only Platform Super Admin may omit or select it.
   Check the dashboard's `upstream` values when a source is unavailable.
 
-## Order synchronization guarantees (Kafka + replay)
+## Order synchronization guarantees (manual replay)
 
-- Both Kafka consumption and replay validate required fields, status/timestamps, and the
+- Manual replay validates required fields, status/timestamps, and the
   `DECIMAL(15,2)` amount before persistence. Invalid Order responses return 502;
   invalid push payloads return 400.
 - Replaying identical PENDING or terminal data does not write another row.
@@ -48,11 +48,10 @@ the script, or pass `-SyncApiKey` to the script. Use `-GatewayUrl` and
 - Existing rows are locked during synchronization to serialize concurrent updates.
   Concurrent first inserts are protected by the unique reference. A duplicate insert,
   deadlock or lock acquisition failure returns 409; replay the request after the
-  competing transaction finishes. Kafka delivery is retried and terminal consumer
-  failures are routed to `payment-events.v1.DLT`.
+  competing transaction finishes.
 - An unavailable Order replay response does not write or clear Reporting transactions.
   Order exposes its pending outbox count to Prometheus. HTTP replay remains a
-  repair tool and is not part of the payment hot path.
+  repair tool and is not part of the payment hot path or the NiFi synchronization path.
 
 Run the standard tests with:
 

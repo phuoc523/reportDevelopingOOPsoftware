@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
@@ -37,6 +38,8 @@ public class Payment {
     private PaymentStatus status;
     @Column(name = "paid_at")
     private LocalDateTime paidAt;
+    @Column(name = "updated_at", nullable = false, updatable = false)
+    private LocalDateTime updatedAt;
 
     protected Payment() {
     }
@@ -116,6 +119,10 @@ public class Payment {
         return paidAt;
     }
 
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
     public void markPaid() {
         if (status == PaymentStatus.PENDING) {
             paidAt = LocalDateTime.now();
@@ -137,5 +144,12 @@ public class Payment {
 
     public boolean isExpiredAt(LocalDateTime time) {
         return status == PaymentStatus.PENDING && !time.isBefore(expiresAt);
+    }
+
+    @PrePersist
+    void initializeUpdatedAt() {
+        if (updatedAt == null) {
+            updatedAt = LocalDateTime.now();
+        }
     }
 }

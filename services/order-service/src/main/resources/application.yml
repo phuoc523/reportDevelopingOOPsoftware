@@ -52,7 +52,6 @@ order:
   events:
     kafka:
       enabled: ${ORDER_KAFKA_ENABLED:false}
-      payment-topic: ${ORDER_KAFKA_PAYMENT_TOPIC:payment-events.v1}
       dispense-topic: ${ORDER_KAFKA_DISPENSE_TOPIC:dispense-events.v1}
     outbox:
       poll-interval-ms: ${ORDER_OUTBOX_POLL_INTERVAL_MS:1000}

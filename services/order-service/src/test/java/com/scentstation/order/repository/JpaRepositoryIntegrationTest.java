@@ -6,9 +6,9 @@ import com.scentstation.order.entity.Order;
 import com.scentstation.order.entity.OrderItem;
 import com.scentstation.order.entity.OrderStatus;
 import com.scentstation.order.entity.Payment;
+import com.scentstation.order.entity.PaymentStatus;
 import com.scentstation.order.entity.TransactionReview;
 import com.scentstation.order.repository.jpa.DispenseEventOutboxRepository;
-import com.scentstation.order.repository.jpa.PaymentEventOutboxRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -36,9 +36,6 @@ class JpaRepositoryIntegrationTest {
 
     @Autowired
     private TransactionReviewRepository transactionReviewRepository;
-
-    @Autowired
-    private PaymentEventOutboxRepository paymentEventOutboxRepository;
 
     @Autowired
     private DispenseEventOutboxRepository dispenseEventOutboxRepository;
@@ -136,6 +133,42 @@ class JpaRepositoryIntegrationTest {
     }
 
     @Test
+    void paymentStatusChangeReloadsUpdatedAtFromDatabase() {
+        Order order = new Order(
+                "1",
+                11L,
+                "101",
+                "301",
+                List.of(new OrderItem(13L, "Updated Payment", new BigDecimal("18.00"), 1, new BigDecimal("18.00"))),
+                new BigDecimal("18.00"),
+                "VND",
+                LocalDateTime.now().plusMinutes(15)
+        );
+        order.setStatus(OrderStatus.PENDING);
+        Order savedOrder = orderRepository.save(order);
+
+        Payment payment = new Payment(
+                "PAY-UPDATED-AT-1",
+                savedOrder.getId(),
+                new BigDecimal("18.00"),
+                "VND",
+                "qr-updated-at",
+                LocalDateTime.now(),
+                LocalDateTime.now().plusMinutes(15)
+        );
+        Payment saved = paymentRepository.saveIfAbsent(payment);
+        assertNotNull(saved.getUpdatedAt());
+
+        saved.markPaid();
+        paymentRepository.save(saved);
+
+        Payment reloaded = paymentRepository.findByReference(saved.getReference()).orElseThrow();
+        assertEquals(PaymentStatus.PAID, reloaded.getStatus());
+        assertNotNull(reloaded.getPaidAt());
+        assertNotNull(reloaded.getUpdatedAt());
+    }
+
+    @Test
     void transactionReviewCanBeOpenedAndUpdatedWithoutDuplicateRecords() {
         String reference = "PAY-REVIEW-1";
 
@@ -192,7 +225,7 @@ class JpaRepositoryIntegrationTest {
     }
 
     @Test
-    void paymentAndSuccessfulDispenseAreAtomicallyEnqueuedForKafka() {
+    void paymentAndSuccessfulDispenseRemainPersistedWithoutPaymentOutbox() {
         Order order = new Order(
                 "1", 10L, "101", "201",
                 List.of(new OrderItem(12L, "Sample", new BigDecimal("15.00"), 1, new BigDecimal("15.00"))),
@@ -213,8 +246,6 @@ class JpaRepositoryIntegrationTest {
         command.recordResult(DispensingStatus.DISPENSED, null);
         dispensingRepository.save(command);
 
-        assertEquals("PAID", paymentEventOutboxRepository
-                .findById("PAY-OUTBOX-1:PAID").orElseThrow().getStatus());
         var event = dispenseEventOutboxRepository
                 .findById("dispense:00000000-0000-0000-0000-000000000001").orElseThrow();
         assertEquals(1L, event.getTenantId());
