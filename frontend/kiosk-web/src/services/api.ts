@@ -99,7 +99,11 @@ async function request<T>(path: string, init: RequestInit = {}, includeAuth = tr
 
     let response: Response
     try {
-      response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers })
+      response = await fetch(`${API_BASE_URL}${path}`, {
+        ...init,
+        headers,
+        cache: method === 'GET' ? 'no-store' : init.cache,
+      })
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
         throw new ApiError(408, 'Hết thời gian chờ phản hồi từ hệ thống. Vui lòng kiểm tra lại trạng thái giao dịch.', error)
@@ -167,7 +171,7 @@ export const kioskApi = {
     tenantId: string
     machineId: string
     slotId: string
-    orderType: 'TRIAL' | 'BOTTLE'
+    orderType: 'TRIAL'
     items: Array<{ productId: number; productName: string; unitPrice: number; quantity: number }>
   }) => request<OrderResponse>('/api/v1/orders', { method: 'POST', body: JSON.stringify(payload) }),
   createPayment: (orderId: number) => request<PaymentResponse>(`/api/v1/orders/${orderId}/payments/qr`, { method: 'POST' }),

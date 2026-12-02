@@ -36,7 +36,6 @@ public class ReportingSecurityConfig {
                                 "/api/reporting/revenue/**", "/api/reporting/refunds/**")
                                 .hasAuthority("REPORT_READ")
                         .requestMatchers(HttpMethod.GET, "/api/reporting/**").hasAuthority("PLATFORM_REPORT_READ")
-                        .requestMatchers(HttpMethod.POST, "/api/reporting/transactions").hasAuthority("PLATFORM_REPORT_READ")
                         .anyRequest().denyAll());
         return http.build();
     }

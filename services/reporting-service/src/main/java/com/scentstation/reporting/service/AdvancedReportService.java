@@ -33,21 +33,44 @@ public class AdvancedReportService {
 
     public List<RevenueDetailResponse> revenueDetails(LocalDate start, LocalDate end,
             String tenantId, String machineId, Long productId) {
+        return revenueDetailsForMachines(start, end, tenantId,
+                machineId == null ? List.of() : List.of(machineId), productId);
+    }
+
+    public List<RevenueDetailResponse> revenueDetailsForMachines(LocalDate start, LocalDate end,
+            String tenantId, List<String> machineIds, Long productId) {
         validateDates(start, end);
-        return repository.findDailyRevenueScoped(start.atStartOfDay(), end.plusDays(1).atStartOfDay(),
-                tenantId, machineId, productId).stream()
+        var rows = machineIds == null || machineIds.isEmpty()
+                ? repository.findDailyRevenueScoped(start.atStartOfDay(), end.plusDays(1).atStartOfDay(),
+                        tenantId, null, productId)
+                : repository.findDailyRevenueInMachines(start.atStartOfDay(), end.plusDays(1).atStartOfDay(),
+                        tenantId, machineIds, productId);
+        return rows.stream()
                 .map(row -> new RevenueDetailResponse(row.getReportDate().toLocalDate(),
                         row.getTransactionCount(), row.getRevenue())).toList();
     }
 
     public RevenueBreakdownResponse revenueBreakdown(LocalDate start, LocalDate end,
             String tenantId, String machineId, Long productId) {
+        return revenueBreakdownForMachines(start, end, tenantId,
+                machineId == null ? List.of() : List.of(machineId), productId);
+    }
+
+    public RevenueBreakdownResponse revenueBreakdownForMachines(LocalDate start, LocalDate end,
+            String tenantId, List<String> machineIds, Long productId) {
         validateDates(start, end);
         LocalDateTime from = start.atStartOfDay();
         LocalDateTime to = end.plusDays(1).atStartOfDay();
-        var byTenant = mapDimensions(repository.findRevenueByTenant(from, to, tenantId, machineId, productId));
-        var byMachine = mapDimensions(repository.findRevenueByMachine(from, to, tenantId, machineId, productId));
-        var byProduct = mapDimensions(repository.findRevenueByProduct(from, to, tenantId, machineId, productId));
+        boolean grouped = machineIds != null && !machineIds.isEmpty();
+        var byTenant = mapDimensions(grouped
+                ? repository.findRevenueByTenantInMachines(from, to, tenantId, machineIds, productId)
+                : repository.findRevenueByTenant(from, to, tenantId, null, productId));
+        var byMachine = mapDimensions(grouped
+                ? repository.findRevenueByMachineInMachines(from, to, tenantId, machineIds, productId)
+                : repository.findRevenueByMachine(from, to, tenantId, null, productId));
+        var byProduct = mapDimensions(grouped
+                ? repository.findRevenueByProductInMachines(from, to, tenantId, machineIds, productId)
+                : repository.findRevenueByProduct(from, to, tenantId, null, productId));
         long totalPaid = byTenant.stream().mapToLong(RevenueBreakdownResponse.RevenueDimensionItem::transactionCount).sum();
         BigDecimal totalRevenue = byTenant.stream()
                 .map(RevenueBreakdownResponse.RevenueDimensionItem::revenue)
@@ -83,15 +106,21 @@ public class AdvancedReportService {
 
     public TransactionStatusSummaryResponse statusSummary(LocalDate start, LocalDate end,
             String tenantId, String machineId, Long productId) {
+        return statusSummaryForMachines(start, end, tenantId,
+                machineId == null ? List.of() : List.of(machineId), productId);
+    }
+
+    public TransactionStatusSummaryResponse statusSummaryForMachines(LocalDate start, LocalDate end,
+            String tenantId, List<String> machineIds, Long productId) {
         validateDates(start, end);
         LocalDateTime from = start.atStartOfDay();
         LocalDateTime to = end.plusDays(1).atStartOfDay();
-        long total = repository.countScoped(from, to, null, tenantId, machineId, productId);
-        long paid = repository.countScoped(from, to, "PAID", tenantId, machineId, productId);
-        long pending = repository.countScoped(from, to, "PENDING", tenantId, machineId, productId);
-        long failed = repository.countScoped(from, to, "FAILED", tenantId, machineId, productId);
-        long expired = repository.countScoped(from, to, "EXPIRED", tenantId, machineId, productId);
-        long refunded = repository.countScoped(from, to, "REFUNDED", tenantId, machineId, productId);
+        long total = countScoped(from, to, null, tenantId, machineIds, productId);
+        long paid = countScoped(from, to, "PAID", tenantId, machineIds, productId);
+        long pending = countScoped(from, to, "PENDING", tenantId, machineIds, productId);
+        long failed = countScoped(from, to, "FAILED", tenantId, machineIds, productId);
+        long expired = countScoped(from, to, "EXPIRED", tenantId, machineIds, productId);
+        long refunded = countScoped(from, to, "REFUNDED", tenantId, machineIds, productId);
         return new TransactionStatusSummaryResponse(total, paid, pending, failed, expired, refunded,
                 rate(paid, total), rate(pending, total), rate(failed, total), rate(expired, total),
                 rate(refunded, total), start, end);
@@ -108,12 +137,27 @@ public class AdvancedReportService {
 
     public RefundSummaryResponse refundSummary(LocalDate start, LocalDate end,
             String tenantId, String machineId, Long productId) {
+        return refundSummaryForMachines(start, end, tenantId,
+                machineId == null ? List.of() : List.of(machineId), productId);
+    }
+
+    public RefundSummaryResponse refundSummaryForMachines(LocalDate start, LocalDate end,
+            String tenantId, List<String> machineIds, Long productId) {
         validateDates(start, end);
         LocalDateTime from = start.atStartOfDay();
         LocalDateTime to = end.plusDays(1).atStartOfDay();
-        long count = repository.countScoped(from, to, "REFUNDED", tenantId, machineId, productId);
-        return new RefundSummaryResponse(count,
-                repository.sumRefundAmountScoped(from, to, tenantId, machineId, productId), start, end);
+        long count = countScoped(from, to, "REFUNDED", tenantId, machineIds, productId);
+        BigDecimal amount = machineIds == null || machineIds.isEmpty()
+                ? repository.sumRefundAmountScoped(from, to, tenantId, null, productId)
+                : repository.sumRefundAmountInMachines(from, to, tenantId, machineIds, productId);
+        return new RefundSummaryResponse(count, amount, start, end);
+    }
+
+    private long countScoped(LocalDateTime from, LocalDateTime to, String status,
+                             String tenantId, List<String> machineIds, Long productId) {
+        return machineIds == null || machineIds.isEmpty()
+                ? repository.countScoped(from, to, status, tenantId, null, productId)
+                : repository.countInMachines(from, to, status, tenantId, machineIds, productId);
     }
 
     private long count(String status, LocalDateTime from, LocalDateTime to) {

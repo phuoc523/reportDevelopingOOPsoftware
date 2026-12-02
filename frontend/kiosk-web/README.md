@@ -51,8 +51,8 @@ Kiosk cố ý không gọi endpoint `/simulate` và không gọi trực tiếp e
 tạo dispense command.
 
 Mỗi lượt thử dùng đúng liều đã hiệu chuẩn trong slot (`doseMl`, dữ liệu demo hiện tại là
-`0.12 ml`). Khách có thể chọn **Mua chai** sau khi thử, nhưng giao diện chỉ hiển thị trạng
-thái chờ tích hợp và không tạo đơn giả khi backend chưa có nghiệp vụ bán chai.
+`0.12 ml`). Kiosk chỉ hỗ trợ nghiệp vụ xịt thử có thanh toán; nghiệp vụ bán nguyên chai
+đã được loại bỏ khỏi giao diện và API tạo đơn mới.
 
 ## Giới hạn backend hiện tại
 
@@ -64,6 +64,6 @@ thái chờ tích hợp và không tạo đơn giả khi backend chưa có nghi�
 - Đăng ký công khai tạo `CUSTOMER` không có tenant, nên tài khoản đó chưa thể tạo đơn.
 - Tạo Order chưa nhận idempotency key; UI khóa thao tác lặp nhưng backend chưa bảo vệ
   hoàn toàn trước retry mạng tạo hai đơn khác nhau.
-- Backend chưa có loại đơn mua chai, dung tích bán lẻ, địa chỉ nhận hàng hoặc luồng
+- Backend không hỗ trợ đơn mua chai, dung tích bán lẻ, địa chỉ nhận hàng hoặc luồng
   fulfillment. Không dùng Order xịt hiện tại để thay thế vì thanh toán thành công sẽ kích
   hoạt lệnh xịt tại kiosk.

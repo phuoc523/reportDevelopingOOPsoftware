@@ -25,9 +25,6 @@ public class ProductResponse {
     private String fragranceNotes;
     private String imageUrl;
     private BigDecimal defaultPrice;
-    private BigDecimal bottlePrice;
-    private Integer bottleVolumeMl;
-    private Integer bottleStock;
     private Boolean available;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

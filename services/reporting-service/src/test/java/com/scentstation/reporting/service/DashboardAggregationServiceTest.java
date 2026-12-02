@@ -19,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.when;
@@ -186,5 +187,34 @@ class DashboardAggregationServiceTest {
         var result = dashboardAggregationService.getDashboard("12", ReportPeriod.DAY, false);
         assertEquals(summary, result.transactions());
         assertEquals("local-copy", result.upstream().get("order-service"));
+    }
+
+    @Test
+    void assignedScopeDashboardDoesNotExposeOtherMachinesOrTenantInventory() {
+        when(machineSnapshotClient.listMachines("12")).thenReturn(List.of(
+                new MachineSnapshot(1L, "SN1", "12", "10", "Allowed", "ONLINE"),
+                new MachineSnapshot(2L, "SN2", "12", "20", "Hidden", "OFFLINE")));
+        when(machineSnapshotClient.listLocations("12")).thenReturn(List.of(
+                new LocationSnapshot("10", "12", "Allowed location", true),
+                new LocationSnapshot("20", "12", "Hidden location", true)));
+        when(machineSnapshotClient.listAlerts("12")).thenReturn(List.of(
+                new MachineAlertSnapshot(1L, "LOW_STOCK", "HIGH", "OPEN", 1L, "10"),
+                new MachineAlertSnapshot(2L, "OFFLINE", "HIGH", "OPEN", 2L, "20")));
+        TransactionSummaryResponse summary = new TransactionSummaryResponse(
+                1, 1, 0, 0, 0, 0, BigDecimal.TEN, "day", LocalDate.now(), LocalDate.now());
+        when(transactionReportService.getSummary(
+                ReportPeriod.DAY, null, null, "12", "1", null)).thenReturn(summary);
+
+        var result = dashboardAggregationService.getAssignedScopeDashboard(
+                "12", ReportPeriod.DAY, null, null, Set.of(1L), Set.of(10L));
+
+        assertEquals(1, result.machines().total());
+        assertEquals(1, result.machines().online());
+        assertEquals(1, result.alerts().total());
+        assertEquals(0, result.inventory().bottles());
+        assertEquals(summary, result.transactions());
+        assertEquals("skipped-assigned-scope-no-placement-link",
+                result.upstream().get("operation-service"));
+        verifyNoInteractions(operationInventoryClient, operationReportService);
     }
 }

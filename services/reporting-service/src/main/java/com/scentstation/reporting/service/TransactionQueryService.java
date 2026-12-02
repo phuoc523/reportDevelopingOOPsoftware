@@ -13,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.Locale;
+import java.util.List;
 
 @Service
 public class TransactionQueryService {
@@ -66,6 +67,10 @@ public class TransactionQueryService {
         if (hasText(filter.machineId())) {
             spec = spec.and((r, q, cb) -> cb.equal(r.get("machineId"), filter.machineId().trim()));
         }
+        List<String> machineIds = normalizeMachineIds(filter.machineIds());
+        if (!machineIds.isEmpty()) {
+            spec = spec.and((r, q, cb) -> r.get("machineId").in(machineIds));
+        }
         if (hasText(filter.slotId())) {
             spec = spec.and((r, q, cb) -> cb.equal(r.get("slotId"), filter.slotId().trim()));
         }
@@ -98,6 +103,11 @@ public class TransactionQueryService {
     }
 
     private boolean hasText(String s) { return s != null && !s.isBlank(); }
+
+    private List<String> normalizeMachineIds(List<String> values) {
+        if (values == null) return List.of();
+        return values.stream().filter(this::hasText).map(String::trim).distinct().toList();
+    }
 
     private TransactionResponse toResponse(Transaction t) {
         return new TransactionResponse(t.getId(), t.getReference(), t.getOrderId(),

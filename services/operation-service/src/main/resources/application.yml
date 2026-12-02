@@ -49,6 +49,9 @@ integration:
   identity:
     base-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
 
+machine-service:
+  base-url: ${MACHINE_SERVICE_BASE_URL:http://localhost:8084}
+
 security:
   internal:
     service-key: ${INTERNAL_SERVICE_KEY:}

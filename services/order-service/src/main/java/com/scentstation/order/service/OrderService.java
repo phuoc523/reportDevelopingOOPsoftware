@@ -7,7 +7,6 @@ import com.scentstation.order.dto.response.OrderStatusResponse;
 import com.scentstation.order.dto.response.OrderStatusMetadata;
 import com.scentstation.order.entity.DispensingCommand;
 import com.scentstation.order.entity.Order;
-import com.scentstation.order.entity.OrderItem;
 import com.scentstation.order.entity.OrderStatus;
 import com.scentstation.order.entity.PaymentStatus;
 import com.scentstation.order.exception.InvalidOrderStatusTransitionException;
@@ -109,11 +108,13 @@ public class OrderService {
     }
 
     public OrderResponse createOrder(CreateOrderRequest request) {
+        requireTrialOrder(request);
         Order order = orderMapper.toEntity(request, orderExpiration);
         return orderMapper.toResponse(orderRepository.save(order), null);
     }
 
     public OrderResponse createOrder(CreateOrderRequest request, IdentityPrincipal actor) {
+        requireTrialOrder(request);
         authorization.require(actor, OrderAuthorization.KIOSK_ORDER);
         boolean globalCustomer = authorization.isGlobalCustomer(actor);
         long requestTenantId = OrderIdentifiers.request(request.tenantId(), "tenantId");
@@ -130,8 +131,7 @@ public class OrderService {
         long machineId = OrderIdentifiers.request(request.machineId(), "machineId");
         long slotId = OrderIdentifiers.request(request.slotId(), "slotId");
         MachineSlotSnapshot slot = machines.getSlot(requestTenantId, machineId, slotId);
-        if (request.normalizedOrderType() == OrderType.TRIAL
-                && (!slot.machineAvailable() || !slot.slotAvailable())) {
+        if (!slot.machineAvailable() || !slot.slotAvailable()) {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.CONFLICT, "Machine or slot is unavailable: " + slot.reason());
         }
@@ -150,25 +150,10 @@ public class OrderService {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.CONFLICT, "Product is not assigned to the selected slot");
         }
-        if (request.normalizedOrderType() == OrderType.BOTTLE) {
-            if (request.items().size() != 1) {
-                throw new org.springframework.web.server.ResponseStatusException(
-                        org.springframework.http.HttpStatus.BAD_REQUEST, "Bottle orders must contain exactly one product");
-            }
-            var item = request.items().getFirst();
-            var product = products.getFirst();
-            if (product.bottlePrice() == null || product.bottlePrice().signum() <= 0
-                    || product.bottleVolumeMl() == null || product.bottleVolumeMl() <= 0
-                    || product.bottleStock() == null || product.bottleStock() < item.quantity()) {
-                throw new org.springframework.web.server.ResponseStatusException(
-                        org.springframework.http.HttpStatus.CONFLICT, "Retail bottle is unavailable or out of stock");
-            }
-        }
         for (int index = 0; index < request.items().size(); index++) {
             var intent = request.items().get(index);
             var product = products.get(index);
-            java.math.BigDecimal authoritativePrice = request.normalizedOrderType() == OrderType.BOTTLE
-                    ? product.bottlePrice() : product.unitPrice();
+            java.math.BigDecimal authoritativePrice = product.unitPrice();
             if (!intent.productName().equals(product.name()) || intent.unitPrice().compareTo(authoritativePrice) != 0) {
                 throw new org.springframework.web.server.ResponseStatusException(
                         org.springframework.http.HttpStatus.BAD_REQUEST, "Client product snapshot does not match Catalog authority");
@@ -178,12 +163,15 @@ public class OrderService {
         return orderMapper.toResponse(orderRepository.save(order), null);
     }
 
-    public boolean fulfillBottleOrderAfterPayment(Long id) {
-        Order order = findOrderById(id);
-        if (order.getOrderType() != OrderType.BOTTLE) return false;
-        OrderItem item = order.getItems().getFirst();
-        catalog.commitBottleSale(Long.parseLong(order.getTenantId()), item.productId(), order.getId(), item.quantity());
-        return true;
+    public boolean isLegacyBottleOrder(Long id) {
+        return findOrderById(id).getOrderType() == OrderType.BOTTLE;
+    }
+
+    private void requireTrialOrder(CreateOrderRequest request) {
+        if (request.normalizedOrderType() != OrderType.TRIAL) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Only trial orders are supported");
+        }
     }
 
     public List<OrderResponse> getOrders() {

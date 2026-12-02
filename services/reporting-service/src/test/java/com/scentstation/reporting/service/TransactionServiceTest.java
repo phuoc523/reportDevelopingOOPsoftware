@@ -114,10 +114,11 @@ class TransactionServiceTest {
     }
 
     @Test
-    void syncPaidTransactionWithDifferentAmountShouldReturn409() {
+    void syncPaidTransactionWithDifferentAmountShouldUpdateAmount() {
 
         when(transactionRepository.findByReferenceForUpdate(reference))
                 .thenReturn(Optional.of(existingTransaction));
+        when(transactionRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         TransactionSyncRequest request = createRequest(
                 "PAID",
@@ -125,14 +126,10 @@ class TransactionServiceTest {
                 paidAt
         );
 
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
-                () -> transactionService.syncTransaction(request)
-        );
+        TransactionResponse response = transactionService.syncTransaction(request);
 
-        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
-
-        verify(transactionRepository, never()).save(any());
+        assertEquals(new BigDecimal("50.00"), response.amount());
+        verify(transactionRepository).save(existingTransaction);
     }
 
     @Test

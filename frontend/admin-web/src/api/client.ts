@@ -80,7 +80,11 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
     let response: Response
     try {
-      response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers })
+      response = await fetch(`${API_BASE_URL}${path}`, {
+        ...init,
+        headers,
+        cache: method === 'GET' ? 'no-store' : init.cache,
+      })
     } catch (error) {
       throw new ApiError('Không thể kết nối đến máy chủ backend.', 0, error)
     }
@@ -135,10 +139,11 @@ export async function download(path: string, filename: string, accept = 'applica
   URL.revokeObjectURL(url)
 }
 
-export const query = (values: Record<string, string | number | boolean | null | undefined>) => {
+export const query = (values: Record<string, string | number | boolean | readonly (string | number)[] | null | undefined>) => {
   const search = new URLSearchParams()
   Object.entries(values).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+    if (Array.isArray(value)) value.forEach((item) => search.append(key, String(item)))
+    else if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
   })
   const encoded = search.toString()
   return encoded ? `?${encoded}` : ''

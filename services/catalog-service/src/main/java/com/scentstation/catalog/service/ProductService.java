@@ -112,9 +112,6 @@ public class ProductService {
         product.setFragranceNotes(request.getFragranceNotes());
         product.setImageUrl(request.getImageUrl());
         product.setDefaultPrice(request.getDefaultPrice());
-        product.setBottlePrice(request.getBottlePrice());
-        product.setBottleVolumeMl(request.getBottleVolumeMl());
-        product.setBottleStock(request.getBottleStock());
         product.setAvailable(request.getAvailable());
         Product updated = productRepository.save(product);
         evictProductListAfterCommit(product.getTenantId());

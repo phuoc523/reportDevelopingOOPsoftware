@@ -15,8 +15,8 @@ verified user's access; API authorization is still enforced on every request.
 
 Run `docker compose up -d --build` from the repository root and run
 `pwsh -File scripts/Test-ReportingIntegration.ps1` after the backend starts.
-The smoke test writes a demo order and checks that Reporting receives its payment
-and updates the same transaction from PENDING to PAID. It also checks that
+The smoke test writes a demo order and checks that the Reporting data path
+and transaction APIs work. It also checks that
 the dashboard can reach Machine and Operation through their internal HTTP APIs.
 It verifies that replaying a payment keeps the same Reporting row and that
 internal synchronization rejects requests without an API key.
@@ -25,9 +25,11 @@ the script, or pass `-SyncApiKey` to the script. Use `-GatewayUrl` and
 `-ReportingUrl` when running on different local ports.
 
 - Dashboard via Gateway: `GET http://localhost:8080/api/reporting/dashboard?tenantId=1&period=day`.
-- Reporting stores its own copy of payments by payment reference. Order writes a
-  payment outbox row in the same database transaction and publishes it to
-  `payment-events.v1`. Broker outages are retried without rolling back payment.
+- Reporting stores its own copy of payments by payment reference. Apache NiFi
+  synchronizes `order_db.reporting_payment_projection` to
+  `scentstation_reporting.transactions` using `updated_at` and UPSERT by `reference`.
+  The reproducible flow is provisioned by
+  `infra/nifi/provision-payment-reporting.ps1`; Reporting does not consume Payment Kafka events.
 - Replay a payment using
   `POST http://localhost:8086/api/reporting/internal/transactions/sync-from-order/{reference}`
   with the `X-Internal-Api-Key` header. Set the same `REPORTING_SYNC_API_KEY`
@@ -37,22 +39,22 @@ the script, or pass `-SyncApiKey` to the script. Use `-GatewayUrl` and
   the tenant verified by Identity; only Platform Super Admin may omit or select it.
   Check the dashboard's `upstream` values when a source is unavailable.
 
-## Order synchronization guarantees (Kafka + replay)
+## Order synchronization guarantees (manual replay)
 
-- Both Kafka consumption and replay validate required fields, status/timestamps, and the
+- Manual replay validates required fields, status/timestamps, and the
   `DECIMAL(15,2)` amount before persistence. Invalid Order responses return 502;
   invalid push payloads return 400.
 - Replaying identical PENDING or terminal data does not write another row.
-  An existing reference must keep its order, amount, currency and creation time.
+  An existing reference must keep its order and creation time. Amount/currency
+  corrections from the authoritative Order payment projection are mirrored.
   PAID cannot be replaced by PENDING or another terminal status.
 - Existing rows are locked during synchronization to serialize concurrent updates.
   Concurrent first inserts are protected by the unique reference. A duplicate insert,
   deadlock or lock acquisition failure returns 409; replay the request after the
-  competing transaction finishes. Kafka delivery is retried and terminal consumer
-  failures are routed to `payment-events.v1.DLT`.
+  competing transaction finishes.
 - An unavailable Order replay response does not write or clear Reporting transactions.
   Order exposes its pending outbox count to Prometheus. HTTP replay remains a
-  repair tool and is not part of the payment hot path.
+  repair tool and is not part of the payment hot path or the NiFi synchronization path.
 
 Run the standard tests with:
 
@@ -80,9 +82,8 @@ client role/tenant headers, share Identity's JWT secret, or cache authentication
 
 Set `IDENTITY_SERVICE_URL` to the actual Identity URL. The local default is
 `http://localhost:8081`; inside Docker use `http://identity-service:8081`.
-The root Compose does not currently pass this variable to Reporting; coordinate
-that config change before running the rebuilt Reporting container. No Gateway or
-Compose change was made in this phase.
+Root Compose passes the internal Identity URL to Reporting; override
+`IDENTITY_SERVICE_URL` only when running the service outside that network.
 
 - GET health stays public. Internal synchronization still requires its existing
   `X-Internal-Api-Key`; it does not depend on Identity or Bearer authentication.
@@ -90,15 +91,17 @@ Compose change was made in this phase.
   from Identity's current RolePermissions source. Explicit grants follow that source;
   a non-platform grant cannot manufacture platform access.
 - The dashboard requires REPORT_READ. Non-platform users use their Identity tenant;
-  an explicit different tenant or multiple tenant parameters returns 403. Accounts
-  with location/machine allowlists cannot read whole-tenant aggregates until those
-  aggregates support assigned scopes; such requests return 403.
+  an explicit different tenant returns 403. Accounts with machine/location
+  allowlists receive only assigned machine and alert aggregates. Inventory and
+  operation cards are omitted for that projection because bottle rows do not yet
+  expose a safe machine/location placement link.
 - Non-platform dashboards, transaction/revenue/refund APIs and exports query only
   the verified tenant. Changing `tenantId` to another tenant returns 403. Direct
   transaction lookup also verifies row ownership and hides foreign rows as 404.
 - Financial reads require `REPORT_READ`; exports require `REPORT_EXPORT`. Platform
-  Super Admin can request platform-wide or tenant-specific data. Global manual
-  transaction creation remains limited to the platform permission.
+  Super Admin can request platform-wide or tenant-specific data. Reporting exposes
+  no public transaction-create endpoint: writes come only from NiFi or the
+  internal API-key-protected replay endpoint.
 - Missing/invalid/revoked tokens return 401, denied permissions/scopes return 403,
   Identity timeout/outage returns 503, and malformed Identity responses return 502.
   Requests fail closed and tokens/keys are not logged by this integration.
@@ -282,13 +285,15 @@ The reporting period is based on `created_at`.
 - `GET /api/reporting/refunds/summary?startDate=2026-10-01&endDate=2026-10-31`
 - `GET /api/reporting/refunds?startDate=2026-10-01&endDate=2026-10-31&page=0&size=20`
 
-`PAID` transactions can transition to `REFUNDED` through Kafka/sync while preserving `paid_at`.
+`PAID` transactions can transition to `REFUNDED` through the NiFi projection or
+authenticated internal replay while preserving `paid_at`.
 A transaction with status `REFUNDED` is counted as refunded, and its `amount` is treated as the recorded refund amount.
 
 ### Excel & CSV export
 - `GET /api/reporting/export/transactions?format=xlsx|csv` supports the same filters as transaction search (without pagination) and includes tenant, machine, slot and product columns.
 - `GET /api/reporting/export/revenue?startDate=2026-10-01&endDate=2026-10-31&format=xlsx|csv`
 - `GET /api/reporting/export/operations?tenantId=1&period=month&format=xlsx|csv` exports machine performance and machine/slot inventory sheets (`.xlsx`) or machine summary (`.csv`).
+- Financial and operational exports accept `locationId` or repeated `machineIds` query parameters and enforce the same tenant/RBAC scope as screen queries.
 
 Default format is `xlsx` (Apache POI). OpenAPI 3.0 contract: [contracts/openapi/reporting-service.yaml](../../contracts/openapi/reporting-service.yaml).
 
@@ -296,7 +301,7 @@ Default format is `xlsx` (Apache POI). OpenAPI 3.0 contract: [contracts/openapi/
 
 `GET /api/reporting/operations?tenantId=1&period=month`
 
-Optional filters: `machineId`, `locationId`, `productId`, `refillThreshold`; use
+Optional filters: `machineId`, repeated `machineIds` (up to 100), `locationId`, `productId`, `refillThreshold`; use
 `period=custom&startDate=YYYY-MM-DD&endDate=YYYY-MM-DD` for a custom range.
 The response combines machine states, successful/failed/unconfirmed customer and
 diagnostic sprays, success rates by machine/location/day, most-selected product,

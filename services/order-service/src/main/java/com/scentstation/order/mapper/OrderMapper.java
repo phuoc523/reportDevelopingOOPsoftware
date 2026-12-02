@@ -60,8 +60,7 @@ public class OrderMapper {
                 .mapToObj(index -> {
                     OrderItemRequest intent = request.items().get(index);
                     CatalogProductSnapshot product = products.get(index);
-                    BigDecimal price = request.normalizedOrderType() == com.scentstation.order.entity.OrderType.BOTTLE
-                            ? product.bottlePrice() : product.unitPrice();
+                    BigDecimal price = product.unitPrice();
                     BigDecimal lineTotal = price.multiply(BigDecimal.valueOf(intent.quantity()));
                     return new OrderItem(product.productId(), product.name(), price, intent.quantity(), lineTotal);
                 }).toList();

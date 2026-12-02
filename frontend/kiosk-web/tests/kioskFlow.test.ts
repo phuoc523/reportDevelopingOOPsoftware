@@ -64,7 +64,7 @@ const baseMachine: Machine = {
 const baseProduct: Product = {
   id: 10, tenantId: 12, name: 'Santal Noir', description: 'Gỗ đàn hương ấm áp',
   fragranceNotes: 'Gỗ, Hổ phách', imageUrl: null, defaultPrice: 15000,
-  bottlePrice: 1200000, bottleVolumeMl: 100, bottleStock: 5, available: true,
+  available: true,
 }
 
 const baseSlot: Slot = {

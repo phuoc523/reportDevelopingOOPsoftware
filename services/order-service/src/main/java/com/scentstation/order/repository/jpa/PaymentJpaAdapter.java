@@ -2,7 +2,6 @@ package com.scentstation.order.repository.jpa;
 
 import com.scentstation.order.entity.Payment;
 import com.scentstation.order.entity.PaymentCallbackEvent;
-import com.scentstation.order.entity.PaymentEventOutbox;
 import com.scentstation.order.repository.PaymentRepository;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,18 +15,15 @@ public class PaymentJpaAdapter implements PaymentRepository {
     private final SpringDataOrderRepository orders;
     private final SpringDataPaymentRepository payments;
     private final SpringDataPaymentCallbackEventRepository callbackEvents;
-    private final PaymentEventOutboxRepository paymentOutbox;
 
     public PaymentJpaAdapter(
             SpringDataOrderRepository orders,
             SpringDataPaymentRepository payments,
-            SpringDataPaymentCallbackEventRepository callbackEvents,
-            PaymentEventOutboxRepository paymentOutbox
+            SpringDataPaymentCallbackEventRepository callbackEvents
     ) {
         this.orders = orders;
         this.payments = payments;
         this.callbackEvents = callbackEvents;
-        this.paymentOutbox = paymentOutbox;
     }
 
     @Override
@@ -36,17 +32,13 @@ public class PaymentJpaAdapter implements PaymentRepository {
         orders.findByIdForUpdate(payment.getOrderId());
         Payment stored = payments.findByOrderId(payment.getOrderId()).orElse(null);
         if (stored != null) return stored;
-        stored = payments.save(payment);
-        enqueue(stored);
-        return stored;
+        return payments.save(payment);
     }
 
     @Override
     @Transactional
     public Payment save(Payment payment) {
-        Payment stored = payments.save(payment);
-        enqueue(stored);
-        return stored;
+        return payments.save(payment);
     }
 
     @Override
@@ -80,18 +72,7 @@ public class PaymentJpaAdapter implements PaymentRepository {
     @Override
     @Transactional
     public void deleteAll() {
-        paymentOutbox.deleteAll();
         callbackEvents.deleteAll();
         payments.deleteAll();
-    }
-
-    private void enqueue(Payment payment) {
-        PaymentEventOutbox event = new PaymentEventOutbox(
-                payment,
-                orders.findById(payment.getOrderId()).orElse(null)
-        );
-        if (!paymentOutbox.existsById(event.getEventId())) {
-            paymentOutbox.save(event);
-        }
     }
 }

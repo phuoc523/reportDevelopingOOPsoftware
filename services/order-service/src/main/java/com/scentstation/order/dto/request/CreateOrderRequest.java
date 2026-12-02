@@ -21,7 +21,7 @@ public record CreateOrderRequest(
         @NotBlank String slotId,
         @Schema(description = "At least one product item is required")
         @NotEmpty List<@NotNull @Valid OrderItemRequest> items,
-        @Schema(description = "TRIAL triggers a dispenser after payment; BOTTLE creates a retail sale", example = "TRIAL")
+        @Schema(description = "Only TRIAL is supported for new orders", example = "TRIAL")
         OrderType orderType
 ) {
     public OrderType normalizedOrderType() {

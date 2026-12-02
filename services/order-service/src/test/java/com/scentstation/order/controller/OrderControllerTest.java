@@ -62,6 +62,15 @@ class OrderControllerTest {
     }
 
     @Test
+    void rejectsNewBottleOrders() throws Exception {
+        var request = (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(validOrderRequest());
+        request.put("orderType", "BOTTLE");
+        mockMvc.perform(post("/api/v1/orders").contentType(MediaType.APPLICATION_JSON)
+                        .content(request.toString()))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void rejectsClientPriceTampering() throws Exception {
         mockMvc.perform(post("/api/v1/orders").contentType(MediaType.APPLICATION_JSON)
                         .content(validOrderRequest().replace("12.75", "1.00")))

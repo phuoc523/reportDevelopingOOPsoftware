@@ -13,6 +13,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.TemporalAdjusters;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
@@ -138,5 +139,30 @@ class TransactionReportServiceTest {
                 new BigDecimal("250000.00"),
                 response.totalRevenue()
         );
+    }
+
+    @Test
+    void getSummaryForMachinesAggregatesOnlyRequestedGroup() {
+        List<String> machineIds = List.of("9101", "9102");
+        when(transactionRepository.countInMachines(any(), any(), nullable(String.class),
+                eq("1"), eq(machineIds), isNull())).thenAnswer(invocation -> {
+            String status = invocation.getArgument(2);
+            if (status == null) return 4L;
+            return "PAID".equals(status) ? 3L : "FAILED".equals(status) ? 1L : 0L;
+        });
+        when(transactionRepository.sumPaidAmountInMachines(any(), any(), eq("1"), eq(machineIds), isNull()))
+                .thenReturn(new BigDecimal("120000"));
+        when(transactionRepository.sumRefundAmountInMachines(any(), any(), eq("1"), eq(machineIds), isNull()))
+                .thenReturn(new BigDecimal("10000"));
+
+        TransactionSummaryResponse response = transactionReportService.getSummaryForMachines(
+                ReportPeriod.MONTH, null, null, "1", machineIds, null);
+
+        assertEquals(4L, response.totalTransactions());
+        assertEquals(3L, response.successfulTransactions());
+        assertEquals(1L, response.failedTransactions());
+        assertEquals(new BigDecimal("120000"), response.totalRevenue());
+        assertEquals(new BigDecimal("10000"), response.refundAmount());
+        assertEquals(new BigDecimal("110000"), response.netRevenue());
     }
 }

@@ -7,7 +7,7 @@ import { ApiError, authToken, clearKioskCache, kioskApi } from './services/api'
 import type { DispensingResponse, KioskItem, Machine, OrderResponse, PaymentResponse, Principal, TrialConfirmationResponse } from './types/api'
 import { availabilityText, dispensingStatusText, formatCountdown } from './utils/kioskHelpers.ts'
 
-type Screen = 'catalog' | 'confirm' | 'payment' | 'dispensing' | 'result' | 'purchase'
+type Screen = 'catalog' | 'confirm' | 'payment' | 'dispensing' | 'result'
 const configuredMachineId = Number(import.meta.env.VITE_KIOSK_MACHINE_ID || '9101')
 const money = (value: number, currency = 'VND') => new Intl.NumberFormat('vi-VN', { style: 'currency', currency, maximumFractionDigits: 0 }).format(value)
 const readableError = (error: unknown) => error instanceof Error ? error.message : 'Không thể hoàn thành yêu cầu. Vui lòng thử lại.'
@@ -58,7 +58,6 @@ function App() {
   const [trialSession, setTrialSession] = useState<TrialConfirmationResponse | null>(null)
   const [trialSessionLoading, setTrialSessionLoading] = useState(false)
   const [dispensing, setDispensing] = useState<DispensingResponse | null>(null)
-  const [transactionType, setTransactionType] = useState<'TRIAL' | 'BOTTLE'>('TRIAL')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [backendOffline, setBackendOffline] = useState(false)
@@ -74,6 +73,9 @@ function App() {
   const [regConfirmPassword, setRegConfirmPassword] = useState('')
   const [authNotice, setAuthNotice] = useState('')
   const [wifiModalOpen, setWifiModalOpen] = useState(false)
+  const [catalogQuery, setCatalogQuery] = useState('')
+  const [catalogSort, setCatalogSort] = useState<'featured' | 'price-asc' | 'price-desc'>('featured')
+  const [onlyAvailable, setOnlyAvailable] = useState(false)
   const creatingRef = useRef(false)
   const paymentReference = payment?.reference
   const paymentStatus = payment?.status
@@ -150,7 +152,7 @@ function App() {
         setPayment(current)
         if (current.status === 'PAID') {
           setError('')
-          setScreen(order?.orderType === 'BOTTLE' ? 'result' : 'dispensing')
+          setScreen('dispensing')
         }
         else if (current.status === 'FAILED') { setError('Thanh toán thất bại. Hệ thống không gửi lệnh xịt.'); setScreen('result') }
         else if (current.status === 'EXPIRED') { setError('Giao dịch đã hết hạn. Hệ thống không gửi lệnh xịt.'); setScreen('result') }
@@ -160,41 +162,43 @@ function App() {
     void poll()
     const timer = window.setInterval(() => void poll(), 1500)
     return () => { active = false; window.clearInterval(timer) }
-  }, [order?.orderType, paymentReference, paymentStatus, screen])
+  }, [paymentReference, paymentStatus, screen])
 
-  const startPaymentRef = useRef<(type?: 'TRIAL' | 'BOTTLE') => Promise<void>>(async () => undefined)
+  const startPaymentRef = useRef<() => Promise<void>>(async () => undefined)
 
   useEffect(() => {
     if (screen !== 'confirm' || !selected || !principal || !machineReady) {
-      if (screen !== 'confirm') setTrialSession(null)
       return
     }
     let active = true
-    setTrialSessionLoading(true)
-    setError('')
-    void Promise.all([
-      kioskApi.createTrialConfirmation({
-        machineId: String(selected.slot.machineId),
-        slotId: String(selected.slot.id),
-        productId: selected.product.id,
-        productName: selected.product.name,
-        unitPrice: selected.pricing.effectivePrice,
-        currency: 'VND',
-      }),
-      fetchCurrentLanIp(),
-    ]).then(([created, lanIp]) => {
-      if (active) {
-        setTrialSession({
-          ...created,
-          confirmUrl: rewriteConfirmUrlWithLanIp(created.confirmUrl, lanIp),
-        })
-      }
-    }).catch((reason) => {
-      if (active) setError(`Không thể tạo mã QR xác nhận: ${readableError(reason)}`)
-    }).finally(() => {
-      if (active) setTrialSessionLoading(false)
-    })
-    return () => { active = false }
+    const timer = window.setTimeout(() => {
+      if (!active) return
+      setTrialSessionLoading(true)
+      setError('')
+      void Promise.all([
+        kioskApi.createTrialConfirmation({
+          machineId: String(selected.slot.machineId),
+          slotId: String(selected.slot.id),
+          productId: selected.product.id,
+          productName: selected.product.name,
+          unitPrice: selected.pricing.effectivePrice,
+          currency: 'VND',
+        }),
+        fetchCurrentLanIp(),
+      ]).then(([created, lanIp]) => {
+        if (active) {
+          setTrialSession({
+            ...created,
+            confirmUrl: rewriteConfirmUrlWithLanIp(created.confirmUrl, lanIp),
+          })
+        }
+      }).catch((reason) => {
+        if (active) setError(`Không thể tạo mã QR xác nhận: ${readableError(reason)}`)
+      }).finally(() => {
+        if (active) setTrialSessionLoading(false)
+      })
+    }, 0)
+    return () => { active = false; window.clearTimeout(timer) }
   }, [screen, selected, principal, machineReady])
 
   useEffect(() => {
@@ -210,7 +214,7 @@ function App() {
         setTrialSession((current) => ({ ...latest, confirmUrl: current?.confirmUrl || latest.confirmUrl }))
         if (latest.status === 'CONFIRMED') {
           setError('')
-          void startPaymentRef.current('TRIAL')
+          void startPaymentRef.current()
         } else if (latest.status === 'DECLINED') {
           setError('Người dùng đã chọn Không xác nhận dùng thử nước hoa.')
           window.setTimeout(() => {
@@ -256,6 +260,17 @@ function App() {
   }, [order, screen])
 
   const availableCount = useMemo(() => items.filter(({ slot, product }) => machineReady && product.available && slot.available && slot.enabled && slot.status === 'AVAILABLE').length, [items, machineReady])
+  const visibleItems = useMemo(() => {
+    const query = catalogQuery.trim().toLocaleLowerCase('vi')
+    const filtered = items.filter((item) => {
+      const ready = Boolean(machineReady && item.product.available && item.slot.available && item.slot.enabled && item.slot.status === 'AVAILABLE')
+      const searchable = [item.product.name, item.product.fragranceNotes, item.product.description, item.slot.slotCode].filter(Boolean).join(' ').toLocaleLowerCase('vi')
+      return (!onlyAvailable || ready) && (!query || searchable.includes(query))
+    })
+    if (catalogSort === 'price-asc') return [...filtered].sort((a, b) => a.pricing.effectivePrice - b.pricing.effectivePrice)
+    if (catalogSort === 'price-desc') return [...filtered].sort((a, b) => b.pricing.effectivePrice - a.pricing.effectivePrice)
+    return filtered
+  }, [catalogQuery, catalogSort, items, machineReady, onlyAvailable])
   const resumablePayment = Boolean(payment?.status === 'PENDING' && order && selected && String(order.slotId) === String(selected.slot.id))
 
   async function submitLogin(event: FormEvent) {
@@ -305,14 +320,12 @@ function App() {
     try {
       const latestOrder = await kioskApi.order(order.id)
       setOrder(latestOrder)
-      if (latestOrder.orderType !== 'BOTTLE') {
-        try {
-          const latestDispensing = await kioskApi.dispensing(order.id)
-          setDispensing(latestDispensing)
-        } catch (dispenseReason) {
-          if (!(dispenseReason instanceof ApiError && dispenseReason.status === 404)) {
-            setError(`Không thể truy vấn kết quả xịt: ${readableError(dispenseReason)}`)
-          }
+      try {
+        const latestDispensing = await kioskApi.dispensing(order.id)
+        setDispensing(latestDispensing)
+      } catch (dispenseReason) {
+        if (!(dispenseReason instanceof ApiError && dispenseReason.status === 404)) {
+          setError(`Không thể truy vấn kết quả xịt: ${readableError(dispenseReason)}`)
         }
       }
       if (payment?.reference) {
@@ -323,13 +336,13 @@ function App() {
     } finally { setBusy(false) }
   }
 
-  async function startPayment(type: 'TRIAL' | 'BOTTLE' = transactionType) {
+  async function startPayment() {
     if (!principal || !selected || creatingRef.current) return
     if (backendOffline) {
       setError('Không thể tạo đơn mới khi Kiosk đang mất kết nối với hệ thống. Vui lòng thử làm mới.')
       return
     }
-    if (type === 'TRIAL' && !machineReady) {
+    if (!machineReady) {
       setError('Máy hiện không sẵn sàng để phục vụ lượt xịt. Không thể tạo đơn mới.')
       return
     }
@@ -340,7 +353,7 @@ function App() {
         const currentPayment = await kioskApi.payment(payment.reference)
         setPayment(currentPayment)
         if (currentPayment.status === 'PAID') {
-          setScreen(order?.orderType === 'BOTTLE' ? 'result' : 'dispensing')
+          setScreen('dispensing')
         } else if (currentPayment.status === 'FAILED' || currentPayment.status === 'EXPIRED') {
           setError(currentPayment.status === 'EXPIRED'
             ? 'Giao dịch đã hết hạn. Vui lòng tạo đơn mới.'
@@ -357,7 +370,6 @@ function App() {
       return
     }
     creatingRef.current = true; setBusy(true); setError('')
-    setTransactionType(type)
     try {
       const reusableOrder = order
         && ['PENDING', 'CONFIRMED'].includes(order.status)
@@ -365,7 +377,7 @@ function App() {
         && String(order.slotId) === String(selected.slot.id)
         && order.items.length === 1
         && order.items[0].productId === selected.product.id
-        && order.orderType === type
+        && order.orderType === 'TRIAL'
         ? order
         : null
       const currentOrder = reusableOrder ? await kioskApi.order(reusableOrder.id) : null
@@ -373,13 +385,13 @@ function App() {
         ? currentOrder
         : await kioskApi.createOrder({
           customerId: principal.id, tenantId: String(machine?.tenantId ?? principal.tenantId ?? ''), machineId: String(selected.slot.machineId), slotId: String(selected.slot.id),
-          orderType: type,
-          items: [{ productId: selected.product.id, productName: selected.product.name, unitPrice: type === 'BOTTLE' ? Number(selected.product.bottlePrice) : selected.pricing.effectivePrice, quantity: 1 }],
+          orderType: 'TRIAL',
+          items: [{ productId: selected.product.id, productName: selected.product.name, unitPrice: selected.pricing.effectivePrice, quantity: 1 }],
         })
       setOrder(created)
       const qr = await kioskApi.createPayment(created.id)
       setPayment(qr)
-      if (qr.status === 'PAID') { setError(''); setScreen(type === 'BOTTLE' ? 'result' : 'dispensing') }
+      if (qr.status === 'PAID') { setError(''); setScreen('dispensing') }
       else if (qr.status === 'FAILED') { setError('Thanh toán thất bại. Hệ thống không gửi lệnh xịt.'); setScreen('result') }
       else if (qr.status === 'EXPIRED') { setError('Giao dịch đã hết hạn. Hệ thống không gửi lệnh xịt.'); setScreen('result') }
       else setScreen('payment')
@@ -387,11 +399,13 @@ function App() {
       setError(readableError(reason)); await refresh()
     } finally { creatingRef.current = false; setBusy(false) }
   }
-  startPaymentRef.current = startPayment
+  useEffect(() => {
+    startPaymentRef.current = startPayment
+  })
 
   const resetTransaction = useCallback(() => {
     clearKioskCache()
-    setSelected(null); setOrder(null); setPayment(null); setDispensing(null); setTransactionType('TRIAL'); setError(''); setResultCountdown(null); setScreen('catalog')
+    setSelected(null); setOrder(null); setPayment(null); setTrialSession(null); setDispensing(null); setError(''); setResultCountdown(null); setScreen('catalog')
     if (principal) {
       setBusy(true)
       void loadCatalog(principal).catch((reason) => {
@@ -414,7 +428,6 @@ function App() {
 
   const autoResetAllowed = screen === 'result' && (
     dispensing?.status === 'DISPENSED'
-    || (order?.orderType === 'BOTTLE' && payment?.status === 'PAID')
     || payment?.status === 'FAILED'
     || payment?.status === 'EXPIRED'
   )
@@ -460,9 +473,9 @@ function App() {
     <section className="login-card">
       <div className="brand-emblem">S</div><p className="eyebrow">SCENTSTATION · KIOSK</p>
       <h1>{authMode === 'login' ? 'Bắt đầu trải nghiệm hương thơm' : registerStep === 1 ? 'Đăng ký khách hàng (Bước 1/2)' : 'Tạo tài khoản (Bước 2/2)'}</h1>
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 14 }}>
-        <button type="button" className={authMode === 'login' ? 'primary' : 'secondary'} style={{ padding: '8px 16px', fontSize: 13 }} onClick={() => { setAuthMode('login'); setError('') }}>Đăng nhập</button>
-        <button type="button" className={authMode === 'register' ? 'primary' : 'secondary'} style={{ padding: '8px 16px', fontSize: 13 }} onClick={() => { setAuthMode('register'); setRegisterStep(1); setError(''); setAuthNotice('') }}>Đăng ký tài khoản</button>
+      <div className="auth-switch" role="tablist" aria-label="Chế độ tài khoản">
+        <button type="button" role="tab" aria-selected={authMode === 'login'} className={authMode === 'login' ? 'active' : ''} onClick={() => { setAuthMode('login'); setError('') }}>Đăng nhập</button>
+        <button type="button" role="tab" aria-selected={authMode === 'register'} className={authMode === 'register' ? 'active' : ''} onClick={() => { setAuthMode('register'); setRegisterStep(1); setError(''); setAuthNotice('') }}>Đăng ký tài khoản</button>
       </div>
       {authNotice && <div className="pending-payment-note" style={{ margin: '0 0 12px', textAlign: 'left' }}>✓ {authNotice}</div>}
       <form onSubmit={submitLogin}>
@@ -513,9 +526,21 @@ function App() {
       </div>
     </header>
 
-    {screen === 'catalog' && <><section className="hero"><div><p className="eyebrow">BỘ SƯU TẬP TẠI MÁY #{configuredMachineId}</p><h1>Chọn mùi hương bạn muốn trải nghiệm</h1><p>1. Chọn mùi hương → 2. Quét mã QR thanh toán → 3. Đưa cổ tay vào đầu phun nhận hương.</p></div><button className="secondary" onClick={() => void refresh()} disabled={busy}>{busy ? 'Đang tải…' : 'Làm mới'}</button></section>
-      {error && <div className="error-banner" role="alert">{error}</div>}{!machineReady && <div className="warning-banner">Máy hiện không sẵn sàng. Không thể tạo đơn hoặc thanh toán cho đến khi máy trực tuyến và hoàn tất kiểm tra kỹ thuật.</div>}<div className="catalog-meta"><strong>{items.length} đầu phun</strong><span>{availableCount} mùi đang sẵn sàng</span></div>
-      <section className="product-grid">{items.map((item, index) => {
+    {screen === 'catalog' && <><section className="hero"><div><p className="eyebrow">BỘ SƯU TẬP TẠI MÁY #{configuredMachineId}</p><h1>Khám phá dấu ấn hương thơm của riêng bạn</h1><p className="hero-intro">Những tầng hương được tuyển chọn để bạn chạm, cảm nhận và lưu giữ khoảnh khắc đáng nhớ.</p></div><div className="hero-service"><span>TRẢI NGHIỆM 3 BƯỚC</span><ol><li>Chọn mùi hương</li><li>Thanh toán QR</li><li>Nhận lượt xịt</li></ol></div></section>
+      {error && <div className="error-banner" role="alert">{error}</div>}{!machineReady && <div className="warning-banner">Máy hiện không sẵn sàng. Không thể tạo đơn hoặc thanh toán cho đến khi máy trực tuyến và hoàn tất kiểm tra kỹ thuật.</div>}
+      <section className="catalog-layout">
+        <aside className="catalog-sidebar" aria-label="Bộ lọc bộ sưu tập">
+          <div className="catalog-sidebar-heading"><p className="eyebrow">TRẢI NGHIỆM TẠI TRẠM</p><h2>Thử hương đúng cách</h2><p>Khám phá các mùi hương đang có tại trạm và chọn trải nghiệm phù hợp với bạn.</p></div>
+          <label className="availability-filter"><input type="checkbox" checked={onlyAvailable} onChange={(event) => setOnlyAvailable(event.target.checked)} /><span><strong>Chỉ hiện mùi sẵn sàng</strong><small>{availableCount} đầu phun có thể sử dụng</small></span></label>
+          <div className="concierge-note"><span>✦</span><div><strong>Cách thức thử hương</strong><p>Đặt cổ tay cách đầu phun 10–15 cm và chờ vài giây để tầng hương mở ra tự nhiên.</p></div></div>
+        </aside>
+        <div className="catalog-main">
+          <div className="catalog-toolbar">
+            <label className="catalog-search"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input value={catalogQuery} onChange={(event) => setCatalogQuery(event.target.value)} placeholder="Tìm theo tên hoặc nhóm hương…" /></label>
+            <div className="catalog-toolbar-actions"><span><strong>{visibleItems.length}</strong> lựa chọn</span><select aria-label="Sắp xếp sản phẩm" value={catalogSort} onChange={(event) => setCatalogSort(event.target.value as typeof catalogSort)}><option value="featured">Nổi bật</option><option value="price-asc">Phí thấp đến cao</option><option value="price-desc">Phí cao đến thấp</option></select><button className="refresh-icon" type="button" onClick={() => void refresh()} disabled={busy} title="Làm mới bộ sưu tập">↻</button></div>
+          </div>
+          <section className="product-grid">{visibleItems.map((item) => {
+        const index = items.findIndex((candidate) => candidate.slot.id === item.slot.id)
         const ready = Boolean(machineReady && item.product.available && item.slot.available && item.slot.enabled && item.slot.status === 'AVAILABLE')
         return <article className={`product-card ${ready ? '' : 'unavailable'}`} key={item.slot.id}>
           <div className="product-image">
@@ -530,24 +555,35 @@ function App() {
             {item.pricing.promotionApplied && <div className="promotion">{item.pricing.campaignName || 'Ưu đãi đang áp dụng'}</div>}
             {!ready && <div className="availability-note" role="status">{availabilityText(item.slot, Boolean(machineReady), item.product, machine)}</div>}
             <div className="card-footer">
-              <div className="card-price">
+              <div className={`card-price ${item.pricing.promotionApplied ? 'has-promo' : ''}`}>
                 <small>Phí trải nghiệm</small>
-                <span className="card-price-values">
-                  <strong>{money(item.pricing.effectivePrice)}</strong>
-                  {item.pricing.promotionApplied && <del>{money(item.pricing.defaultPrice)}</del>}
-                </span>
+                <div className="card-price-values">
+                  {item.pricing.promotionApplied && (
+                    <span className="card-price-old">
+                      <del>{money(item.pricing.defaultPrice)}</del>
+                      {item.pricing.defaultPrice > item.pricing.effectivePrice && (
+                        <em className="discount-badge">
+                          -{Math.round(((item.pricing.defaultPrice - item.pricing.effectivePrice) / item.pricing.defaultPrice) * 100)}%
+                        </em>
+                      )}
+                    </span>
+                  )}
+                  <strong className={item.pricing.promotionApplied ? 'discounted' : ''}>{money(item.pricing.effectivePrice)}</strong>
+                </div>
               </div>
               <div className="card-buttons">
-                <button className="primary" disabled={!ready} title={!ready ? availabilityText(item.slot, Boolean(machineReady), item.product, machine) : 'Bắt đầu lượt thử hương'} onClick={() => { setSelected(item); setTransactionType('TRIAL'); setError(''); setScreen('confirm') }}>{ready ? 'Thử hương' : 'Chưa thể thử'}</button>
-                <button className="secondary compact" disabled={!item.product.bottlePrice || item.product.bottleStock <= 0} onClick={() => { setSelected(item); setTransactionType('BOTTLE'); setError(''); setScreen('purchase') }}>{item.product.bottleStock > 0 ? 'Mua chai' : 'Hết chai'}</button>
+                <button className="primary" disabled={!ready} title={!ready ? availabilityText(item.slot, Boolean(machineReady), item.product, machine) : 'Bắt đầu lượt thử hương'} onClick={() => { setSelected(item); setError(''); setScreen('confirm') }}>{ready ? 'Thử hương' : 'Chưa thể thử'}</button>
               </div>
             </div>
           </div>
         </article>
-      })}{!items.length && <div className="empty-state"><h2>Chưa có sản phẩm tại máy này</h2><p>Backend không trả về slot nào có sản phẩm hợp lệ. Kiosk không dùng dữ liệu thay thế.</p></div>}</section>
+      })}{!visibleItems.length && <div className="empty-state"><h2>{items.length ? 'Không tìm thấy mùi hương phù hợp' : 'Chưa có sản phẩm tại máy này'}</h2><p>{items.length ? 'Hãy thay đổi từ khóa hoặc bỏ bộ lọc khả dụng để xem thêm lựa chọn.' : 'Backend không trả về slot nào có sản phẩm hợp lệ. Kiosk không dùng dữ liệu thay thế.'}</p></div>}</section>
+        </div>
+      </section>
     </>}
 
     {screen === 'confirm' && selected && <section className="flow-card">
+      <div className="flow-progress" aria-label="Tiến trình trải nghiệm"><span className="active">1. Xác nhận</span><span>2. Thanh toán QR</span><span>3. Xịt hương</span></div>
       <p className="step">BƯỚC 1 / 3 · XÁC NHẬN DÙNG THỬ QUA ĐIỆN THOẠI</p>
       <h1 className="flow-title">Quét mã QR để xác nhận dùng thử</h1>
       <div className="flow-product-summary">
@@ -575,10 +611,11 @@ function App() {
         <span>{trialSession?.status === 'CONFIRMED' ? 'Đã xác nhận! Đang chuyển sang QR đơn hàng…' : trialSession?.status === 'DECLINED' ? 'Người dùng đã chọn Không.' : 'Đang chờ bạn xác nhận trên điện thoại…'}</span>
       </div>
       {error && <div className="error-box" role="alert">{error}</div>}
-      <div className="flow-actions"><button className="secondary" onClick={() => { setTrialSession(null); setScreen('catalog') }} disabled={busy}>Quay lại</button><button className="primary large" onClick={() => void startPayment('TRIAL')} disabled={busy}>{busy ? 'Đang tạo đơn…' : resumablePayment ? 'Tiếp tục thanh toán' : 'Chuyển sang QR đơn hàng'}</button></div>
+      <div className="flow-actions"><button className="secondary" onClick={() => { setTrialSession(null); setScreen('catalog') }} disabled={busy}>Quay lại</button><button className="primary large" onClick={() => void startPayment()} disabled={busy}>{busy ? 'Đang tạo đơn…' : resumablePayment ? 'Tiếp tục thanh toán' : 'Chuyển sang QR đơn hàng'}</button></div>
     </section>}
 
     {screen === 'payment' && payment && <section className="flow-card payment-card">
+      <div className="flow-progress" aria-label="Tiến trình trải nghiệm"><span className="done">✓ 1. Xác nhận</span><span className="active">2. Thanh toán QR</span><span>3. Xịt hương</span></div>
       <p className="step">BƯỚC 2 / 3 · QUÉT QR ĐƠN HÀNG ĐỂ THANH TOÁN</p>
       <h1 className="flow-title">Đưa camera điện thoại vào mã QR đơn hàng</h1>
       <div className="flow-product-summary payment-product-summary">
@@ -611,19 +648,15 @@ function App() {
       </div>
       {error && <div className="error-box" role="alert">{error}</div>}
       <div className="flow-actions payment-actions">
-        <button className="secondary large" onClick={() => { setError(''); setScreen(order?.orderType === 'BOTTLE' ? 'purchase' : 'confirm') }}>← Quay lại xác nhận</button>
+        <button className="secondary large" onClick={() => { setError(''); setScreen('confirm') }}>← Quay lại xác nhận</button>
         {payment.status === 'PENDING' && <button className="secondary large" onClick={resetTransaction}>Hủy & chọn mùi khác</button>}
       </div>
       <small className="payment-hint">Mã QR vẫn có hiệu lực đến thời gian hết hạn. Khi quay lại, Kiosk sẽ dừng kiểm tra tạm thời và không tạo thêm đơn mới.</small>
     </section>}
 
-    {screen === 'dispensing' && <section className="flow-card dispensing-card"><p className="step">BƯỚC 3 / 3 · XỊT NƯỚC HOA</p><div className="spray-animation">✦</div><h1>Thanh toán đã được xác nhận</h1><p>Backend đang gửi lệnh hợp lệ đến {selected?.slot.slotCode}. Vui lòng đưa cổ tay đến vị trí đầu phun.</p><div className="waiting"><div className="spinner"/>{dispensingStatusText(dispensing?.status)}</div>{error && <div className="error-box">{error}</div>}</section>}
+    {screen === 'dispensing' && <section className="flow-card dispensing-card"><div className="flow-progress" aria-label="Tiến trình trải nghiệm"><span className="done">✓ 1. Xác nhận</span><span className="done">✓ 2. Thanh toán</span><span className="active">3. Xịt hương</span></div><p className="step">BƯỚC 3 / 3 · XỊT NƯỚC HOA</p><div className="spray-animation">✦</div><h1>Thanh toán đã được xác nhận</h1><p>Backend đang gửi lệnh hợp lệ đến {selected?.slot.slotCode}. Vui lòng đưa cổ tay đến vị trí đầu phun.</p><div className="waiting"><div className="spinner"/>{dispensingStatusText(dispensing?.status)}</div>{error && <div className="error-box">{error}</div>}</section>}
 
-    {screen === 'result' && order?.orderType === 'BOTTLE' && payment?.status === 'PAID' && <section className="flow-card result-card success"><div className="result-icon">✓</div><p className="step">ĐẶT CHAI THÀNH CÔNG</p><h1>Đơn mua chai đã được xác nhận</h1><p>Thanh toán đã hoàn tất và tồn kho chai đã được backend cập nhật. Vui lòng nhận sản phẩm tại quầy hỗ trợ của kiosk.</p><div className="receipt"><span>Đơn hàng #{order.id}</span><span>{payment.reference}</span><strong>{money(order.totalAmount, order.currency)}</strong></div>{displayResultCountdown !== null && <small className="payment-hint">Tự động quay về màn hình chính sau {displayResultCountdown} giây.</small>}<div className="flow-actions"><button className="primary large" onClick={resetTransaction}>Tiếp tục khám phá</button></div></section>}
-
-    {screen === 'result' && order?.orderType === 'BOTTLE' && payment?.status !== 'PAID' && <section className="flow-card result-card failure"><div className="result-icon">!</div><p className="step">KẾT QUẢ ĐƠN MUA CHAI</p><h1>{payment?.status === 'EXPIRED' ? 'Giao dịch đã hết hạn' : 'Thanh toán chưa thành công'}</h1><p>{error || 'Tồn kho chai chưa bị trừ. Bạn có thể quay lại danh mục và thực hiện một đơn mới.'}</p>{displayResultCountdown !== null && <small className="payment-hint">Tự động quay về màn hình chính sau {displayResultCountdown} giây.</small>}<div className="flow-actions"><button className="primary large" onClick={resetTransaction}>Quay lại danh mục</button></div></section>}
-
-    {screen === 'result' && order?.orderType !== 'BOTTLE' && (() => {
+    {screen === 'result' && (() => {
       const dispensed = dispensing?.status === 'DISPENSED'
       const needsManualReview = Boolean(payment?.status === 'PAID' && !dispensed && (dispensing?.status === 'UNKNOWN' || dispensing?.manualReviewRequired || order?.manualReviewRequired || !dispensing))
       const canRecheck = Boolean(order && payment?.status === 'PAID' && !dispensed)
@@ -631,7 +664,7 @@ function App() {
         <div className="result-icon">{dispensed ? '✓' : '!'}</div>
         <p className="step">{needsManualReview ? 'CẦN KIỂM TRA · ĐANG ĐỐI SOÁT' : 'KẾT QUẢ GIAO DỊCH'}</p>
         <h1>{dispensed ? 'Bạn có thích mùi hương này?' : payment?.status === 'FAILED' ? 'Thanh toán thất bại' : payment?.status === 'EXPIRED' ? 'Giao dịch đã hết hạn' : needsManualReview ? 'Thanh toán thành công · Chưa xác nhận phun' : 'Chưa thể hoàn tất lượt xịt'}</h1>
-        <p>{dispensing?.manualReviewReason || order?.manualReviewReason || error || (dispensed ? 'Lượt thử đã hoàn tất. Bạn có thể chọn mua chai hoặc tiếp tục khám phá mùi khác.' : dispensing?.status === 'FAILED' ? 'Máy báo lỗi khi thực hiện lệnh xịt. Vui lòng cung cấp mã giao dịch cho nhân viên hỗ trợ để được kiểm tra và hoàn tiền.' : 'Hệ thống chưa nhận được xác nhận phun từ máy. Không tự gửi lại lệnh phun để tránh phun trùng — bạn có thể kiểm tra lại trạng thái hoặc liên hệ quầy hỗ trợ kèm mã giao dịch bên dưới.')}</p>
+        <p>{dispensing?.manualReviewReason || order?.manualReviewReason || error || (dispensed ? 'Lượt thử đã hoàn tất. Bạn có thể tiếp tục khám phá mùi khác.' : dispensing?.status === 'FAILED' ? 'Máy báo lỗi khi thực hiện lệnh xịt. Vui lòng cung cấp mã giao dịch cho nhân viên hỗ trợ để được kiểm tra và hoàn tiền.' : 'Hệ thống chưa nhận được xác nhận phun từ máy. Không tự gửi lại lệnh phun để tránh phun trùng — bạn có thể kiểm tra lại trạng thái hoặc liên hệ quầy hỗ trợ kèm mã giao dịch bên dưới.')}</p>
         {order && <div className="receipt"><span>Đơn hàng #{order.id}</span><span>{payment?.reference}</span><strong>{money(order.totalAmount, order.currency)}</strong></div>}
         {displayResultCountdown !== null && <small className="payment-hint">Tự động quay về màn hình chính sau {displayResultCountdown} giây.</small>}
         <div className="flow-actions">
@@ -641,32 +674,6 @@ function App() {
       </section>
     })()}
 
-    {screen === 'purchase' && selected && <section className="flow-card purchase-card">
-      <p className="step">MUA SẢN PHẨM</p>
-      <h1 className="flow-title">Chi tiết mua chai</h1>
-      <div className="flow-product-summary">
-        {selected.product.imageUrl ? <img src={selected.product.imageUrl} alt={selected.product.name} /> : <div className="flow-product-placeholder">S.</div>}
-        <div className="flow-product-copy">
-          <p className="eyebrow">ID SẢN PHẨM #{selected.product.id}</p>
-          <h2>{selected.product.name}</h2>
-          <p>{selected.product.description || selected.product.fragranceNotes || 'Backend chưa cung cấp mô tả cho sản phẩm này.'}</p>
-        </div>
-      </div>
-      <section className="purchase-capability available" aria-labelledby="purchase-capability-title">
-        <h2 id="purchase-capability-title">Xác nhận mua chai nguyên hộp</h2>
-        <p>Giá bán, dung tích và tồn kho dưới đây được lấy trực tiếp từ Catalog Service.</p>
-        <dl>
-          <div><dt>Dung tích</dt><dd>{selected.product.bottleVolumeMl ? `${selected.product.bottleVolumeMl} ml` : 'Chưa cấu hình'}</dd></div>
-          <div><dt>Đơn giá chai</dt><dd>{selected.product.bottlePrice ? money(selected.product.bottlePrice) : 'Chưa cấu hình'}</dd></div>
-          <div><dt>Tồn kho bán lẻ</dt><dd>{selected.product.bottleStock} chai</dd></div>
-          <div><dt>Hình thức nhận</dt><dd>Nhận tại quầy hỗ trợ kiosk</dd></div>
-        </dl>
-        <p className="purchase-safety-note">Đây là đơn mua chai, backend sẽ không gửi lệnh xịt. Tồn kho bán lẻ chỉ được trừ một lần sau khi thanh toán thành công.</p>
-      </section>
-      {resumablePayment && order?.orderType === 'BOTTLE' && <div className="pending-payment-note">Đơn mua chai đang chờ thanh toán. Tiếp tục để mở lại mã QR hiện tại.</div>}
-      {error && <div className="error-box" role="alert">{error}</div>}
-      <div className="flow-actions"><button className="secondary" onClick={() => setScreen(dispensing?.status === 'DISPENSED' ? 'result' : 'catalog')} disabled={busy}>Quay lại</button><button className="primary large" onClick={() => void startPayment('BOTTLE')} disabled={busy || !selected.product.bottlePrice || selected.product.bottleStock <= 0}>{busy ? 'Đang tạo đơn…' : resumablePayment ? 'Tiếp tục thanh toán' : 'Thanh toán mua chai'}</button></div>
-    </section>}
     <WifiSetupModal open={wifiModalOpen} onClose={() => setWifiModalOpen(false)} onSynced={() => { void refresh() }} />
   </main>
 }

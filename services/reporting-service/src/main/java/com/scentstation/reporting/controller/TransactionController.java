@@ -2,36 +2,28 @@ package com.scentstation.reporting.controller;
 
 import com.scentstation.reporting.dto.*;
 import com.scentstation.reporting.service.TransactionQueryService;
-import com.scentstation.reporting.service.TransactionService;
+import com.scentstation.reporting.service.ReportingMachineScopeService;
 import com.scentstation.reporting.security.ReportingTenantScope;
-import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/reporting/transactions")
 public class TransactionController {
-    private final TransactionService transactionService;
     private final TransactionQueryService queryService;
+    private final ReportingMachineScopeService machineScopes;
 
-    public TransactionController(TransactionService transactionService,
-                                 TransactionQueryService queryService) {
-        this.transactionService = transactionService;
+    public TransactionController(TransactionQueryService queryService,
+                                 ReportingMachineScopeService machineScopes) {
         this.queryService = queryService;
-    }
-
-    @PostMapping
-    public ResponseEntity<TransactionResponse> createTransaction(
-            @Valid @RequestBody TransactionRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(transactionService.createTransaction(request));
+        this.machineScopes = machineScopes;
     }
 
     @GetMapping
@@ -45,6 +37,8 @@ public class TransactionController {
         @RequestParam(required = false) BigDecimal maxAmount,
         @RequestParam(required = false) Long tenantId,
         @RequestParam(required = false) String machineId,
+        @RequestParam(required = false) List<String> machineIds,
+        @RequestParam(required = false) String locationId,
         @RequestParam(required = false) String slotId,
         @RequestParam(required = false) Long productId,
         @RequestParam(defaultValue = "0") int page,
@@ -68,11 +62,12 @@ public class TransactionController {
             ? Sort.by(sortBy).ascending()
             : Sort.by(sortBy).descending();
 
+    var scope = machineScopes.resolve(tenantId, machineId, machineIds, locationId);
     return queryService.search(
             new TransactionFilterRequest(
                     reference, orderId, status,
                     startDate, endDate, minAmount, maxAmount,
-                    ReportingTenantScope.resolve(tenantId), machineId, slotId, productId),
+                    scope.tenantId(), scope.singleMachineId(), slotId, productId, scope.machineIds()),
             PageRequest.of(page, size, sort),
             false);
     }
@@ -80,14 +75,26 @@ public class TransactionController {
     @GetMapping("/{id}")
     public TransactionResponse getById(@PathVariable Long id) {
         TransactionResponse response = queryService.findById(id);
-        ReportingTenantScope.verify(response.tenantId());
+        verifyAccess(response);
         return response;
     }
 
     @GetMapping("/reference/{reference}")
     public TransactionResponse getByReference(@PathVariable String reference) {
         TransactionResponse response = queryService.findByReference(reference);
-        ReportingTenantScope.verify(response.tenantId());
+        verifyAccess(response);
         return response;
+    }
+
+    private void verifyAccess(TransactionResponse response) {
+        ReportingTenantScope.verify(response.tenantId(), response.machineId());
+        Long tenantId;
+        try {
+            tenantId = response.tenantId() == null ? null : Long.valueOf(response.tenantId());
+        } catch (NumberFormatException exception) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Invalid tenant scope");
+        }
+        machineScopes.resolve(tenantId, response.machineId(), List.of(), null);
     }
 }

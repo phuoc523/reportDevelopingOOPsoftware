@@ -1,10 +1,12 @@
 package com.scentstation.reporting.service;
 
 import com.scentstation.reporting.dto.OperationalReportResponse;
+import com.scentstation.reporting.dto.RevenueDetailResponse;
 import com.scentstation.reporting.dto.TransactionFilterRequest;
 import com.scentstation.reporting.dto.TransactionResponse;
-import com.scentstation.reporting.dto.RevenueDetailResponse;
-import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -14,100 +16,88 @@ import org.springframework.stereotype.Service;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.function.Consumer;
 
 @Service
 public class ExcelExportService {
+
+    private static final int EXPORT_PAGE_SIZE = 1000;
+    private static final String[] TRANSACTION_HEADERS = {
+            "ID", "Reference", "Order ID", "Amount", "Currency",
+            "Status", "Created At", "Paid At", "Tenant ID", "Machine ID", "Slot ID", "Product ID"
+    };
+    private static final String[] REVENUE_HEADERS = {"Date", "Successful Transactions", "Revenue"};
+    private static final String[] MACHINE_HEADERS = {
+            "Machine ID", "Location ID", "Status",
+            "Successful Sprays", "Failed Sprays", "Unconfirmed Sprays", "Success Rate (%)", "Alerts"
+    };
+    private static final String[] INVENTORY_HEADERS = {
+            "Bottle ID", "Product ID", "Machine ID", "Slot ID", "Current Quantity", "Status"
+    };
+
     private final TransactionQueryService queryService;
     private final AdvancedReportService reportService;
 
-    public ExcelExportService(TransactionQueryService queryService,
-                              AdvancedReportService reportService) {
+    public ExcelExportService(TransactionQueryService queryService, AdvancedReportService reportService) {
         this.queryService = queryService;
         this.reportService = reportService;
     }
 
     public byte[] exportTransactions(TransactionFilterRequest filter) {
-        try (Workbook workbook = new XSSFWorkbook();
-             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            Sheet sheet = workbook.createSheet("Transactions");
-            String[] headers = {"ID", "Reference", "Order ID", "Amount", "Currency",
-                    "Status", "Created At", "Paid At", "Tenant ID", "Machine ID", "Slot ID", "Product ID"};
-            Row header = sheet.createRow(0);
-            for (int i = 0; i < headers.length; i++) header.createCell(i).setCellValue(headers[i]);
-
-            int rowIndex = 1;
-            int page = 0;
-            Page<TransactionResponse> result;
-            do {
-                result = queryService.search(filter,
-                        PageRequest.of(page++, 1000, Sort.by(Sort.Direction.DESC, "createdAt")), false);
-                for (TransactionResponse t : result.getContent()) {
-                    Row row = sheet.createRow(rowIndex++);
-                    cell(row, 0, t.id() == null ? "" : t.id().toString());
-                    cell(row, 1, t.reference());
-                    cell(row, 2, t.orderId());
-                    if (t.amount() != null) row.createCell(3).setCellValue(t.amount().doubleValue());
-                    cell(row, 4, t.currency());
-                    cell(row, 5, t.status());
-                    cell(row, 6, t.createdAt() == null ? "" : t.createdAt().toString());
-                    cell(row, 7, t.paidAt() == null ? "" : t.paidAt().toString());
-                    cell(row, 8, t.tenantId());
-                    cell(row, 9, t.machineId());
-                    cell(row, 10, t.slotId());
-                    cell(row, 11, t.productId() == null ? "" : t.productId().toString());
-                }
-            } while (result.hasNext());
-
-            style(sheet, headers.length);
-            workbook.write(output);
-            return output.toByteArray();
-        } catch (IOException e) {
-            throw new IllegalStateException("Could not generate transaction Excel file", e);
-        }
+        return writeWorkbook("Could not generate transaction Excel file", workbook -> {
+            Sheet sheet = createSheetWithHeader(workbook, "Transactions", TRANSACTION_HEADERS);
+            int[] rowIndex = {1};
+            forEachTransaction(filter, t -> {
+                Row row = sheet.createRow(rowIndex[0]++);
+                cell(row, 0, str(t.id()));
+                cell(row, 1, t.reference());
+                cell(row, 2, t.orderId());
+                if (t.amount() != null) row.createCell(3).setCellValue(t.amount().doubleValue());
+                cell(row, 4, t.currency());
+                cell(row, 5, t.status());
+                cell(row, 6, str(t.createdAt()));
+                cell(row, 7, str(t.paidAt()));
+                cell(row, 8, t.tenantId());
+                cell(row, 9, t.machineId());
+                cell(row, 10, t.slotId());
+                cell(row, 11, str(t.productId()));
+            });
+            style(sheet, TRANSACTION_HEADERS.length);
+        });
     }
 
     public byte[] exportTransactionsCsv(TransactionFilterRequest filter) {
         StringBuilder csv = new StringBuilder();
-        csv.append("ID,Reference,Order ID,Amount,Currency,Status,Created At,Paid At,Tenant ID,Machine ID,Slot ID,Product ID\n");
-        int page = 0;
-        Page<TransactionResponse> result;
-        do {
-            result = queryService.search(filter,
-                    PageRequest.of(page++, 1000, Sort.by(Sort.Direction.DESC, "createdAt")), false);
-            for (TransactionResponse t : result.getContent()) {
-                csv.append(csvCell(t.id() == null ? "" : t.id().toString())).append(',')
-                        .append(csvCell(t.reference())).append(',')
-                        .append(csvCell(t.orderId())).append(',')
-                        .append(csvCell(t.amount() == null ? "" : t.amount().toPlainString())).append(',')
-                        .append(csvCell(t.currency())).append(',')
-                        .append(csvCell(t.status())).append(',')
-                        .append(csvCell(t.createdAt() == null ? "" : t.createdAt().toString())).append(',')
-                        .append(csvCell(t.paidAt() == null ? "" : t.paidAt().toString())).append(',')
-                        .append(csvCell(t.tenantId())).append(',')
-                        .append(csvCell(t.machineId())).append(',')
-                        .append(csvCell(t.slotId())).append(',')
-                        .append(csvCell(t.productId() == null ? "" : t.productId().toString())).append('\n');
-            }
-        } while (result.hasNext());
+        appendCsvRow(csv, TRANSACTION_HEADERS);
+        forEachTransaction(filter, t -> appendCsvRow(csv,
+                str(t.id()), t.reference(), t.orderId(),
+                t.amount() == null ? "" : t.amount().toPlainString(),
+                t.currency(), t.status(), str(t.createdAt()), str(t.paidAt()),
+                t.tenantId(), t.machineId(), t.slotId(), str(t.productId())));
         return csv.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    public byte[] exportRevenue(java.time.LocalDate start, java.time.LocalDate end) {
+    public byte[] exportRevenue(LocalDate start, LocalDate end) {
         return exportRevenue(start, end, null, null, null);
     }
 
-    public byte[] exportRevenue(java.time.LocalDate start, java.time.LocalDate end,
-            String tenantId, String machineId, Long productId) {
-        List<RevenueDetailResponse> rows = tenantId == null && machineId == null && productId == null
-                ? reportService.revenueDetails(start, end)
-                : reportService.revenueDetails(start, end, tenantId, machineId, productId);
-        try (Workbook workbook = new XSSFWorkbook();
-             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            Sheet sheet = workbook.createSheet("Revenue");
-            String[] headers = {"Date", "Successful Transactions", "Revenue"};
-            Row header = sheet.createRow(0);
-            for (int i = 0; i < headers.length; i++) header.createCell(i).setCellValue(headers[i]);
+    public byte[] exportRevenue(LocalDate start, LocalDate end,
+                                String tenantId, String machineId, Long productId) {
+        List<RevenueDetailResponse> rows = loadRevenueRows(start, end, tenantId, machineId, productId);
+        return revenueWorkbook(rows);
+    }
+
+    public byte[] exportRevenueForMachines(LocalDate start, LocalDate end,
+                                String tenantId, java.util.List<String> machineIds, Long productId) {
+        List<RevenueDetailResponse> rows = reportService.revenueDetailsForMachines(start, end, tenantId, machineIds, productId);
+        return revenueWorkbook(rows);
+    }
+
+    private byte[] revenueWorkbook(List<RevenueDetailResponse> rows) {
+        return writeWorkbook("Could not generate revenue Excel file", workbook -> {
+            Sheet sheet = createSheetWithHeader(workbook, "Revenue", REVENUE_HEADERS);
             int index = 1;
             for (RevenueDetailResponse item : rows) {
                 Row row = sheet.createRow(index++);
@@ -115,98 +105,141 @@ public class ExcelExportService {
                 row.createCell(1).setCellValue(item.transactionCount());
                 row.createCell(2).setCellValue(item.revenue().doubleValue());
             }
-            style(sheet, headers.length);
-            workbook.write(output);
-            return output.toByteArray();
-        } catch (IOException e) {
-            throw new IllegalStateException("Could not generate revenue Excel file", e);
-        }
+            style(sheet, REVENUE_HEADERS.length);
+        });
     }
 
-    public byte[] exportRevenueCsv(java.time.LocalDate start, java.time.LocalDate end,
-            String tenantId, String machineId, Long productId) {
-        List<RevenueDetailResponse> rows = tenantId == null && machineId == null && productId == null
-                ? reportService.revenueDetails(start, end)
-                : reportService.revenueDetails(start, end, tenantId, machineId, productId);
+    public byte[] exportRevenueCsv(LocalDate start, LocalDate end,
+                                   String tenantId, String machineId, Long productId) {
+        List<RevenueDetailResponse> rows = loadRevenueRows(start, end, tenantId, machineId, productId);
+        return revenueCsv(rows);
+    }
+
+    public byte[] exportRevenueCsvForMachines(LocalDate start, LocalDate end,
+                                   String tenantId, java.util.List<String> machineIds, Long productId) {
+        List<RevenueDetailResponse> rows = reportService.revenueDetailsForMachines(start, end, tenantId, machineIds, productId);
+        return revenueCsv(rows);
+    }
+
+    private byte[] revenueCsv(List<RevenueDetailResponse> rows) {
         StringBuilder csv = new StringBuilder();
-        csv.append("Date,Successful Transactions,Revenue\n");
+        appendCsvRow(csv, REVENUE_HEADERS);
         for (RevenueDetailResponse item : rows) {
-            csv.append(csvCell(item.date().toString())).append(',')
-                    .append(item.transactionCount()).append(',')
-                    .append(csvCell(item.revenue() == null ? "0" : item.revenue().toPlainString())).append('\n');
+            appendCsvRow(csv,
+                    item.date().toString(),
+                    String.valueOf(item.transactionCount()),
+                    item.revenue() == null ? "0" : item.revenue().toPlainString());
         }
         return csv.toString().getBytes(StandardCharsets.UTF_8);
     }
 
     public byte[] exportOperationsExcel(OperationalReportResponse report) {
-        try (Workbook workbook = new XSSFWorkbook();
-             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            Sheet machinesSheet = workbook.createSheet("Machines");
-            String[] machineHeaders = {"Machine ID", "Location ID", "Status",
-                    "Successful Sprays", "Failed Sprays", "Unconfirmed Sprays", "Success Rate (%)", "Alerts"};
-            Row mh = machinesSheet.createRow(0);
-            for (int i = 0; i < machineHeaders.length; i++) mh.createCell(i).setCellValue(machineHeaders[i]);
-            int mRow = 1;
-            if (report.machines() != null && report.machines().details() != null) {
-                for (var item : report.machines().details()) {
-                    Row row = machinesSheet.createRow(mRow++);
-                    cell(row, 0, item.machineId() == null ? "" : item.machineId().toString());
-                    cell(row, 1, item.locationId());
-                    cell(row, 2, item.status());
-                    row.createCell(3).setCellValue(item.successfulSprays());
-                    row.createCell(4).setCellValue(item.failedSprays());
-                    row.createCell(5).setCellValue(item.unconfirmedSprays());
-                    row.createCell(6).setCellValue(item.successRate());
-                    row.createCell(7).setCellValue(item.alerts());
-                }
-            }
-            style(machinesSheet, machineHeaders.length);
-
-            Sheet stockSheet = workbook.createSheet("Inventory");
-            String[] stockHeaders = {"Bottle ID", "Product ID", "Machine ID", "Slot ID", "Current Quantity", "Status"};
-            Row sh = stockSheet.createRow(0);
-            for (int i = 0; i < stockHeaders.length; i++) sh.createCell(i).setCellValue(stockHeaders[i]);
-            int sRow = 1;
-            if (report.inventory() != null && report.inventory().stockByMachineSlot() != null) {
-                for (var item : report.inventory().stockByMachineSlot()) {
-                    Row row = stockSheet.createRow(sRow++);
-                    cell(row, 0, item.bottleId() == null ? "" : item.bottleId().toString());
-                    cell(row, 1, item.productId() == null ? "" : item.productId().toString());
-                    cell(row, 2, item.machineId() == null ? "" : item.machineId().toString());
-                    cell(row, 3, item.slotId() == null ? "" : item.slotId().toString());
-                    if (item.currentQuantity() != null) row.createCell(4).setCellValue(item.currentQuantity().doubleValue());
-                    cell(row, 5, item.status());
-                }
-            }
-            style(stockSheet, stockHeaders.length);
-
-            workbook.write(output);
-            return output.toByteArray();
-        } catch (IOException e) {
-            throw new IllegalStateException("Could not generate operations Excel file", e);
-        }
+        return writeWorkbook("Could not generate operations Excel file", workbook -> {
+            writeMachinesSheet(workbook, report);
+            writeInventorySheet(workbook, report);
+        });
     }
 
     public byte[] exportOperationsCsv(OperationalReportResponse report) {
         StringBuilder csv = new StringBuilder();
-        csv.append("Machine ID,Location ID,Status,Successful Sprays,Failed Sprays,Unconfirmed Sprays,Success Rate (%),Alerts\n");
+        appendCsvRow(csv, MACHINE_HEADERS);
         if (report.machines() != null && report.machines().details() != null) {
             for (var item : report.machines().details()) {
-                csv.append(csvCell(item.machineId() == null ? "" : item.machineId().toString())).append(',')
-                        .append(csvCell(item.locationId())).append(',')
-                        .append(csvCell(item.status())).append(',')
-                        .append(item.successfulSprays()).append(',')
-                        .append(item.failedSprays()).append(',')
-                        .append(item.unconfirmedSprays()).append(',')
-                        .append(item.successRate()).append(',')
-                        .append(item.alerts()).append('\n');
+                appendCsvRow(csv,
+                        str(item.machineId()), item.locationId(), item.status(),
+                        String.valueOf(item.successfulSprays()),
+                        String.valueOf(item.failedSprays()),
+                        String.valueOf(item.unconfirmedSprays()),
+                        String.valueOf(item.successRate()),
+                        String.valueOf(item.alerts()));
             }
         }
         return csv.toString().getBytes(StandardCharsets.UTF_8);
     }
 
+    private void writeMachinesSheet(Workbook workbook, OperationalReportResponse report) {
+        Sheet sheet = createSheetWithHeader(workbook, "Machines", MACHINE_HEADERS);
+        int rowIndex = 1;
+        if (report.machines() != null && report.machines().details() != null) {
+            for (var item : report.machines().details()) {
+                Row row = sheet.createRow(rowIndex++);
+                cell(row, 0, str(item.machineId()));
+                cell(row, 1, item.locationId());
+                cell(row, 2, item.status());
+                row.createCell(3).setCellValue(item.successfulSprays());
+                row.createCell(4).setCellValue(item.failedSprays());
+                row.createCell(5).setCellValue(item.unconfirmedSprays());
+                row.createCell(6).setCellValue(item.successRate());
+                row.createCell(7).setCellValue(item.alerts());
+            }
+        }
+        style(sheet, MACHINE_HEADERS.length);
+    }
+
+    private void writeInventorySheet(Workbook workbook, OperationalReportResponse report) {
+        Sheet sheet = createSheetWithHeader(workbook, "Inventory", INVENTORY_HEADERS);
+        int rowIndex = 1;
+        if (report.inventory() != null && report.inventory().stockByMachineSlot() != null) {
+            for (var item : report.inventory().stockByMachineSlot()) {
+                Row row = sheet.createRow(rowIndex++);
+                cell(row, 0, str(item.bottleId()));
+                cell(row, 1, str(item.productId()));
+                cell(row, 2, str(item.machineId()));
+                cell(row, 3, str(item.slotId()));
+                if (item.currentQuantity() != null) row.createCell(4).setCellValue(item.currentQuantity().doubleValue());
+                cell(row, 5, item.status());
+            }
+        }
+        style(sheet, INVENTORY_HEADERS.length);
+    }
+
+    private void forEachTransaction(TransactionFilterRequest filter, Consumer<TransactionResponse> consumer) {
+        int page = 0;
+        Page<TransactionResponse> result;
+        do {
+            result = queryService.search(
+                    filter, PageRequest.of(page++, EXPORT_PAGE_SIZE, Sort.by(Sort.Direction.DESC, "createdAt")), false);
+            result.getContent().forEach(consumer);
+        } while (result.hasNext());
+    }
+
+    private List<RevenueDetailResponse> loadRevenueRows(LocalDate start, LocalDate end,
+                                                        String tenantId, String machineId, Long productId) {
+        return tenantId == null && machineId == null && productId == null
+                ? reportService.revenueDetails(start, end)
+                : reportService.revenueDetails(start, end, tenantId, machineId, productId);
+    }
+
+    private byte[] writeWorkbook(String errorMessage, Consumer<Workbook> builder) {
+        try (Workbook workbook = new XSSFWorkbook();
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            builder.accept(workbook);
+            workbook.write(output);
+            return output.toByteArray();
+        } catch (IOException e) {
+            throw new IllegalStateException(errorMessage, e);
+        }
+    }
+
+    private Sheet createSheetWithHeader(Workbook workbook, String name, String[] headers) {
+        Sheet sheet = workbook.createSheet(name);
+        Row header = sheet.createRow(0);
+        for (int i = 0; i < headers.length; i++) {
+            header.createCell(i).setCellValue(headers[i]);
+        }
+        return sheet;
+    }
+
     private void cell(Row row, int index, String value) {
         row.createCell(index).setCellValue(value == null ? "" : value);
+    }
+
+    private void appendCsvRow(StringBuilder csv, String... values) {
+        for (int i = 0; i < values.length; i++) {
+            if (i > 0) csv.append(',');
+            csv.append(csvCell(values[i]));
+        }
+        csv.append('\n');
     }
 
     private String csvCell(String value) {
@@ -218,9 +251,12 @@ public class ExcelExportService {
         return escaped;
     }
 
+    private String str(Object value) {
+        return value == null ? "" : value.toString();
+    }
+
     private void style(Sheet sheet, int columns) {
         sheet.createFreezePane(0, 1);
         for (int i = 0; i < columns; i++) sheet.autoSizeColumn(i);
     }
 }
-

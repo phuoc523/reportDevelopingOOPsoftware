@@ -10,11 +10,10 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.temporal.TemporalAdjusters;
+import java.util.List;
 
 @Service
 public class TransactionReportService {
@@ -43,40 +42,10 @@ public class TransactionReportService {
             LocalDate requestedStartDate,
             LocalDate requestedEndDate) {
 
-        LocalDate startDate;
-        LocalDate endDate;
-
-        LocalDate today = LocalDate.now(clock);
-
-        switch (period) {
-            case DAY -> {
-                startDate = today;
-                endDate = today;
-            }
-
-            case WEEK -> {
-                startDate = today.with(
-                        TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)
-                );
-                endDate = startDate.plusDays(6);
-            }
-
-            case MONTH -> {
-                startDate = today.withDayOfMonth(1);
-                endDate = today.with(
-                        TemporalAdjusters.lastDayOfMonth()
-                );
-            }
-
-            case CUSTOM -> {
-                startDate = requestedStartDate;
-                endDate = requestedEndDate;
-            }
-
-            default -> throw new IllegalArgumentException(
-                    "Unsupported report period: " + period
-            );
-        }
+        ReportPeriodRange range = ReportPeriodRange.resolve(
+                period, requestedStartDate, requestedEndDate, clock);
+        LocalDate startDate = range.start();
+        LocalDate endDate = range.end();
 
         // Convert LocalDate to LocalDateTime.
         // End date is exclusive to include the entire end date.
@@ -135,22 +104,10 @@ public class TransactionReportService {
     public TransactionSummaryResponse getSummary(ReportPeriod period,
             LocalDate requestedStartDate, LocalDate requestedEndDate, String tenantId,
             String machineId, Long productId) {
-        LocalDate today = LocalDate.now(clock);
-        LocalDate startDate;
-        LocalDate endDate;
-        switch (period) {
-            case DAY -> { startDate = today; endDate = today; }
-            case WEEK -> {
-                startDate = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-                endDate = startDate.plusDays(6);
-            }
-            case MONTH -> {
-                startDate = today.withDayOfMonth(1);
-                endDate = today.with(TemporalAdjusters.lastDayOfMonth());
-            }
-            case CUSTOM -> { startDate = requestedStartDate; endDate = requestedEndDate; }
-            default -> throw new IllegalArgumentException("Unsupported report period: " + period);
-        }
+        ReportPeriodRange range = ReportPeriodRange.resolve(
+                period, requestedStartDate, requestedEndDate, clock);
+        LocalDate startDate = range.start();
+        LocalDate endDate = range.end();
         LocalDateTime start = startDate.atStartOfDay();
         LocalDateTime end = endDate.plusDays(1).atStartOfDay();
         BigDecimal revenue = zeroIfNull(transactionRepository.sumPaidAmountScoped(
@@ -166,6 +123,32 @@ public class TransactionReportService {
                 transactionRepository.countScoped(start, end, "REFUNDED", tenantId, machineId, productId),
                 revenue, refunds, revenue.subtract(refunds),
                 period.name().toLowerCase(), startDate, endDate);
+    }
+
+    public TransactionSummaryResponse getSummaryForMachines(ReportPeriod period,
+            LocalDate requestedStartDate, LocalDate requestedEndDate, String tenantId,
+            List<String> machineIds, Long productId) {
+        if (machineIds == null || machineIds.isEmpty()) {
+            return getSummary(period, requestedStartDate, requestedEndDate, tenantId, null, productId);
+        }
+        ReportPeriodRange range = ReportPeriodRange.resolve(
+                period, requestedStartDate, requestedEndDate, clock);
+        LocalDate startDate = range.start();
+        LocalDate endDate = range.end();
+        LocalDateTime start = startDate.atStartOfDay();
+        LocalDateTime end = endDate.plusDays(1).atStartOfDay();
+        BigDecimal revenue = zeroIfNull(transactionRepository.sumPaidAmountInMachines(
+                start, end, tenantId, machineIds, productId));
+        BigDecimal refunds = zeroIfNull(transactionRepository.sumRefundAmountInMachines(
+                start, end, tenantId, machineIds, productId));
+        return new TransactionSummaryResponse(
+                transactionRepository.countInMachines(start, end, null, tenantId, machineIds, productId),
+                transactionRepository.countInMachines(start, end, "PAID", tenantId, machineIds, productId),
+                transactionRepository.countInMachines(start, end, "PENDING", tenantId, machineIds, productId),
+                transactionRepository.countInMachines(start, end, "FAILED", tenantId, machineIds, productId),
+                transactionRepository.countInMachines(start, end, "EXPIRED", tenantId, machineIds, productId),
+                transactionRepository.countInMachines(start, end, "REFUNDED", tenantId, machineIds, productId),
+                revenue, refunds, revenue.subtract(refunds), period.name().toLowerCase(), startDate, endDate);
     }
 
     private long countByStatus(

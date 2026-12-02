@@ -2,13 +2,13 @@
 
 ## 1. Tổng quan và phạm vi
 
-Kiosk Web là ứng dụng React 19 + TypeScript + Vite. Giao diện hiện dùng dữ liệu API thật; danh sách sản phẩm không tạo dữ liệu thay thế. Tài liệu này mô tả cải tiến product card, bước xác nhận lượt trải nghiệm, trang QR và placeholder mua chai.
+Kiosk Web là ứng dụng React 19 + TypeScript + Vite. Giao diện hiện dùng dữ liệu API thật; danh sách sản phẩm không tạo dữ liệu thay thế. Tài liệu này mô tả product card, bước xác nhận lượt trải nghiệm, trang QR và kết quả xịt.
 
 Phạm vi chỉnh sửa trong đợt này là trình bày và responsive. Không đổi API, payload thanh toán, trạng thái nghiệp vụ hay logic tạo đơn/polling. QR vẫn được dựng từ `qrPayload` backend trả về bằng `qrcode.react`.
 
 ## 2. Cấu trúc và file liên quan
 
-- `frontend/kiosk-web/src/App.tsx`: các màn catalog, xác nhận lượt thử, QR, dispensing, kết quả và placeholder mua chai; gọi API và quản lý trạng thái màn hình.
+- `frontend/kiosk-web/src/App.tsx`: các màn catalog, xác nhận lượt thử, QR, dispensing và kết quả; gọi API và quản lý trạng thái màn hình.
 - `frontend/kiosk-web/src/App.css`: design tokens, product cards, flow cards, QR layout và responsive rules.
 - `frontend/kiosk-web/src/index.css`: font mặc định và reset toàn cục; chiều rộng tối thiểu của trang là 320px.
 - `frontend/kiosk-web/src/services/api.ts`: các HTTP request, token đăng nhập và chuyển lỗi API thành thông báo.
@@ -24,7 +24,7 @@ Sau đăng nhập, Kiosk tải máy, slots, sản phẩm và giá hiệu lực t
 1. Nút **Thử mùi** mở bước xác nhận lượt trải nghiệm.
 2. Bước xác nhận hiển thị tên, hình ảnh, mã slot, mô tả, liều đã hiệu chuẩn, máy và phí trải nghiệm.
 3. **Thanh toán lượt thử** tạo Order, sau đó yêu cầu Payment QR.
-4. Nút **Mua chai** vẫn dẫn đến giao diện thông báo giới hạn backend; giao diện không tạo order hoặc thanh toán giả cho việc mua chai.
+4. Giao diện chỉ tạo đơn `TRIAL`; không hiển thị hoặc tạo nghiệp vụ bán nguyên chai.
 
 ## 4. Căn chỉnh product card
 
@@ -78,8 +78,7 @@ Giá, trạng thái, ID và URL QR không hardcode trong giao diện; chúng đ�
 ## 9. Giới hạn backend
 
 - Backend hỗ trợ order cho lượt trải nghiệm và luồng payment mô phỏng; đây không phải tích hợp cổng thanh toán/ngân hàng thật.
-- Nghiệp vụ bán chai chưa có DTO/API cho dung tích, giá bán lẻ, địa chỉ nhận hàng và fulfillment. Giao diện giữ thông báo giới hạn và không tạo giao dịch giả.
-- Thanh toán thành công kích hoạt flow dispensing hiện có; không dùng order lượt thử để thay cho order mua chai.
+- Nghiệp vụ bán nguyên chai đã được loại bỏ; thanh toán thành công chỉ kích hoạt flow dispensing của lượt xịt thử.
 
 ## 10. Chạy và kiểm thử
 
@@ -108,7 +107,7 @@ Chưa xác nhận bằng thiết bị điện thoại hoặc kiểm thử trực
 
 ## 11. File đã thay đổi
 
-- `frontend/kiosk-web/src/App.tsx`: bố cục summary sản phẩm nhất quán ở xác nhận, QR và placeholder mua chai; thông tin payment có order ID và status; giữ nguyên API và nghiệp vụ.
+- `frontend/kiosk-web/src/App.tsx`: bố cục summary sản phẩm nhất quán ở xác nhận và QR; thông tin payment có order ID và status.
 - `frontend/kiosk-web/src/App.css`: căn footer card đồng hàng, typography dễ đọc hơn, flow-card/QR responsive và style trạng thái.
 - `frontend/kiosk-web/src/index.css`: giảm min-width từ 360px xuống 320px để hỗ trợ viewport hẹp hơn.
 - `frontend/kiosk-web/README.md`: sửa mô tả QR cũ, ghi QR payload được backend trả về và Kiosk polling mỗi 3 giây.

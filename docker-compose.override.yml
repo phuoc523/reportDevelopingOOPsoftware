@@ -20,18 +20,32 @@ x-java-limits: &java-limits
 services:
   identity-db:
     <<: *db-limits
+    ports:
+      - "127.0.0.1:3306:3306"
   catalog-db:
     <<: *db-limits
+    ports:
+      - "127.0.0.1:3307:3306"
   machine-db:
     <<: *db-limits
+    ports:
+      - "127.0.0.1:3308:3306"
   operation-db:
     <<: *db-limits
+    ports:
+      - "127.0.0.1:3309:3306"
   order-db:
     <<: *db-limits
+    ports:
+      - "127.0.0.1:3310:3306"
   reporting-db:
     <<: *db-limits
+    ports:
+      - "127.0.0.1:3311:3306"
   notification-db:
     <<: *db-limits
+    ports:
+      - "127.0.0.1:3312:3306"
 
   redis:
     mem_limit: 192m
@@ -82,6 +96,22 @@ services:
   alertmanager:
     mem_limit: 128m
     mem_reservation: 32m
+    logging: *log-limits
+  cadvisor:
+    mem_limit: 256m
+    mem_reservation: 64m
+    logging: *log-limits
+  redis-exporter:
+    mem_limit: 96m
+    mem_reservation: 24m
+    logging: *log-limits
+  kafka-exporter:
+    mem_limit: 128m
+    mem_reservation: 32m
+    logging: *log-limits
+  blackbox-exporter:
+    mem_limit: 96m
+    mem_reservation: 24m
     logging: *log-limits
   prometheus:
     mem_limit: 384m

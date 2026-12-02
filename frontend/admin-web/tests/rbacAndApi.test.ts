@@ -76,12 +76,14 @@ describe('P5.8 & P5.10 — RBAC policy boundaries', () => {
     const forbidden = [
       'TENANT_MANAGE', 'PLATFORM_CONFIG_MANAGE', 'PLATFORM_ROLE_MANAGE',
       'PLATFORM_AUDIT_READ', 'PLATFORM_REPORT_READ', 'DEVICE_ACCESS_REVOKE',
-      'REFUND_APPROVE', 'INVENTORY_ADJUST', 'DIAGNOSTIC_SPRAY', 'MACHINE_CONFIGURE',
+      'REFUND_APPROVE', 'INVENTORY_ADJUST', 'DIAGNOSTIC_SPRAY',
       'BRAND_ROLE_MANAGE', 'BRAND_USER_MANAGE',
     ]
     for (const perm of forbidden) {
       assert.ok(!brandDelegablePermissions.includes(perm as typeof permissions[number]), `Should exclude ${perm}`)
     }
+    assert.ok(brandDelegablePermissions.includes('MACHINE_CONFIGURE'),
+      'Brand Admin must be able to delegate kiosk configuration within its tenant')
     assert.ok(roles.includes('PLATFORM_SUPER_ADMIN'))
   })
 })
@@ -183,6 +185,7 @@ describe('P5.9–P5.17 — Backend API routing, tenant scoping, and Reporting in
     assert.equal(env.calls[0].url, '/api/machines/7/control')
     assert.deepEqual(JSON.parse(env.calls[0].body ?? '{}'), { action: 'ENTER_MAINTENANCE' })
     assert.equal(env.calls[1].url, '/api/inventory/adjustments')
-    assert.equal(query({ tenantId: 12, empty: '', nil: null, undef: undefined }), '?tenantId=12')
+    assert.equal(query({ tenantId: 12, machineIds: [9101, 9102], empty: '', nil: null, undef: undefined }),
+      '?tenantId=12&machineIds=9101&machineIds=9102')
   })
 })

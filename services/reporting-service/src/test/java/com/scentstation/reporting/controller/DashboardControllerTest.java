@@ -9,6 +9,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.List;
 import java.util.Map;
+import java.time.LocalDate;
 
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -51,6 +52,50 @@ class DashboardControllerTest {
         mvc.perform(get("/api/reporting/dashboard").param("period", "invalid"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(service);
+    }
+
+    @Test
+    void customPeriodIsForwardedToAggregationService() throws Exception {
+        LocalDate start = LocalDate.of(2026, 10, 1);
+        LocalDate end = LocalDate.of(2026, 10, 31);
+        when(service.getDashboard("12", ReportPeriod.CUSTOM, true, start, end))
+                .thenReturn(new DashboardResponse(null, null, null, null, Map.of(), List.of(), null));
+
+        mvc.perform(get("/api/reporting/dashboard")
+                        .param("tenantId", "12")
+                        .param("period", "custom")
+                        .param("startDate", start.toString())
+                        .param("endDate", end.toString()))
+                .andExpect(status().isOk());
+
+        verify(service).getDashboard("12", ReportPeriod.CUSTOM, true, start, end);
+    }
+
+    @Test
+    void customPeriodRejectsMissingDates() throws Exception {
+        mvc.perform(get("/api/reporting/dashboard").param("period", "custom"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void assignedActorUsesRestrictedDashboardProjection() throws Exception {
+        var actor = new com.scentstation.reporting.dto.integration.IdentityActor(2L, "operator", 12L,
+                java.util.Set.of("OPERATIONS_MANAGER"), java.util.Set.of("REPORT_READ"),
+                java.util.Set.of(10L), java.util.Set.of(1L));
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        actor, null, List.of()));
+        when(service.getAssignedScopeDashboard(
+                "12", ReportPeriod.MONTH, null, null, java.util.Set.of(1L), java.util.Set.of(10L)))
+                .thenReturn(new DashboardResponse(null, null, null, null, Map.of(), List.of(), null));
+
+        mvc.perform(get("/api/reporting/dashboard"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("access.scope").value("tenant"));
+
+        verify(service).getAssignedScopeDashboard(
+                "12", ReportPeriod.MONTH, null, null, java.util.Set.of(1L), java.util.Set.of(10L));
     }
 
     @Test

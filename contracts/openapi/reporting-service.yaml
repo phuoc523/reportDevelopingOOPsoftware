@@ -56,6 +56,34 @@ components:
       required: false
       schema:
         type: string
+    MachineIdsStringParam:
+      name: machineIds
+      in: query
+      required: false
+      description: Danh sách lặp tối đa 100 mã máy; ví dụ `machineIds=9101&machineIds=9102`.
+      schema:
+        type: array
+        maxItems: 100
+        items: { type: string }
+      style: form
+      explode: true
+    MachineIdsLongParam:
+      name: machineIds
+      in: query
+      required: false
+      description: Danh sách lặp tối đa 100 ID máy cho báo cáo vận hành.
+      schema:
+        type: array
+        maxItems: 100
+        items: { type: integer, format: int64, minimum: 1 }
+      style: form
+      explode: true
+    LocationIdParam:
+      name: locationId
+      in: query
+      required: false
+      description: Reporting phân giải địa điểm thành các máy thuộc tenant trước khi truy vấn giao dịch.
+      schema: { type: string }
     ProductIdParam:
       name: productId
       in: query
@@ -108,8 +136,22 @@ paths:
           required: false
           schema:
             type: string
-            enum: [day, week, month]
+            enum: [day, week, month, custom]
             default: month
+        - name: startDate
+          in: query
+          required: false
+          description: Bắt buộc khi period=custom
+          schema:
+            type: string
+            format: date
+        - name: endDate
+          in: query
+          required: false
+          description: Bắt buộc khi period=custom
+          schema:
+            type: string
+            format: date
       responses:
         "200":
           description: Trả về `transactions`, `machines`, `alerts`, `inventory`, `machineLocations`, `operations`, `upstream`, `access`
@@ -159,6 +201,7 @@ paths:
           schema:
             type: integer
             format: int64
+        - $ref: "#/components/parameters/MachineIdsLongParam"
         - name: locationId
           in: query
           required: false
@@ -216,6 +259,8 @@ paths:
           schema: { type: number }
         - $ref: "#/components/parameters/TenantIdParam"
         - $ref: "#/components/parameters/MachineIdStringParam"
+        - $ref: "#/components/parameters/MachineIdsStringParam"
+        - $ref: "#/components/parameters/LocationIdParam"
         - name: slotId
           in: query
           schema: { type: string }
@@ -294,6 +339,8 @@ paths:
           schema: { type: string, format: date }
         - $ref: "#/components/parameters/TenantIdParam"
         - $ref: "#/components/parameters/MachineIdStringParam"
+        - $ref: "#/components/parameters/MachineIdsStringParam"
+        - $ref: "#/components/parameters/LocationIdParam"
         - $ref: "#/components/parameters/ProductIdParam"
       responses:
         "200": { description: Tổng hợp giao dịch và doanh thu thuần }
@@ -312,6 +359,8 @@ paths:
         - $ref: "#/components/parameters/EndDateParam"
         - $ref: "#/components/parameters/TenantIdParam"
         - $ref: "#/components/parameters/MachineIdStringParam"
+        - $ref: "#/components/parameters/MachineIdsStringParam"
+        - $ref: "#/components/parameters/LocationIdParam"
         - $ref: "#/components/parameters/ProductIdParam"
       responses:
         "200": { description: Tóm tắt trạng thái giao dịch }
@@ -328,6 +377,8 @@ paths:
         - $ref: "#/components/parameters/EndDateParam"
         - $ref: "#/components/parameters/TenantIdParam"
         - $ref: "#/components/parameters/MachineIdStringParam"
+        - $ref: "#/components/parameters/MachineIdsStringParam"
+        - $ref: "#/components/parameters/LocationIdParam"
         - $ref: "#/components/parameters/ProductIdParam"
       responses:
         "200": { description: Danh sách doanh thu theo ngày }
@@ -343,6 +394,8 @@ paths:
         - $ref: "#/components/parameters/EndDateParam"
         - $ref: "#/components/parameters/TenantIdParam"
         - $ref: "#/components/parameters/MachineIdStringParam"
+        - $ref: "#/components/parameters/MachineIdsStringParam"
+        - $ref: "#/components/parameters/LocationIdParam"
         - $ref: "#/components/parameters/ProductIdParam"
       responses:
         "200": { description: Phân bổ doanh thu `byTenant`, `byMachine`, `byProduct` }
@@ -358,6 +411,8 @@ paths:
         - $ref: "#/components/parameters/EndDateParam"
         - $ref: "#/components/parameters/TenantIdParam"
         - $ref: "#/components/parameters/MachineIdStringParam"
+        - $ref: "#/components/parameters/MachineIdsStringParam"
+        - $ref: "#/components/parameters/LocationIdParam"
         - $ref: "#/components/parameters/ProductIdParam"
       responses:
         "200": { description: Tổng hợp hoàn tiền }
@@ -465,6 +520,7 @@ paths:
         - name: machineId
           in: query
           schema: { type: integer, format: int64 }
+        - $ref: "#/components/parameters/MachineIdsLongParam"
         - name: locationId
           in: query
           schema: { type: string }

@@ -191,7 +191,6 @@ services:
       JAVA_TOOL_OPTIONS: "-Duser.timezone=Asia/Ho_Chi_Minh ${BACKEND_JAVA_OPTS:--XX:+UseSerialGC -Xms48m -Xmx192m -XX:MaxMetaspaceSize=144m}"
       KAFKA_BOOTSTRAP_SERVERS: "kafka:29092"
       ORDER_KAFKA_ENABLED: "true"
-      ORDER_KAFKA_PAYMENT_TOPIC: "payment-events.v1"
       ORDER_KAFKA_DISPENSE_TOPIC: "dispense-events.v1"
       ORDER_OUTBOX_POLL_INTERVAL_MS: "${ORDER_OUTBOX_POLL_INTERVAL_MS:-1000}"
       IDENTITY_SERVICE_URL: "http://identity-service:8081"
@@ -432,6 +431,8 @@ services:
         condition: service_healthy
       kafka-init:
         condition: service_completed_successfully
+      machine-service:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8085/actuator/health"]
       interval: 30s
@@ -467,13 +468,6 @@ services:
       OPERATION_SERVICE_URL: "http://operation-service:8085"
       JAVA_TOOL_OPTIONS: "-Duser.timezone=Asia/Ho_Chi_Minh ${BACKEND_JAVA_OPTS:--XX:+UseSerialGC -Xms48m -Xmx192m -XX:MaxMetaspaceSize=144m}"
       REPORTING_SYNC_API_KEY: "${REPORTING_SYNC_API_KEY:?Set REPORTING_SYNC_API_KEY in .env}"
-      KAFKA_BOOTSTRAP_SERVERS: "kafka:29092"
-      REPORTING_KAFKA_ENABLED: "true"
-      REPORTING_KAFKA_PAYMENT_TOPIC: "payment-events.v1"
-      REPORTING_KAFKA_GROUP_ID: "${REPORTING_KAFKA_GROUP_ID:-reporting-payment-v1}"
-      REPORTING_KAFKA_RETRY_ATTEMPTS: "${REPORTING_KAFKA_RETRY_ATTEMPTS:-5}"
-      REPORTING_KAFKA_RETRY_BACKOFF_MS: "${REPORTING_KAFKA_RETRY_BACKOFF_MS:-2000}"
-      REPORTING_KAFKA_DEAD_LETTER_TOPIC: "payment-events.v1.DLT"
       IDENTITY_SERVICE_URL: "http://identity-service:8081"
       INTERNAL_SERVICE_KEY: "${INTERNAL_SERVICE_KEY:?Set INTERNAL_SERVICE_KEY in .env}"
     ports:
@@ -675,17 +669,55 @@ services:
         --create --if-not-exists --topic machine-alert.v1.DLT
         --partitions 1 --replication-factor 1 &&
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092
-        --create --if-not-exists --topic payment-events.v1
-        --partitions 3 --replication-factor 1 &&
-        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092
-        --create --if-not-exists --topic payment-events.v1.DLT
-        --partitions 3 --replication-factor 1 &&
-        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092
         --create --if-not-exists --topic dispense-events.v1
         --partitions 3 --replication-factor 1 &&
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092
         --create --if-not-exists --topic dispense-events.v1.DLT
         --partitions 3 --replication-factor 1
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    profiles: ["monitoring"]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+    restart: unless-stopped
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.69.0
+    profiles: ["monitoring"]
+    environment:
+      REDIS_ADDR: "redis://redis:${REDIS_PORT:-6379}"
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - default
+      - redis-internal
+    restart: unless-stopped
+
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.8.0
+    profiles: ["monitoring"]
+    command:
+      - --kafka.server=kafka:29092
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.26.0
+    profiles: ["monitoring"]
+    command:
+      - --config.file=/etc/blackbox_exporter/blackbox.yml
+    volumes:
+      - ./monitoring/prometheus/blackbox.yml:/etc/blackbox_exporter/blackbox.yml:ro
+    restart: unless-stopped
 
   prometheus:
     image: prom/prometheus:v3.2.1
@@ -704,6 +736,14 @@ services:
       - prometheus-data:/prometheus
     depends_on:
       alertmanager:
+        condition: service_started
+      cadvisor:
+        condition: service_started
+      redis-exporter:
+        condition: service_started
+      kafka-exporter:
+        condition: service_started
+      blackbox-exporter:
         condition: service_started
     restart: unless-stopped
 

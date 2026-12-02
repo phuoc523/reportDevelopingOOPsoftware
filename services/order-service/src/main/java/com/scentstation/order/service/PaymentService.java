@@ -69,6 +69,9 @@ public class PaymentService {
 
     public PaymentResponse createOrGetQr(Long orderId) {
         OrderResponse order = orderService.getOrderById(orderId);
+        if (order.orderType() == com.scentstation.order.entity.OrderType.BOTTLE && order.status() == OrderStatus.PENDING) {
+            throw new PaymentNotAvailableException(orderId);
+        }
         if (order.expiresAt() != null && !LocalDateTime.now().isBefore(order.expiresAt())) {
             orderService.expireOrderAfterPayment(orderId);
             throw new PaymentNotAvailableException(orderId);
@@ -259,7 +262,9 @@ public class PaymentService {
                 return accept(request, payment);
             }
 
-            boolean bottleOrder = orderService.fulfillBottleOrderAfterPayment(payment.getOrderId());
+            if (orderService.isLegacyBottleOrder(payment.getOrderId())) {
+                throw reject(request, HttpStatus.CONFLICT, "Legacy bottle order requires manual reconciliation");
+            }
             try {
                 orderService.confirmOrderAfterPayment(payment.getOrderId(), () -> {
                     payment.markPaid();
@@ -268,7 +273,7 @@ public class PaymentService {
             } catch (InvalidOrderStatusTransitionException exception) {
                 throw reject(request, HttpStatus.CONFLICT, "Order is not eligible for payment confirmation");
             }
-            if (!bottleOrder) dispensingService.requestDispensing(payment.getOrderId());
+            dispensingService.requestDispensing(payment.getOrderId());
             return accept(request, payment);
         }
     }

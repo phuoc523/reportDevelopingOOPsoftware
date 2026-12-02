@@ -41,3 +41,43 @@ scrape_configs:
       - targets: ["notification-service:8087"]
         labels:
           service: notification-service
+
+  - job_name: scentstation-containers
+    static_configs:
+      - targets: ["cadvisor:8080"]
+
+  - job_name: scentstation-redis
+    static_configs:
+      - targets: ["redis-exporter:9121"]
+
+  - job_name: scentstation-kafka
+    static_configs:
+      - targets: ["kafka-exporter:9308"]
+
+  - job_name: scentstation-blackbox
+    static_configs:
+      - targets: ["blackbox-exporter:9115"]
+
+  - job_name: scentstation-dependency-probes
+    metrics_path: /probe
+    params:
+      module: [tcp_connect]
+    static_configs:
+      - targets:
+          - identity-db:3306
+          - catalog-db:3306
+          - order-db:3306
+          - machine-db:3306
+          - operation-db:3306
+          - reporting-db:3306
+          - notification-db:3306
+          - mqtt-broker:1883
+        labels:
+          service: dependency
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115

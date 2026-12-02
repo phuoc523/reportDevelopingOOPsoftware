@@ -44,41 +44,9 @@ function generateBatchCode(productId?: string): string {
   return productId ? `BATCH-SP${productId}-${stamp}` : `BATCH-${stamp}`
 }
 
-async function syncProductInventory(
-  tenantId: number,
-  productId: number,
-  stockDelta: number,
-  bottleVolumeMl: number | null,
-  canManageCatalog: boolean,
-): Promise<boolean> {
-  if (!canManageCatalog || !productId) return false
-  try {
-    const products = await backend.products(tenantId)
-    const target = products.find((item) => item.id === productId)
-    if (!target) return false
-    const nextStock = Math.max(0, Number(target.bottleStock ?? 0) + stockDelta)
-    const nextVolume = bottleVolumeMl && bottleVolumeMl > 0 ? bottleVolumeMl : target.bottleVolumeMl
-    await backend.updateProduct(target.id, {
-      name: target.name,
-      description: target.description,
-      fragranceNotes: target.fragranceNotes,
-      imageUrl: target.imageUrl,
-      defaultPrice: target.defaultPrice,
-      bottlePrice: target.bottlePrice,
-      bottleVolumeMl: nextVolume,
-      bottleStock: nextStock,
-      available: target.available,
-    })
-    return true
-  } catch {
-    return false
-  }
-}
-
 export function InventoryForm({ tenantId, principal, bottles, initialProductId, close, saved }: { tenantId: number; principal: Principal; batches?: InventoryBatch[]; bottles: Bottle[]; initialProductId?: number; close: () => void; saved: (message?: string) => void }) {
   const canManage = principal.grants.includes('INVENTORY_MANAGE'); const canAdjust = principal.grants.includes('INVENTORY_ADJUST')
   const canNotify = principal.roles.includes('PLATFORM_SUPER_ADMIN') || principal.grants.includes('NOTIFICATION_CONFIGURE')
-  const canManageCatalog = principal.roles.includes('PLATFORM_SUPER_ADMIN') || principal.grants.includes('CATALOG_MANAGE')
   const [mode, setMode] = useState<'batch' | 'adjust'>(canManage ? 'batch' : 'adjust')
   const [products, setProducts] = useState<Product[]>([])
   const [form, setForm] = useState(() => ({
@@ -99,12 +67,6 @@ export function InventoryForm({ tenantId, principal, bottles, initialProductId, 
     void backend.products(tenantId).then((list) => {
       if (!active) return
       setProducts(list)
-      if (initialProductId) {
-        const matched = list.find((item) => item.id === initialProductId)
-        if (matched?.bottleVolumeMl) {
-          setForm((current) => ({ ...current, bottleVolumeMl: String(matched.bottleVolumeMl) }))
-        }
-      }
     }).catch(() => undefined)
     return () => { active = false }
   }, [tenantId, initialProductId])
@@ -127,12 +89,10 @@ export function InventoryForm({ tenantId, principal, bottles, initialProductId, 
     : 0
 
   function handleSelectProduct(nextProductId: string) {
-    const prod = products.find((item) => String(item.id) === nextProductId)
     setForm((current) => ({
       ...current,
       productId: nextProductId,
       batchCode: generateBatchCode(nextProductId),
-      bottleVolumeMl: prod?.bottleVolumeMl ? String(prod.bottleVolumeMl) : current.bottleVolumeMl,
       receivedAt: localTodayIso(),
     }))
   }
@@ -170,8 +130,7 @@ export function InventoryForm({ tenantId, principal, bottles, initialProductId, 
           initialQuantity: addedVolumeMl,
         })
 
-        const synced = await syncProductInventory(tenantId, Number(form.productId), receivedQty, perBottleMl, canManageCatalog)
-        successMessage = `Đã nhập lô "${createdBatch.batchCode}" (${pName}), tự tạo chai "${createdBottle.bottleCode}" (${addedVolumeMl} ml)${synced ? ' và đồng bộ lên mục Sản phẩm.' : '.'}`
+        successMessage = `Đã nhập lô "${createdBatch.batchCode}" (${pName}), tự tạo chai "${createdBottle.bottleCode}" (${addedVolumeMl} ml).`
 
         if (canNotify) {
           void backend.createNotification({
@@ -200,7 +159,7 @@ export function InventoryForm({ tenantId, principal, bottles, initialProductId, 
         {products.length ? (
           <select required value={form.productId} onChange={(event) => handleSelectProduct(event.target.value)}>
             <option value="">— Chọn sản phẩm —</option>
-            {products.map((product) => <option key={product.id} value={String(product.id)}>{product.name} (#{product.id} · {product.bottleVolumeMl ?? 100} ml/chai)</option>)}
+            {products.map((product) => <option key={product.id} value={String(product.id)}>{product.name} (#{product.id})</option>)}
           </select>
         ) : (
           <input required type="number" min="1" placeholder="Nhập mã sản phẩm" value={form.productId} onChange={(event) => handleSelectProduct(event.target.value)} />
@@ -468,15 +427,12 @@ export function InventoryDisposeForm({ target, principal, close, saved }: { targ
     if (!finalReason) { setError('Vui lòng nhập lý do hủy.'); return }
     setSaving(true); setError('')
     try {
-      const canManageCatalog = principal.roles.includes('PLATFORM_SUPER_ADMIN') || principal.grants.includes('CATALOG_MANAGE')
       if (isBatch) {
         await backend.disposeBatch(target.item.id, { tenantId: target.item.tenantId, actorId: principal.id, reason: finalReason })
-        const synced = await syncProductInventory(target.item.tenantId, target.item.productId, -Math.max(0, target.item.receivedQuantity), null, canManageCatalog)
-        saved(`Đã hủy lô hàng ${target.item.batchCode} và các chai thuộc lô${synced ? ' (đã đồng bộ lên sản phẩm)' : ''}.`)
+        saved(`Đã hủy lô hàng ${target.item.batchCode} và các chai thuộc lô.`)
       } else {
         await backend.disposeBottle(target.item.id, { tenantId: target.item.tenantId, actorId: principal.id, reason: finalReason, targetStatus })
-        const synced = await syncProductInventory(target.item.tenantId, target.item.productId, -1, null, canManageCatalog)
-        saved(`Đã hủy chai nước hoa ${target.item.bottleCode}${synced ? ' (đã đồng bộ lên sản phẩm)' : ''}.`)
+        saved(`Đã hủy chai nước hoa ${target.item.bottleCode}.`)
       }
       close()
     } catch (err) {

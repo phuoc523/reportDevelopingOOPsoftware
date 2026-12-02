@@ -1,7 +1,8 @@
 # Tích hợp Reporting Service & Hướng dẫn Admin Web
 
 Reporting Service chạy ở cổng `8086`, dùng MySQL riêng (`scentstation_reporting`),
-Redis cache/rate-limit và nhận sự kiện thanh toán từ Kafka (`payment-events.v1`).
+Redis cache/rate-limit. Dữ liệu thanh toán được Apache NiFi đồng bộ từ
+`order_db` sang MySQL Reporting; Reporting không nhận Payment qua Kafka.
 Mọi API cho Admin Web đi qua **API Gateway** ở cổng `8080`.
 Đặc tả OpenAPI đầy đủ nằm tại [contracts/openapi/reporting-service.yaml](../contracts/openapi/reporting-service.yaml).
 
@@ -10,20 +11,25 @@ flowchart LR
     UI[Admin Web / API client] -->|Bearer JWT| Gateway[API Gateway :8080]
     Gateway -->|Chặn /internal/**| Reporting[Reporting :8086]
     Reporting -->|Xác minh /api/auth/me| Identity[Identity :8081]
-    Order[Order :8083] -->|Kafka payment-events.v1 + Outbox| Reporting
+    OrderDB[(Order MySQL)] -->|payments| NiFi[Apache NiFi]
+    NiFi -->|UPSERT by reference| ReportingDB[(Reporting MySQL)]
+    ReportingDB --> Reporting
+    Reporting -->|Replay thủ công| Order
     Reporting -->|HTTP replay sửa lỗi| Order
     Reporting -->|Máy, vị trí, cảnh báo, lệnh phun| Machine[Machine :8084]
     Reporting -->|Tồn kho, lô, movement, bảo trì| Operation[Operation :8085]
-    Reporting --> DB[(Reporting MySQL)]
+    Reporting --> ReportingDB
     Reporting --> Redis[(Redis Cache & Rate Limit)]
 ```
 
 ## 1. Luồng dữ liệu & đồng bộ
 
-- **Thanh toán (Order → Reporting):** Order ghi outbox trong cùng transaction và phát
-  sự kiện lên Kafka `payment-events.v1`. Reporting lưu bản sao theo `reference` (unique +
-  pessimistic lock), đảm bảo idempotent, hỗ trợ chuyển trạng thái `PENDING -> PAID -> REFUNDED`
-  và tự đẩy bản ghi lỗi vào `payment-events.v1.DLT` sau khi hết retry.
+- **Thanh toán (Order → Reporting):** Apache NiFi đọc bảng `payments`, phát hiện thay đổi
+  bằng `updated_at`, transform và UPSERT bảng `transactions` theo `reference`. Không có
+  Payment Kafka Consumer hoặc Scheduled HTTP polling trong Reporting.
+- **Khả năng tái tạo NiFi:** `infra/nifi/provision-payment-reporting.ps1` tạo Process Group,
+  DBCP services, incremental extractor, UPSERT loader và error sink từ source code. Không
+  cần và không được dùng `nifi-conf-backup`. Xem `infra/nifi/README.md`.
 - **Replay thủ công:** Dùng `POST http://localhost:8086/api/reporting/internal/transactions/sync-from-order/{reference}`
   kèm `X-Internal-Api-Key`. API Gateway (`GatewayTrustBoundaryFilter`) tự động chặn mọi
   đường dẫn chứa `/internal/` (`403 Forbidden`).
@@ -60,8 +66,10 @@ flowchart LR
    - Tỷ lệ trạng thái: `GET /api/reporting/transactions/status-summary?startDate=&endDate=`
    - Hoàn tiền: `GET /api/reporting/refunds/summary` và `GET /api/reporting/refunds`
    - Tìm kiếm phân trang: `GET /api/reporting/transactions?page=0&size=20&sortBy=createdAt&direction=desc`
+   - Các API trên nhận `locationId` hoặc danh sách lặp `machineIds=9101&machineIds=9102` (tối đa 100 máy).
+     Reporting lấy danh sách máy chính thức từ Machine Service, kiểm tra tenant/RBAC rồi mới truy vấn.
 4. **Trang Báo cáo vận hành, tồn kho & sự cố (`/api/reporting/operations`):**
-   - Hỗ trợ bộ lọc `period`, `startDate`, `endDate`, `tenantId`, `machineId`, `locationId`, `productId`, `refillThreshold`.
+   - Hỗ trợ bộ lọc `period`, `startDate`, `endDate`, `tenantId`, `machineId`, danh sách lặp `machineIds`, `locationId`, `productId`, `refillThreshold`.
    - Trả về đầy đủ `machines`, `sprays` (gồm `paidOrderIdsWithoutSprayConfirmation`, `successRateByLocation`, `dailyTrend`),
      `inventory` (gồm `stockByMachineSlot`, `dailyConsumption`, `adjustmentHistory`, `abnormalConsumptions`, `refillCandidates`),
      và `incidents` (gồm `overdueMaintenanceTickets`, MTTR theo máy/vị trí, `alertDowntimeHours`, `downtimeHours`).
@@ -69,6 +77,7 @@ flowchart LR
    - `GET /api/reporting/export/transactions?format=xlsx|csv`
    - `GET /api/reporting/export/revenue?startDate=&endDate=&format=xlsx|csv`
    - `GET /api/reporting/export/operations?period=month&format=xlsx|csv`
+   - Cả ba API xuất dữ liệu áp dụng cùng phạm vi địa điểm/nhóm máy với dữ liệu đang xem.
    - Đọc `Blob` từ response và lưu file theo header `Content-Disposition`.
 
 ## 4. Chạy kiểm thử

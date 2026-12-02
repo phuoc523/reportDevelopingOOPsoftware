@@ -74,13 +74,16 @@ export function WifiSetupModal({ open, onClose, onSynced }: WifiSetupModalProps)
 
   useEffect(() => {
     if (!open) return
-    setFeedback(null)
-    setHasScanned(false)
-    setNetworks([])
-    setSsid('')
-    setPassword('')
-    setShowPassword(false)
-    void loadStatus()
+    const timer = window.setTimeout(() => {
+      setFeedback(null)
+      setHasScanned(false)
+      setNetworks([])
+      setSsid('')
+      setPassword('')
+      setShowPassword(false)
+      void loadStatus()
+    }, 0)
+    return () => window.clearTimeout(timer)
   }, [open, loadStatus])
 
   if (!open) return null

@@ -2,11 +2,9 @@ package com.scentstation.reporting.controller;
 
 import com.scentstation.reporting.dto.OperationalReportResponse;
 import com.scentstation.reporting.dto.TransactionFilterRequest;
-import com.scentstation.reporting.enumtype.ReportPeriod;
-import com.scentstation.reporting.security.ReportingPermissions;
-import com.scentstation.reporting.security.ReportingTenantScope;
 import com.scentstation.reporting.service.ExcelExportService;
 import com.scentstation.reporting.service.OperationalAnalyticsService;
+import com.scentstation.reporting.service.ReportingMachineScopeService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -14,29 +12,35 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.temporal.TemporalAdjusters;
 import java.util.Locale;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/reporting/export")
 public class ExcelExportController {
+
     private static final MediaType XLSX =
             MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     private static final MediaType CSV = MediaType.parseMediaType("text/csv; charset=utf-8");
+
     private final ExcelExportService exportService;
-    private OperationalAnalyticsService operationalAnalyticsService;
     private final Clock clock;
+    private OperationalAnalyticsService operationalAnalyticsService;
+    private ReportingMachineScopeService machineScopes;
 
     @Autowired
-    public ExcelExportController(ExcelExportService exportService,
+    public ExcelExportController(
+            ExcelExportService exportService,
             @Value("${reporting.zone-id:Asia/Ho_Chi_Minh}") String zone) {
         this.exportService = exportService;
         this.clock = Clock.system(ZoneId.of(zone));
@@ -51,6 +55,11 @@ public class ExcelExportController {
         this.operationalAnalyticsService = operationalAnalyticsService;
     }
 
+    @Autowired(required = false)
+    public void setReportingMachineScopeService(ReportingMachineScopeService machineScopes) {
+        this.machineScopes = machineScopes;
+    }
+
     @GetMapping("/transactions")
     public ResponseEntity<byte[]> exportTransactions(
             @RequestParam(required = false) String reference,
@@ -62,18 +71,20 @@ public class ExcelExportController {
             @RequestParam(required = false) BigDecimal maxAmount,
             @RequestParam(required = false) Long tenantId,
             @RequestParam(required = false) String machineId,
+            @RequestParam(required = false) List<String> machineIds,
+            @RequestParam(required = false) String locationId,
             @RequestParam(required = false) String slotId,
             @RequestParam(required = false) Long productId,
             @RequestParam(defaultValue = "xlsx") String format) {
         boolean csv = isCsv(format);
+        var scope = financialScope(tenantId, machineId, machineIds, locationId);
         TransactionFilterRequest filter = new TransactionFilterRequest(
                 reference, orderId, status, startDate, endDate, minAmount, maxAmount,
-                ReportingTenantScope.resolve(tenantId), machineId, slotId, productId);
-        byte[] file = csv ? exportService.exportTransactionsCsv(filter) : exportService.exportTransactions(filter);
-        return ResponseEntity.ok().contentType(csv ? CSV : XLSX)
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=" + (csv ? "transactions.csv" : "transactions.xlsx"))
-                .body(file);
+                scope.tenantId(), scope.singleMachineId(), slotId, productId, scope.machineIds());
+        byte[] file = csv
+                ? exportService.exportTransactionsCsv(filter)
+                : exportService.exportTransactions(filter);
+        return attachment(file, csv, "transactions");
     }
 
     @GetMapping("/revenue")
@@ -82,17 +93,16 @@ public class ExcelExportController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             @RequestParam(required = false) Long tenantId,
             @RequestParam(required = false) String machineId,
+            @RequestParam(required = false) List<String> machineIds,
+            @RequestParam(required = false) String locationId,
             @RequestParam(required = false) Long productId,
             @RequestParam(defaultValue = "xlsx") String format) {
         boolean csv = isCsv(format);
-        String resolvedTenant = ReportingTenantScope.resolve(tenantId);
+        var scope = financialScope(tenantId, machineId, machineIds, locationId);
         byte[] file = csv
-                ? exportService.exportRevenueCsv(startDate, endDate, resolvedTenant, machineId, productId)
-                : exportService.exportRevenue(startDate, endDate, resolvedTenant, machineId, productId);
-        return ResponseEntity.ok().contentType(csv ? CSV : XLSX)
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=" + (csv ? "revenue-report.csv" : "revenue-report.xlsx"))
-                .body(file);
+                ? exportService.exportRevenueCsvForMachines(startDate, endDate, scope.tenantId(), scope.machineIds(), productId)
+                : exportService.exportRevenueForMachines(startDate, endDate, scope.tenantId(), scope.machineIds(), productId);
+        return attachment(file, csv, "revenue-report");
     }
 
     @GetMapping("/operations")
@@ -102,6 +112,7 @@ public class ExcelExportController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             @RequestParam(required = false) Long machineId,
+            @RequestParam(required = false) List<Long> machineIds,
             @RequestParam(required = false) String locationId,
             @RequestParam(required = false) Long productId,
             @RequestParam(required = false) BigDecimal refillThreshold,
@@ -110,44 +121,39 @@ public class ExcelExportController {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Operational export is unavailable");
         }
         boolean csv = isCsv(format);
-        var actor = ReportingPermissions.current();
-        boolean platform = ReportingPermissions.has(actor, ReportingPermissions.PLATFORM);
-        if (!platform) {
-            if (actor.tenantId() == null || (tenantId != null && !tenantId.isBlank()
-                    && !actor.tenantId().toString().equals(tenantId.trim()))) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tenant access is not allowed");
-            }
-            tenantId = actor.tenantId().toString();
-            if (machineId != null && !actor.machineIds().isEmpty() && !actor.machineIds().contains(machineId)) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Machine access is not allowed");
-            }
-            if (locationId != null && !locationId.isBlank() && !actor.locationIds().isEmpty()) {
-                long requested;
-                try { requested = Long.parseLong(locationId.trim()); }
-                catch (NumberFormatException ex) { throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Location access is not allowed"); }
-                if (!actor.locationIds().contains(requested)) {
-                    throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Location access is not allowed");
-                }
-            }
-        }
-        if (tenantId == null || tenantId.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "tenantId is required");
-        }
-        LocalDate[] range = range(period, startDate, endDate);
+        var scope = ReportingRequestSupport.resolveOperationalScope(tenantId, machineId, locationId);
+        var selectedMachines = ReportingRequestSupport.resolveSelectedMachineIds(machineIds);
+        var range = ReportingRequestSupport.resolveDateRange(period, startDate, endDate, clock);
         OperationalReportResponse report;
         try {
-            report = operationalAnalyticsService.report(tenantId.trim(), range[0], range[1], machineId,
-                    locationId, productId, refillThreshold,
-                    platform ? java.util.Set.<Long>of() : actor.machineIds(),
-                    platform ? java.util.Set.<Long>of() : actor.locationIds());
+            report = operationalAnalyticsService.report(
+                    scope.tenantId(), range.start(), range.end(),
+                    machineId, locationId, productId, refillThreshold,
+                    scope.allowedMachineIds(), scope.allowedLocationIds(), selectedMachines);
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
         }
-        byte[] file = csv ? exportService.exportOperationsCsv(report) : exportService.exportOperationsExcel(report);
-        return ResponseEntity.ok().contentType(csv ? CSV : XLSX)
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=" + (csv ? "operations-report.csv" : "operations-report.xlsx"))
+        byte[] file = csv
+                ? exportService.exportOperationsCsv(report)
+                : exportService.exportOperationsExcel(report);
+        return attachment(file, csv, "operations-report");
+    }
+
+    private ResponseEntity<byte[]> attachment(byte[] file, boolean csv, String baseFilename) {
+        String extension = csv ? ".csv" : ".xlsx";
+        return ResponseEntity.ok()
+                .contentType(csv ? CSV : XLSX)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + baseFilename + extension)
                 .body(file);
+    }
+
+    private ReportingMachineScopeService.FinancialScope financialScope(
+            Long tenantId, String machineId, List<String> machineIds, String locationId) {
+        if (machineScopes == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Reporting machine scope resolution is unavailable");
+        }
+        return machineScopes.resolve(tenantId, machineId, machineIds, locationId);
     }
 
     private boolean isCsv(String format) {
@@ -156,30 +162,4 @@ public class ExcelExportController {
         if ("csv".equals(normalized)) return true;
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported export format. Allowed values: xlsx, csv.");
     }
-
-    private LocalDate[] range(String value, LocalDate start, LocalDate end) {
-        ReportPeriod period;
-        try { period = ReportPeriod.valueOf(value.trim().toUpperCase(Locale.ROOT)); }
-        catch (RuntimeException ex) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Invalid period. Allowed values: day, week, month, custom.");
-        }
-        LocalDate today = LocalDate.now(clock);
-        return switch (period) {
-            case DAY -> new LocalDate[]{today, today};
-            case WEEK -> {
-                LocalDate from = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-                yield new LocalDate[]{from, from.plusDays(6)};
-            }
-            case MONTH -> new LocalDate[]{today.withDayOfMonth(1), today.with(TemporalAdjusters.lastDayOfMonth())};
-            case CUSTOM -> {
-                if (start == null || end == null || start.isAfter(end)) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                            "custom period requires startDate <= endDate");
-                }
-                yield new LocalDate[]{start, end};
-            }
-        };
-    }
 }
-
