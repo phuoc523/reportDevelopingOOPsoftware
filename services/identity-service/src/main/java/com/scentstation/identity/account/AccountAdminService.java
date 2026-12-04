@@ -9,7 +9,6 @@ import com.scentstation.identity.rbac.AccessPolicy;
 import com.scentstation.identity.rbac.Permission;
 import com.scentstation.identity.rbac.RolePermissions;
 import com.scentstation.identity.repository.UserRepository;
-import com.scentstation.identity.tenant.Tenant;
 import com.scentstation.identity.tenant.TenantService;
 import java.util.*;
 import org.springframework.http.HttpStatus;
