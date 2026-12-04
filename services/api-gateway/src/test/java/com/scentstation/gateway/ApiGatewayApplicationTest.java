@@ -204,4 +204,13 @@ class ApiGatewayApplicationTest {
                 .exchange()
                 .expectStatus().isNotFound();
     }
+    @Test
+    void servesTv1ConsoleWithoutProxyingToBackend() {
+        webTestClient.get().uri("/tv1-console/index.html").exchange()
+            .expectStatus().isOk().expectBody(String.class)
+            .value(body -> assertThat(body).contains("Identity &amp; Platform", "console.js"));
+        webTestClient.get().uri("/tv1-console/console.js").exchange()
+            .expectStatus().isOk().expectBody(String.class)
+            .value(body -> assertThat(body).contains("/api/platform/tv1-console"));
+    }
 }
