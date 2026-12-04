@@ -537,7 +537,7 @@ function App() {
         <div className="catalog-main">
           <div className="catalog-toolbar">
             <label className="catalog-search"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input value={catalogQuery} onChange={(event) => setCatalogQuery(event.target.value)} placeholder="Tìm theo tên hoặc nhóm hương…" /></label>
-            <div className="catalog-toolbar-actions"><span><strong>{visibleItems.length}</strong> lựa chọn</span><select aria-label="Sắp xếp sản phẩm" value={catalogSort} onChange={(event) => setCatalogSort(event.target.value as typeof catalogSort)}><option value="featured">Nổi bật</option><option value="price-asc">Phí thấp đến cao</option><option value="price-desc">Phí cao đến thấp</option></select><button className="refresh-icon" type="button" onClick={() => void refresh()} disabled={busy} title="Làm mới bộ sưu tập">↻</button></div>
+            <div className="catalog-toolbar-actions"><span><strong>{visibleItems.length}</strong> lựa chọn</span><select aria-label="Sắp xếp sản phẩm" value={catalogSort} onChange={(event) => setCatalogSort(event.target.value as typeof catalogSort)}><option value="featured">Nổi bật</option><option value="price-asc">Phí thấp đến cao</option><option value="price-desc">Phí cao đến thấp</option></select></div>
           </div>
           <section className="product-grid">{visibleItems.map((item) => {
         const index = items.findIndex((candidate) => candidate.slot.id === item.slot.id)
