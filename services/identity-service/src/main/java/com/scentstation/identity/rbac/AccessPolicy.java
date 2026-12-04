@@ -1,6 +1,9 @@
 package com.scentstation.identity.rbac;
 
 import com.scentstation.identity.entity.Role;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -8,6 +11,9 @@ import org.springframework.stereotype.Component;
 /** Used in controllers/services; direct REST calls must not choose their own tenant context. */
 @Component("accessPolicy")
 public class AccessPolicy {
+    @Autowired(required = false)
+    private ObservationRegistry observations = ObservationRegistry.NOOP;
+
     public AccountPrincipal current() {
         Authentication a = SecurityContextHolder.getContext().getAuthentication();
         if (a == null || !(a.getPrincipal() instanceof AccountPrincipal actor) || !a.isAuthenticated()) {
@@ -24,7 +30,8 @@ public class AccessPolicy {
 
     public boolean has(Permission permission) {
         AccountPrincipal actor = current();
-        return RolePermissions.allowed(actor.roles(), actor.grants(), permission);
+        return Observation.createNotStarted("identity.permission.check", observations)
+            .observe(() -> RolePermissions.allowed(actor.roles(), actor.grants(), permission));
     }
 
     public boolean platform() { return current().roles().contains(Role.PLATFORM_SUPER_ADMIN); }
@@ -39,6 +46,10 @@ public class AccessPolicy {
         if (!tenant(tenantId)) return false;
         if (platform()) return true;
         AccountPrincipal a = current();
+        boolean technicianOnly = a.roles().contains(Role.TECHNICIAN)
+            && !a.roles().contains(Role.BRAND_ADMIN)
+            && !a.roles().contains(Role.OPERATIONS_MANAGER);
+        if (technicianOnly && (machineId == null || !a.machineIds().contains(machineId))) return false;
         if (locationId != null && !a.locationIds().isEmpty() && !a.locationIds().contains(locationId)) return false;
         if (machineId != null && !a.machineIds().isEmpty() && !a.machineIds().contains(machineId)) return false;
         return true;

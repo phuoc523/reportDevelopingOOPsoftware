@@ -68,8 +68,15 @@ public class TenantService {
     }
 
     public void requireActive(Long tenantId) {
-        if (require(tenantId).getStatus() != Tenant.Status.ACTIVE)
+        activeTenant(tenantId);
+    }
+
+    private Tenant activeTenant(Long tenantId) {
+        Tenant tenant = require(tenantId);
+        if (tenant.getStatus() != Tenant.Status.ACTIVE) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Tenant suspended");
+        }
+        return tenant;
     }
 
     public List<Tenant> all() { return tenants.findAll(); }
@@ -99,8 +106,7 @@ public class TenantService {
     public Tenant brandUpdate(UpdateTenantRequest r) {
         Long tenantId = access.current().tenantId();
         if (tenantId == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No brand tenant");
-        requireActive(tenantId);
-        Tenant t = require(tenantId);
+        Tenant t = activeTenant(tenantId);
         if (r.name() != null && !r.name().isBlank()) t.setName(r.name().trim());
         apply(t, r.profile());
         audit.record(access.current().id(), tenantId, "BRAND_PROFILE_UPDATED", "TENANT", tenantId.toString(), null, "profile-changed");

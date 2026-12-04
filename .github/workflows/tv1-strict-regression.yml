@@ -1,0 +1,127 @@
+name: TV1 strict regression
+
+on:
+  push:
+    branches: [feature/phung-identity-platform-clean]
+    paths:
+      - '.github/workflows/tv1-strict-regression.yml'
+      - 'docs/identity-platform/tests/**'
+      - 'services/identity-service/**'
+      - 'services/api-gateway/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  other-backends:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [catalog-service, machine-service, order-service, operation-service, reporting-service, notification-service]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: services/${{ matrix.service }}/pom.xml
+      - name: Unmodified module regression
+        run: mvn -B -ntp -f services/${{ matrix.service }}/pom.xml test
+        env:
+          MAVEN_OPTS: -Xmx1024m -XX:ActiveProcessorCount=2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: strict-${{ matrix.service }}-${{ github.sha }}
+          path: services/${{ matrix.service }}/target/surefire-reports/
+          if-no-files-found: warn
+          retention-days: 7
+  frontends:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [admin-web, kiosk-web]
+    defaults:
+      run:
+        working-directory: frontend/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/${{ matrix.app }}/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+  isolated-tv1:
+    if: github.ref == 'refs/heads/feature/phung-identity-platform-clean'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      COMPOSE_PROJECT_NAME: tv1-ci-${{ github.run_id }}
+      API_GATEWAY_PORT: '18080'
+      TV1_ISOLATED_REGRESSION: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate disposable credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          for key in INTERNAL_SERVICE_KEY REPORTING_SYNC_API_KEY MQTT_MACHINE_SERVICE_PASSWORD MQTT_DEVICE_9101_PASSWORD REDIS_PASSWORD TV1_TEST_PASSWORD; do
+            value="$(openssl rand -hex 24)"
+            echo "::add-mask::$value"
+            echo "$key=$value" >> "$GITHUB_ENV"
+          done
+          value="$(openssl rand -base64 48)"
+          echo "::add-mask::$value"
+          echo "JWT_SECRET=$value" >> "$GITHUB_ENV"
+      - name: Start isolated MySQL Redis Identity Gateway
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/tv1-ci.yml" <<'YAML'
+          services:
+            identity-service:
+              environment:
+                PLATFORM_BOOTSTRAP_USERNAME: regression.admin
+                PLATFORM_BOOTSTRAP_PASSWORD: ${TV1_TEST_PASSWORD}
+                PLATFORM_BOOTSTRAP_EMAIL: regression.admin@example.test
+          YAML
+          docker compose -f docker-compose.yml -f docker-compose.override.yml -f "$RUNNER_TEMP/tv1-ci.yml" up -d --build --wait --wait-timeout 240 identity-service
+          docker compose -f docker-compose.yml -f docker-compose.override.yml -f "$RUNNER_TEMP/tv1-ci.yml" up -d --build --no-deps --wait --wait-timeout 180 api-gateway
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser for disposable UI tests
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - name: Strict live HTTP and browser tests
+        env:
+          TV1_SCREENSHOTS: ${{ runner.temp }}/tv1-screenshots
+        run: |
+          mkdir -p "$TV1_SCREENSHOTS"
+          python docs/identity-platform/tests/strict-regression.py
+      - name: Upload real browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: strict-tv1-browser-${{ github.sha }}
+          path: ${{ runner.temp }}/tv1-screenshots
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Inspect isolated stack status
+        if: always()
+        run: docker ps -a --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME"

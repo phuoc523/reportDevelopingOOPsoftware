@@ -4,13 +4,19 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.dao.DataAccessException;
-import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.server.PathContainer;
+import org.springframework.http.server.PathContainer.PathSegment;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -54,23 +60,20 @@ public class GatewayRateLimitFilter implements GlobalFilter, Ordered {
         if (!enabled || shouldBypass(exchange)) {
             return chain.filter(exchange);
         }
+        Group group = Group.forPath(exchange.getRequest().getPath().pathWithinApplication().elements());
+        long limit = Math.min(requestLimit, group.ceiling);
         return identityResolver.resolve(exchange)
-                .flatMap(identity -> store.increment(redisKey(identity), window))
+                .flatMap(identity -> store.increment(redisKey(group, identity), window))
+                .onErrorResume(DataAccessException.class, ignored -> unavailable(exchange))
+                .onErrorResume(RateLimitIdentityUnavailableException.class, ignored -> unavailable(exchange))
                 .flatMap(count -> {
-                    if (count <= requestLimit) {
+                    if (count <= limit) {
                         return chain.filter(exchange);
                     }
-                    exchange.getResponse().setStatusCode(HttpStatus.TOO_MANY_REQUESTS);
                     exchange.getResponse().getHeaders().set("Retry-After",
                             Long.toString(Math.max(1, window.toSeconds())));
-                    return exchange.getResponse().setComplete();
-                })
-                .onErrorResume(RedisConnectionFailureException.class,
-                        ignored -> serviceUnavailable(exchange))
-                .onErrorResume(DataAccessException.class,
-                        ignored -> serviceUnavailable(exchange))
-                .onErrorResume(RateLimitIdentityUnavailableException.class,
-                        ignored -> serviceUnavailable(exchange));
+                    return error(exchange, HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMIT_EXCEEDED");
+                });
     }
 
     private boolean shouldBypass(ServerWebExchange exchange) {
@@ -80,21 +83,63 @@ public class GatewayRateLimitFilter implements GlobalFilter, Ordered {
                 || "/api/auth/health".equals(path);
     }
 
-    private String redisKey(String identity) {
+    private String redisKey(Group group, String identity) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
                     .digest(identity.getBytes(StandardCharsets.UTF_8));
-            return KEY_PREFIX + HexFormat.of().formatHex(digest);
+            return group.keyPrefix + HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is required for rate-limit key hashing", exception);
         }
     }
 
-    private Mono<Void> serviceUnavailable(ServerWebExchange exchange) {
-        if (!exchange.getResponse().isCommitted()) {
-            exchange.getResponse().setStatusCode(HttpStatus.SERVICE_UNAVAILABLE);
-            return exchange.getResponse().setComplete();
+    private Mono<Long> unavailable(ServerWebExchange exchange) {
+        return error(exchange, HttpStatus.SERVICE_UNAVAILABLE, "RATE_LIMIT_UNAVAILABLE").then(Mono.empty());
+    }
+
+    private Mono<Void> error(ServerWebExchange exchange, HttpStatus status, String code) {
+        var response = exchange.getResponse();
+        response.setStatusCode(status);
+        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        String json = "{\"timestamp\":\"" + Instant.now() + "\",\"status\":" + status.value() + ",\"code\":\"" + code
+            + "\",\"error\":\"" + status.getReasonPhrase() + "\"}";
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    private enum Group {
+        AUTHENTICATION(30), ADMINISTRATION(60), DEFAULT(Long.MAX_VALUE);
+
+        private final long ceiling;
+        private final String keyPrefix;
+
+        Group(long ceiling) {
+            this.ceiling = ceiling;
+            this.keyPrefix = KEY_PREFIX + name().toLowerCase(Locale.ROOT) + ":";
         }
-        return Mono.empty();
+
+        static Group forPath(List<PathContainer.Element> elements) {
+            if (elements.size() < 2 || !(elements.get(1) instanceof PathSegment root)) return DEFAULT;
+            String prefix = root.valueToMatch();
+            if ("api".equals(prefix)) {
+                if (elements.size() < 4 || !(elements.get(3) instanceof PathSegment namespace)) return DEFAULT;
+                return classify(namespace.valueToMatch());
+            }
+            if (!prefix.startsWith("api/")) return DEFAULT;
+            // Preserve behavior for decoded separators inside a segment.
+            String decoded = elements.stream()
+                .map(element -> element instanceof PathSegment segment ? segment.valueToMatch() : element.value())
+                .collect(Collectors.joining());
+            return decoded.startsWith("/api/") ? classify(decoded.substring(5)) : DEFAULT;
+        }
+
+        private static Group classify(String namespace) {
+            int separator = namespace.indexOf('/');
+            String name = separator < 0 ? namespace : namespace.substring(0, separator);
+            return switch (name) {
+                case "auth" -> AUTHENTICATION;
+                case "admin", "platform", "brand", "audit" -> ADMINISTRATION;
+                default -> DEFAULT;
+            };
+        }
     }
 }

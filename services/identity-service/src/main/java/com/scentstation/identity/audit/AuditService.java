@@ -3,6 +3,7 @@ package com.scentstation.identity.audit;
 import com.scentstation.identity.rbac.AccessPolicy;
 import com.scentstation.identity.rbac.AccountPrincipal;
 import com.scentstation.identity.rbac.Permission;
+import com.scentstation.identity.dto.SearchPage;
 import java.util.List;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -26,23 +27,31 @@ public class AuditService {
         repository.save(new AuditEvent(actorId, tenantId, action, type, targetId, "SUCCESS", before, after));
     }
 
-    public void authAttempt(Long actorId, Long tenantId, String username, boolean successful) {
-        // Never log raw credentials; usernames here are deliberately omitted from targetId.
+    public void authAttempt(Long actorId, Long tenantId, boolean successful) {
+        // The user ID is sufficient to correlate a login event.
         repository.save(new AuditEvent(actorId, tenantId, "LOGIN", "USER", actorId == null ? "unknown" : actorId.toString(),
             successful ? "SUCCESS" : "FAILURE", null, null));
     }
 
     public List<AuditEvent> recent(Long requestedTenantId) {
+        Long tenantId = scopedTenant(requestedTenantId);
+        var page = PageRequest.of(0, 100, Sort.by(Sort.Direction.DESC, "id"));
+        return tenantId == null ? repository.findAll(page).getContent() : repository.findByTenantId(tenantId, page);
+    }
+
+    public SearchPage<AuditEvent> search(Long requestedTenantId, AuditSearch filters, int page, int size) {
+        Long tenantId = scopedTenant(requestedTenantId);
+        return SearchPage.from(repository.findAll(filters.within(tenantId),
+            SearchPage.request(page, size, "occurredAt", "id")));
+    }
+
+    private Long scopedTenant(Long requestedTenantId) {
         AccountPrincipal a = access.current();
-        boolean global = access.platform();
-        if (global) {
-            if (requestedTenantId == null) return repository.findAll(PageRequest.of(0, 100, Sort.by(Sort.Direction.DESC,"id"))).getContent();
-            return repository.findByTenantId(requestedTenantId, PageRequest.of(0, 100, Sort.by(Sort.Direction.DESC,"id")));
-        }
+        if (access.platform()) return requestedTenantId;
         if (!access.has(Permission.AUDIT_READ) || a.tenantId() == null)
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Audit access denied");
         if (requestedTenantId != null && !a.tenantId().equals(requestedTenantId))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cross-tenant access denied");
-        return repository.findByTenantId(a.tenantId(), PageRequest.of(0, 100, Sort.by(Sort.Direction.DESC,"id")));
+        return a.tenantId();
     }
 }

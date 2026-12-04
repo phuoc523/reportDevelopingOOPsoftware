@@ -2,6 +2,7 @@ package com.scentstation.gateway;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -58,6 +59,17 @@ class GatewayRateLimitFilterTest {
     }
 
     @Test
+    void errorsFromForwardedRequestsAreHandledByTheGatewayRatherThanTheLimiter() {
+        var filter = new GatewayRateLimitFilter(
+                exchange -> Mono.just("identity:12:8"),
+                (key, window) -> Mono.just(1L),
+                true, 2, Duration.ofMinutes(1));
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/orders").build());
+        assertThrows(RedisConnectionFailureException.class, () -> filter.filter(exchange,
+                ignored -> Mono.error(new RedisConnectionFailureException("Downstream failure"))).block());
+    }
+
+    @Test
     void healthChecksAndCorsPreflightBypassRateLimiting() {
         RateLimitIdentityResolver resolver = exchange -> Mono.error(
                 new AssertionError("bypassed requests must not resolve an identity"));
@@ -98,5 +110,34 @@ class GatewayRateLimitFilterTest {
         }).block();
 
         assertTrue(forwarded.get());
+    }
+
+    @Test
+    void authenticationAndAdministrationUseIndependentBudgets() {
+        var keys = new java.util.ArrayList<String>();
+        var filter = new GatewayRateLimitFilter(exchange -> Mono.just("identity:12:8"),
+            (key, window) -> { keys.add(key); return Mono.just(31L); }, true, 120, Duration.ofMinutes(1));
+        var auth = MockServerWebExchange.from(MockServerHttpRequest.post("/api/auth/login").build());
+        var admin = MockServerWebExchange.from(MockServerHttpRequest.get("/api/brand/users/search").build());
+        filter.filter(auth, ignored -> Mono.error(new AssertionError("authentication ceiling"))).block();
+        filter.filter(admin, ignored -> Mono.empty()).block();
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, auth.getResponse().getStatusCode());
+        assertTrue(auth.getResponse().getBodyAsString().block().contains("RATE_LIMIT_EXCEEDED"));
+        assertTrue(admin.getResponse().getStatusCode() == null);
+        assertTrue(!keys.get(0).equals(keys.get(1)));
+    }
+
+    @Test
+    void matchesTheDecodedNamespaceWithoutMatchingLookalikePrefixes() {
+        var keys = new java.util.ArrayList<String>();
+        var filter = new GatewayRateLimitFilter(exchange -> Mono.just("identity:12:8"),
+            (key, window) -> { keys.add(key); return Mono.just(1L); }, true, 120, Duration.ofMinutes(1));
+        for (String path : java.util.List.of("/api/auth/login", "/api/%61uth/login", "/api/authentication")) {
+            var request = MockServerHttpRequest.method(org.springframework.http.HttpMethod.GET,
+                java.net.URI.create(path)).build();
+            filter.filter(MockServerWebExchange.from(request), ignored -> Mono.empty()).block();
+        }
+        assertEquals(keys.get(0), keys.get(1));
+        assertTrue(!keys.get(0).equals(keys.get(2)));
     }
 }

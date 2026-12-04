@@ -1,4 +1,4 @@
-﻿# Maven build output
+# Maven build output
 **/target/
 
 # IDE files
@@ -51,3 +51,6 @@ infra/docker/tls/*.tmp
 
 # Apache NiFi runtime state and exported local configuration
 nifi-conf-backup/
+
+# TypeScript incremental build output
+*.tsbuildinfo
