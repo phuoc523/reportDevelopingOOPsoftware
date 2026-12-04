@@ -1,9 +1,9 @@
 package com.scentstation.operation.inventory.integration;
 
-import com.scentstation.operation.inventory.adjustment.dto.request.AdjustInventoryRequest;
-import com.scentstation.operation.inventory.audit.enums.InventoryAuditAction;
-import com.scentstation.operation.inventory.reconciliation.dto.request.RecordSensorReadingRequest;
-import com.scentstation.operation.inventory.reconciliation.enums.ReconciliationStatus;
+import com.scentstation.operation.inventory.dto.request.AdjustInventoryRequest;
+import com.scentstation.operation.inventory.enums.InventoryAuditAction;
+import com.scentstation.operation.inventory.dto.request.RecordSensorReadingRequest;
+import com.scentstation.operation.inventory.enums.ReconciliationStatus;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;

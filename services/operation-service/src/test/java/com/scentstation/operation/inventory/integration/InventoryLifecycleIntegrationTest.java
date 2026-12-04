@@ -1,13 +1,13 @@
 package com.scentstation.operation.inventory.integration;
 
-import com.scentstation.operation.inventory.audit.enums.InventoryAuditAction;
-import com.scentstation.operation.inventory.bottle.dto.response.BottleResponse;
-import com.scentstation.operation.inventory.bottle.enums.BottleStatus;
-import com.scentstation.operation.inventory.consumption.dto.request.RecordDispenseRequest;
-import com.scentstation.operation.inventory.consumption.enums.DispenseResult;
-import com.scentstation.operation.inventory.consumption.enums.DispenseType;
-import com.scentstation.operation.inventory.estimation.dto.request.UpdateSprayCalibrationRequest;
-import com.scentstation.operation.inventory.movement.enums.BottleMovementType;
+import com.scentstation.operation.inventory.enums.InventoryAuditAction;
+import com.scentstation.operation.inventory.dto.response.BottleResponse;
+import com.scentstation.operation.inventory.enums.BottleStatus;
+import com.scentstation.operation.inventory.dto.request.RecordDispenseRequest;
+import com.scentstation.operation.inventory.enums.DispenseResult;
+import com.scentstation.operation.inventory.enums.DispenseType;
+import com.scentstation.operation.inventory.dto.request.UpdateSprayCalibrationRequest;
+import com.scentstation.operation.inventory.enums.BottleMovementType;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;

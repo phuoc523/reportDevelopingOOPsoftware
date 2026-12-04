@@ -1,17 +1,17 @@
 package com.scentstation.operation.inventory.integration;
 
-import com.scentstation.operation.inventory.audit.enums.InventoryAuditAction;
-import com.scentstation.operation.inventory.consumption.dto.request.RecordDispenseRequest;
-import com.scentstation.operation.inventory.consumption.enums.DispenseResult;
-import com.scentstation.operation.inventory.consumption.enums.DispenseType;
-import com.scentstation.operation.inventory.consumption.exception.DuplicateDispenseCommandException;
+import com.scentstation.operation.inventory.enums.InventoryAuditAction;
+import com.scentstation.operation.inventory.dto.request.RecordDispenseRequest;
+import com.scentstation.operation.inventory.enums.DispenseResult;
+import com.scentstation.operation.inventory.enums.DispenseType;
+import com.scentstation.operation.inventory.exception.DuplicateDispenseCommandException;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import com.scentstation.operation.inventory.movement.enums.BottleMovementType;
+import com.scentstation.operation.inventory.enums.BottleMovementType;
 
 class DispenseIdempotencyIntegrationTest extends InventoryIntegrationTestSupport {
 

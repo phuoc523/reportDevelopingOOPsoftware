@@ -1,9 +1,9 @@
 package com.scentstation.operation.event;
 
-import com.scentstation.operation.inventory.consumption.dto.request.RecordInstalledDispenseRequest;
-import com.scentstation.operation.inventory.consumption.enums.DispenseResult;
-import com.scentstation.operation.inventory.consumption.enums.DispenseType;
-import com.scentstation.operation.inventory.consumption.service.DispenseConsumptionService;
+import com.scentstation.operation.inventory.dto.request.RecordInstalledDispenseRequest;
+import com.scentstation.operation.inventory.enums.DispenseResult;
+import com.scentstation.operation.inventory.enums.DispenseType;
+import com.scentstation.operation.inventory.service.DispenseConsumptionService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;

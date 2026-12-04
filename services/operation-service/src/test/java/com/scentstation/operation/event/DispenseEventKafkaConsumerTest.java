@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
 
-import com.scentstation.operation.inventory.consumption.dto.request.RecordInstalledDispenseRequest;
-import com.scentstation.operation.inventory.consumption.service.DispenseConsumptionService;
+import com.scentstation.operation.inventory.dto.request.RecordInstalledDispenseRequest;
+import com.scentstation.operation.inventory.service.DispenseConsumptionService;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

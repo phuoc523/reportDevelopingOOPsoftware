@@ -1,6 +1,6 @@
 package com.scentstation.operation.inventory.integration;
 
-import com.scentstation.operation.inventory.installation.entity.BottleInstallation;
+import com.scentstation.operation.inventory.entity.BottleInstallation;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 

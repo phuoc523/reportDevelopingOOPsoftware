@@ -1,11 +1,11 @@
 package com.scentstation.operation.inventory.integration;
 
-import com.scentstation.operation.inventory.bottle.enums.BottleStatus;
-import com.scentstation.operation.inventory.bottle.exception.BottleNotFoundException;
-import com.scentstation.operation.inventory.installation.dto.request.InstallBottleRequest;
-import com.scentstation.operation.inventory.installation.dto.request.ReplaceBottleRequest;
-import com.scentstation.operation.inventory.integration.machine.exception.MachineSlotProductMismatchException;
-import com.scentstation.operation.inventory.integration.machine.exception.MachineSlotUnavailableException;
+import com.scentstation.operation.inventory.enums.BottleStatus;
+import com.scentstation.operation.inventory.exception.BottleNotFoundException;
+import com.scentstation.operation.inventory.dto.request.InstallBottleRequest;
+import com.scentstation.operation.inventory.dto.request.ReplaceBottleRequest;
+import com.scentstation.operation.inventory.exception.MachineSlotProductMismatchException;
+import com.scentstation.operation.inventory.exception.MachineSlotUnavailableException;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -80,7 +80,7 @@ class InstallationContractIntegrationTest extends InventoryIntegrationTestSuppor
                 .findAllByTenantIdAndEntityTypeAndEntityIdOrderByCreatedAtDesc(
                         TENANT_ID, "BOTTLE", bottle.getId()).isEmpty());
         assertThrows(BottleNotFoundException.class,
-                () -> adjustmentService.adjust(com.scentstation.operation.inventory.adjustment.dto.request
+                () -> adjustmentService.adjust(com.scentstation.operation.inventory.dto.request
                         .AdjustInventoryRequest.builder()
                         .tenantId(TENANT_ID)
                         .bottleId(bottle.getId())
@@ -108,7 +108,7 @@ class InstallationContractIntegrationTest extends InventoryIntegrationTestSuppor
         long audits = auditRepository.count();
         long rejectedSlotId = SLOT_ID + 1;
         when(machineSlotClient.getSlot(TENANT_ID, MACHINE_ID, rejectedSlotId))
-                .thenReturn(com.scentstation.operation.inventory.integration.machine.dto.MachineSlotInfo.builder()
+                .thenReturn(com.scentstation.operation.inventory.dto.response.MachineSlotInfo.builder()
                         .tenantId(TENANT_ID)
                         .machineId(MACHINE_ID)
                         .slotId(rejectedSlotId)

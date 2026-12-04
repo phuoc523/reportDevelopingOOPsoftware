@@ -112,7 +112,7 @@ Việc ghi payment và outbox cùng transaction được thực hiện trong `Pa
 | Event DTO — producer | `services/order-service/src/main/java/com/scentstation/order/event/DispenseCompletedEvent.java` | Order | Payload producer. |
 | Kafka Consumer | `services/operation-service/src/main/java/com/scentstation/operation/event/DispenseEventKafkaConsumer.java` | Operation | Validate và ghi nhận dispense/inventory. |
 | Kafka configuration | `services/operation-service/src/main/java/com/scentstation/operation/config/DispenseEventKafkaConfig.java` | Operation | Retry và DLT `dispense-events.v1.DLT`. |
-| Idempotency | `services/operation-service/src/main/java/com/scentstation/operation/inventory/consumption/service/DispenseConsumptionService.java` | Operation | Nếu đã tồn tại `tenantId + commandId`, trả lại consumption hiện có thay vì trừ tồn kho lại. |
+| Idempotency | `services/operation-service/src/main/java/com/scentstation/operation/inventory/service/DispenseConsumptionService.java` | Operation | Nếu đã tồn tại `tenantId + commandId`, trả lại consumption hiện có thay vì trừ tồn kho lại. |
 
 #### Machine Alert Handoff
 
@@ -305,7 +305,7 @@ Các cấu hình Payment Kafka phải được xem là candidates điều chỉn
 | 3 | `DispenseEventOutboxPublisher` | `services/order-service/src/main/java/com/scentstation/order/event/DispenseEventOutboxPublisher.java` | Order | Gửi dispense event | Luồng không chuyển sang NiFi |
 | 4 | `DispenseCompletedEvent` — producer | `services/order-service/src/main/java/com/scentstation/order/event/DispenseCompletedEvent.java` | Order | DTO | Phục vụ topic `dispense-events.v1` |
 | 5 | `DispenseEventKafkaConsumer` | `services/operation-service/src/main/java/com/scentstation/operation/event/DispenseEventKafkaConsumer.java` | Operation | Consumer inventory | Tiếp tục được dùng bởi Operation |
-| 6 | `DispenseConsumptionService` | `services/operation-service/src/main/java/com/scentstation/operation/inventory/consumption/service/DispenseConsumptionService.java` | Operation | Idempotency và trừ inventory | Phải giữ để replay không trừ tồn kho hai lần |
+| 6 | `DispenseConsumptionService` | `services/operation-service/src/main/java/com/scentstation/operation/inventory/service/DispenseConsumptionService.java` | Operation | Idempotency và trừ inventory | Phải giữ để replay không trừ tồn kho hai lần |
 | 7 | `DispenseEventKafkaConfig` | `services/operation-service/src/main/java/com/scentstation/operation/config/DispenseEventKafkaConfig.java` | Operation | Retry và DLT | Cơ chế lỗi riêng của Dispense |
 
 ### 7.2. Machine Alert Kafka
