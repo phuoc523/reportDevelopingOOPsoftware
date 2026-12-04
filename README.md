@@ -70,14 +70,13 @@ Frontend applications must call backend capabilities through the API Gateway.
 | Firebase Cloud Messaging | Implemented; enabled only when local credentials are supplied |
 | QR payment | Implemented with the local Mock Payment Web, not a real provider |
 | Prometheus/Alertmanager/Grafana | Metrics, dashboard and authenticated alerts to Notification Service through the opt-in `monitoring` profile |
-| MQTT/Mosquitto | Not implemented; no broker or device adapter runs in Compose |
+| MQTT/Mosquitto | Compose runs Mosquitto, and Machine Service exchanges MQTT messages with ESP32 devices |
 | Apache NiFi | Runtime container and JDBC integration available; flow setup is currently manual |
 
 ## Device
 
-- `device/simulator` and `device/firmware` are reserved workspaces only; no executable simulator or firmware is currently present.
-
-When hardware integration is implemented, Machine Service remains the only backend service allowed to communicate directly with devices.
+- Use physical ESP32 hardware. See the [ESP32 firmware setup](firmware/esp32-led-machine/README.md) for Wi-Fi and MQTT configuration.
+- Machine Service is the only backend service that communicates directly with devices.
 
 ## Data Ownership Rules
 
@@ -98,5 +97,4 @@ When hardware integration is implemented, Machine Service remains the only backe
 ## Not Implemented Yet
 
 - Real payment-provider integration
-- MQTT/device execution and telemetry
 - Automatically versioned/provisioned NiFi flow definition

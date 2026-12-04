@@ -1,7 +1,8 @@
 # ScentStation Virtual IoT Device Simulator — Research & Design
 
 **Task:** Epic 3 — Device Simulator & Physical Kiosk Prototype / Research & Design IoT Device Simulator  
-**Status:** Design baseline for review; simulator implementation is a later task.  
+**Status:** Historical design. The simulator has been retired. Follow the [ESP32 firmware setup](../../firmware/esp32-led-machine/README.md) for physical devices.
+
 **Repository baseline:** working tree inspected 2026-11-21. Existing uncommitted IoT changes were treated as input and preserved.
 
 ## 1. Purpose and scope
