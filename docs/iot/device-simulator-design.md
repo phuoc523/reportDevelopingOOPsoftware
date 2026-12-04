@@ -119,7 +119,6 @@ Follow-on implementation sequence should retain the 17 Jira issue names and use 
 
 - [MQTT Protocol v1](../../contracts/mqtt/v1.md)
 - [Local Mosquitto setup](../../infra/mosquitto/README.md)
-- [System overview](../../architecture/system-overview/README.md)
 - `services/machine-service/src/main/java/com/scentstation/entity/Machine.java`
 - `services/machine-service/src/main/java/com/scentstation/entity/MachineSlot.java`
 - `services/machine-service/src/main/java/com/scentstation/entity/MachineCommand.java`
