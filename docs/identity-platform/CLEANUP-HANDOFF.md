@@ -77,3 +77,17 @@ Các đường dẫn dưới đây tương đối với `services/api-gateway`.
 | Sửa | `src/main/resources/application.yml` | Gỡ phần Spring Cache dư thừa, giữ cấu hình Redis và rate limit. |
 | Sửa | `GatewayRateLimitFilter.java` | Giữ 503 cho lỗi limiter, chuyển lỗi downstream qua cơ chế Gateway bình thường. |
 | Sửa | `GatewayRateLimitFilterTest.java` | Kiểm tra limiter chỉ xử lý lỗi trước khi chuyển tiếp. |
+
+## Kiểm tra trên máy host trước khi review
+
+Chạy Maven với Java 21 và dùng lockfile hiện có để kiểm tra Mock Payment. Các lệnh chạy từ thư mục gốc của checkout cô lập.
+
+```powershell
+mvn -B -f services/identity-service/pom.xml test
+mvn -B -f services/api-gateway/pom.xml test
+npm --prefix frontend/mock-payment-web ci
+npm --prefix frontend/mock-payment-web test
+npm --prefix frontend/mock-payment-web run build
+```
+
+Ghi riêng các test Testcontainers bị bỏ qua khi Docker không khả dụng. Kết quả kiểm tra host không xác nhận trạng thái stack demo hoặc triển khai thực tế.
