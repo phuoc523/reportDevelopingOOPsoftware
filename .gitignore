@@ -48,3 +48,6 @@ infra/docker/tls/*.key
 infra/docker/tls/*.pem
 infra/docker/tls/*.backup
 infra/docker/tls/*.tmp
+
+# TypeScript incremental build output
+*.tsbuildinfo
