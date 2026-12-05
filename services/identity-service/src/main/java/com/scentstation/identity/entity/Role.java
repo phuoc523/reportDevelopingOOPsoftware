@@ -19,5 +19,7 @@ public enum Role {
     // ADMIN/STAFF là giá trị tương thích cũ; không có quyền mặc định trong MATRIX.
     // Đề phân công P1-04 nhắc Viewer, nhưng enum hiện chưa có VIEWER; không tự suy ra đã hỗ trợ.
     ADMIN,
+    // Vai trò tương thích tài khoản cũ.
     STAFF
+    // Vai trò tương thích cũ và nhân viên chờ duyệt.
 }
