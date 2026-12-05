@@ -50,12 +50,14 @@ public class MachineServiceSlotClient implements MachineSlotClient {
             }
 
             Long productId = parseProductId(snapshot.productId(), machineId, slotId);
+            boolean lowStockAlertOnly = snapshot.reason() != null
+                    && snapshot.reason().startsWith("Active LOW_STOCK alert:");
             return MachineSlotInfo.builder()
                     .tenantId(tenantId)
                     .machineId(machineId)
                     .slotId(slotId)
                     .productId(productId)
-                    .active(snapshot.machineAvailable() && snapshot.slotAvailable())
+                    .active(snapshot.machineAvailable() && (snapshot.slotAvailable() || lowStockAlertOnly))
                     .maintenanceMode(isMaintenanceReason(snapshot.reason()))
                     .build();
         } catch (RestClientException | IllegalArgumentException exception) {

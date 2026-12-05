@@ -11,13 +11,14 @@ public final class ReportingPermissions {
     private ReportingPermissions() {}
 
     public static boolean has(IdentityActor actor, String permission) {
-        if (actor.roles().contains("PLATFORM_SUPER_ADMIN")) { return true; }
-        if (PLATFORM.equals(permission)) { return false; }
-        if (actor.grants().contains(permission)) { return true; }
+        if (PLATFORM.equals(permission)) return actor.roles().contains("PLATFORM_SUPER_ADMIN");
+        if (actor.grants().contains(permission)) return true;
         if (READ.equals(permission)) {
-            return actor.roles().stream().anyMatch(Set.of("BRAND_ADMIN", "OPERATIONS_MANAGER", "INVENTORY_STAFF")::contains);
+            return actor.roles().stream().anyMatch(Set.of("PLATFORM_SUPER_ADMIN", "BRAND_ADMIN",
+                "OPERATIONS_MANAGER", "INVENTORY_STAFF")::contains);
         }
-        return EXPORT.equals(permission) && actor.roles().contains("BRAND_ADMIN");
+        return EXPORT.equals(permission) && actor.roles().stream()
+            .anyMatch(Set.of("PLATFORM_SUPER_ADMIN", "BRAND_ADMIN")::contains);
     }
 
     public static IdentityActor current() {

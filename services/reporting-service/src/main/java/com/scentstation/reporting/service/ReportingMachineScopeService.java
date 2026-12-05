@@ -40,6 +40,9 @@ public class ReportingMachineScopeService {
 
         IdentityActor actor = ReportingPermissions.current();
         boolean platform = ReportingPermissions.has(actor, ReportingPermissions.PLATFORM);
+        if (!filtered && platformOrUnrestricted(platform, actor)) {
+            return new FinancialScope(tenantId, List.of());
+        }
         List<MachineSnapshot> tenantMachines = machines.listMachines(tenantId);
         List<MachineSnapshot> permitted = tenantMachines.stream()
                 .filter(machine -> platform || permittedForActor(machine, actor))

@@ -14,7 +14,7 @@ export const permissions: Permission[] = [
   'PLATFORM_AUDIT_READ', 'PLATFORM_REPORT_READ', 'DEVICE_ACCESS_REVOKE',
   'BRAND_PROFILE_READ', 'BRAND_PROFILE_EDIT', 'BRAND_USER_MANAGE', 'BRAND_ROLE_MANAGE',
   'CATALOG_READ', 'CATALOG_MANAGE', 'CAMPAIGN_MANAGE',
-  'LOCATION_READ', 'LOCATION_MANAGE', 'MACHINE_READ', 'MACHINE_CONTROL', 'MACHINE_CONFIGURE',
+  'LOCATION_READ', 'LOCATION_MANAGE', 'MACHINE_READ', 'MACHINE_CONTROL', 'MACHINE_MAINTENANCE_CONTROL', 'MACHINE_CONFIGURE',
   'ORDER_READ', 'ORDER_REVIEW', 'REFUND_REQUEST', 'REFUND_APPROVE',
   'INVENTORY_READ', 'INVENTORY_MANAGE', 'INVENTORY_ADJUST',
   'MAINTENANCE_READ', 'MAINTENANCE_MANAGE', 'DIAGNOSTIC_SPRAY',
@@ -32,9 +32,20 @@ const highRisk = new Set<Permission>([
 ])
 
 export const brandDelegablePermissions = permissions.filter((permission) =>
-  !platformOnly.has(permission) && !highRisk.has(permission)
-  && permission !== 'BRAND_ROLE_MANAGE' && permission !== 'BRAND_USER_MANAGE',
+  highRisk.has(permission) && !platformOnly.has(permission),
 )
+
+export const delegablePermissionsForRoles = (assignedRoles: Role[]) => brandDelegablePermissions.filter((permission) =>
+  (permission === 'REFUND_APPROVE' && assignedRoles.includes('OPERATIONS_MANAGER'))
+  || (permission === 'INVENTORY_ADJUST' && assignedRoles.includes('INVENTORY_STAFF'))
+  || (permission === 'DIAGNOSTIC_SPRAY' && assignedRoles.includes('TECHNICIAN')),
+)
+
+export const permissionLabel: Partial<Record<Permission, string>> = {
+  REFUND_APPROVE: 'Phê duyệt hoàn tiền',
+  INVENTORY_ADJUST: 'Điều chỉnh tồn kho có lý do',
+  DIAGNOSTIC_SPRAY: 'Xịt chẩn đoán kỹ thuật',
+}
 
 export const roleLabel: Record<Role, string> = {
   PLATFORM_SUPER_ADMIN: 'Quản trị nền tảng', BRAND_ADMIN: 'Quản trị thương hiệu',

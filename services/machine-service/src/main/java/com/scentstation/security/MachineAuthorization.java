@@ -14,6 +14,7 @@ public class MachineAuthorization {
     public static final String MACHINE_READ = "MACHINE_READ";
     public static final String KIOSK_BROWSE = "KIOSK_BROWSE";
     public static final String MACHINE_CONTROL = "MACHINE_CONTROL";
+    public static final String MACHINE_MAINTENANCE_CONTROL = "MACHINE_MAINTENANCE_CONTROL";
     public static final String MACHINE_CONFIGURE = "MACHINE_CONFIGURE";
     public static final String MAINTENANCE_READ = "MAINTENANCE_READ";
     public static final String MAINTENANCE_MANAGE = "MAINTENANCE_MANAGE";
@@ -128,6 +129,9 @@ public class MachineAuthorization {
     }
 
     private void requireMachineScope(IdentityPrincipal actor, Machine machine) {
+        if (technician(actor) && actor.machineIds().isEmpty() && actor.locationIds().isEmpty()) {
+            throw forbidden("Technician must be assigned to a machine or location");
+        }
         if (!actor.machineIds().isEmpty() && !actor.machineIds().contains(machine.getId())) {
             throw forbidden("Machine access is not allowed");
         }

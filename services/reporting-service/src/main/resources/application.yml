@@ -1,4 +1,4 @@
-﻿spring:
+spring:
   application:
     name: reporting-service
   cache:
@@ -74,3 +74,9 @@ integration:
 security:
   internal:
     service-key: ${INTERNAL_SERVICE_KEY:}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    persist-authorization: true
+    try-it-out-enabled: true

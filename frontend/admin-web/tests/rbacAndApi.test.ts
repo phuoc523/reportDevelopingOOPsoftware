@@ -72,18 +72,16 @@ describe('P5.8 & P5.10 — RBAC policy boundaries', () => {
     assert.deepEqual(brandAssignableRoles, ['OPERATIONS_MANAGER', 'TECHNICIAN', 'INVENTORY_STAFF'])
   })
 
-  it('Brand Admin delegable permissions exclude platform-only, high-risk, and user/role admin permissions', () => {
+  it('Brand Admin can delegate only role-compatible high-risk staff permissions', () => {
     const forbidden = [
       'TENANT_MANAGE', 'PLATFORM_CONFIG_MANAGE', 'PLATFORM_ROLE_MANAGE',
       'PLATFORM_AUDIT_READ', 'PLATFORM_REPORT_READ', 'DEVICE_ACCESS_REVOKE',
-      'REFUND_APPROVE', 'INVENTORY_ADJUST', 'DIAGNOSTIC_SPRAY',
       'BRAND_ROLE_MANAGE', 'BRAND_USER_MANAGE',
     ]
     for (const perm of forbidden) {
       assert.ok(!brandDelegablePermissions.includes(perm as typeof permissions[number]), `Should exclude ${perm}`)
     }
-    assert.ok(brandDelegablePermissions.includes('MACHINE_CONFIGURE'),
-      'Brand Admin must be able to delegate kiosk configuration within its tenant')
+    assert.deepEqual(brandDelegablePermissions, ['REFUND_APPROVE', 'INVENTORY_ADJUST', 'DIAGNOSTIC_SPRAY'])
     assert.ok(roles.includes('PLATFORM_SUPER_ADMIN'))
   })
 })

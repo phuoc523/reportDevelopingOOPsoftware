@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import { backend } from '../api/scentStation'
-import type { Account, Principal, Role, Tenant, TenantInput } from '../api/types'
-import { brandAssignableRoles, roleLabel, roles } from '../config/rbac'
+import type { Account, Permission, Principal, Role, Tenant, TenantInput } from '../api/types'
+import { brandAssignableRoles, delegablePermissionsForRoles, permissionLabel, roleLabel, roles } from '../config/rbac'
 
 const errorText = (error: unknown) => error instanceof ApiError || error instanceof Error
   ? error.message : 'Không thể hoàn thành yêu cầu.'
@@ -68,12 +68,23 @@ export function UserForm({ account, principal, platform, tenants, selectedTenant
     tenantId: account?.tenantId ?? selectedTenantId ?? principal.tenantId ?? null,
     roles: account?.roles ?? ([platform && !selectedTenantId ? 'PLATFORM_SUPER_ADMIN' : assignableRoles[0]] as Role[]),
     active: account?.active ?? true, locked: account?.locked ?? false,
+    explicitGrants: account?.explicitGrants ?? ([] as Permission[]),
+    locationIds: account?.locationIds.join(', ') ?? '', machineIds: account?.machineIds.join(', ') ?? '',
   })
   const [error, setError] = useState(''); const [saving, setSaving] = useState(false)
   const platformAccount = form.roles.includes('PLATFORM_SUPER_ADMIN')
   const roleOptions = useMemo(() => account && !assignableRoles.some((role) => account.roles.includes(role))
     ? [...assignableRoles, ...account.roles] : assignableRoles, [account, assignableRoles])
+  const delegableGrants = useMemo(() => delegablePermissionsForRoles(form.roles), [form.roles])
   const toggleRole = (role: Role) => setForm({ ...form, roles: form.roles.includes(role) ? form.roles.filter((item) => item !== role) : [...form.roles, role] })
+  const toggleGrant = (permission: Permission) => setForm({ ...form, explicitGrants: form.explicitGrants.includes(permission)
+    ? form.explicitGrants.filter((item) => item !== permission) : [...form.explicitGrants, permission] })
+  const parseIds = (value: string, label: string) => {
+    if (!value.trim()) return []
+    const ids = [...new Set(value.split(',').map((item) => Number(item.trim())))]
+    if (ids.some((id) => !Number.isSafeInteger(id) || id <= 0)) throw new Error(`${label} chỉ nhận các ID nguyên dương, cách nhau bằng dấu phẩy.`)
+    return ids
+  }
   async function submit(event: FormEvent) {
     event.preventDefault(); setError('')
     if (!form.roles.length) { setError('Phải chọn ít nhất một vai trò.'); return }
@@ -81,15 +92,24 @@ export function UserForm({ account, principal, platform, tenants, selectedTenant
     if (!platformAccount && !form.tenantId) { setError('Tài khoản thương hiệu phải thuộc một tenant.'); return }
     setSaving(true)
     try {
+      const locationIds = parseIds(form.locationIds, 'Phạm vi địa điểm')
+      const machineIds = parseIds(form.machineIds, 'Phạm vi máy')
+      const explicitGrants = form.explicitGrants.filter((permission) => delegableGrants.includes(permission))
       let result: Account
       if (!account) {
         result = await backend.createUser(platform, { username: form.username.trim(), email: form.email.trim(),
           password: form.password, fullName: form.fullName.trim(), tenantId: platformAccount ? null : form.tenantId,
-          roles: form.roles, locationIds: [], machineIds: [] })
+          roles: form.roles, locationIds, machineIds })
+        if (explicitGrants.length) result = await backend.updateUserGrants(platform, result.id, explicitGrants)
       } else {
         result = await backend.updateUserProfile(platform, account.id, form.email.trim(), form.fullName.trim(), form.username.trim())
         const rolesChanged = JSON.stringify([...account.roles].sort()) !== JSON.stringify([...form.roles].sort())
         if (!editingSelf && rolesChanged) result = await backend.updateUserRoles(platform, account.id, form.roles)
+        const grantsChanged = JSON.stringify([...account.explicitGrants].sort()) !== JSON.stringify([...explicitGrants].sort())
+        if (!editingSelf && grantsChanged) result = await backend.updateUserGrants(platform, account.id, explicitGrants)
+        const scopesChanged = JSON.stringify([...account.locationIds].sort()) !== JSON.stringify([...locationIds].sort())
+          || JSON.stringify([...account.machineIds].sort()) !== JSON.stringify([...machineIds].sort())
+        if (!editingSelf && scopesChanged) result = await backend.updateUserScopes(platform, account.id, locationIds, machineIds)
         if (form.active !== account.active || form.locked !== account.locked) {
           result = await backend.updateUserStatus(platform, account.id, form.active, form.locked)
         }
@@ -112,6 +132,11 @@ export function UserForm({ account, principal, platform, tenants, selectedTenant
       )}
       {platform && !platformAccount && <label>Tenant<select required value={form.tenantId ?? ''} onChange={(e) => setForm({ ...form, tenantId: Number(e.target.value) || null })}><option value="">Chọn tenant</option>{tenants.map((tenant) => <option key={tenant.id} value={tenant.id}>{tenant.name}</option>)}</select></label>}
       <fieldset className="full"><legend>Vai trò</legend><div className="check-grid">{roleOptions.map((role) => <label key={role}><input type="checkbox" disabled={editingSelf} checked={form.roles.includes(role)} onChange={() => toggleRole(role)} />{roleLabel[role]}</label>)}</div>{editingSelf && <small>Không thể tự thay đổi vai trò của chính mình.</small>}</fieldset>
+      {!platformAccount && !isCustomerAccount && <>
+        <label>Phạm vi địa điểm (ID, cách nhau bằng dấu phẩy)<input disabled={editingSelf} value={form.locationIds} onChange={(e) => setForm({ ...form, locationIds: e.target.value })} placeholder="Ví dụ: 1, 2" /></label>
+        <label>Phạm vi máy (ID, cách nhau bằng dấu phẩy)<input disabled={editingSelf} value={form.machineIds} onChange={(e) => setForm({ ...form, machineIds: e.target.value })} placeholder="Ví dụ: 9101, 9102" /></label>
+      </>}
+      {delegableGrants.length > 0 && <fieldset className="full"><legend>Quyền nhạy cảm được ủy quyền</legend><div className="check-grid">{delegableGrants.map((permission) => <label key={permission}><input type="checkbox" disabled={editingSelf} checked={form.explicitGrants.includes(permission)} onChange={() => toggleGrant(permission)} />{permissionLabel[permission] ?? permission}</label>)}</div><small>Các quyền này được backend kiểm tra lại theo vai trò và tenant.</small></fieldset>}
       {account && <><label className="switch"><input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />Tài khoản hoạt động</label><label className="switch"><input type="checkbox" checked={form.locked} onChange={(e) => setForm({ ...form, locked: e.target.checked })} />Khóa tài khoản</label></>}
       {error && <div className="error-box full">{error}</div>}
       <div className="modal-actions full"><button type="button" onClick={close}>Hủy</button><button className="primary" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu tài khoản'}</button></div>

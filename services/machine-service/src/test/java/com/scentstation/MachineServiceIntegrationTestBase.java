@@ -71,7 +71,7 @@ abstract class MachineServiceIntegrationTestBase {
     void clearDatabase() {
         when(identity.introspect(anyString())).thenReturn(new IdentityPrincipal(
             101L, "test-admin", 1L, java.util.Set.of("ADMIN"), java.util.Set.of(
-                "MACHINE_READ", "MACHINE_CONTROL", "MACHINE_CONFIGURE",
+                "MACHINE_READ", "MACHINE_CONTROL", "MACHINE_MAINTENANCE_CONTROL", "MACHINE_CONFIGURE",
                 "MAINTENANCE_READ", "MAINTENANCE_MANAGE", "DIAGNOSTIC_SPRAY",
                 "ALERT_READ", "ALERT_MANAGE", "DEVICE_ACCESS_REVOKE"),
             java.util.Set.of(), java.util.Set.of()));

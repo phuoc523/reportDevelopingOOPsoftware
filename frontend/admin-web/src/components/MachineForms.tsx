@@ -42,7 +42,7 @@ export function SlotForm({
   close: () => void
   saved: (slot: Slot, message?: string) => void
 }) {
-  const canSyncInventory = principal.roles.includes('PLATFORM_SUPER_ADMIN') || principal.grants.includes('INVENTORY_MANAGE')
+  const canSyncInventory = principal.grants.includes('INVENTORY_MANAGE')
   const installedBottle = useMemo(
     () => (activeInstallation ? bottles.find((bottle) => bottle.id === activeInstallation.bottleId) ?? null : null),
     [activeInstallation, bottles],

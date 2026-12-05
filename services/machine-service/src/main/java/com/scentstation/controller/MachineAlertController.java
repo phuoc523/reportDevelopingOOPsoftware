@@ -139,4 +139,13 @@ public class MachineAlertController {
         serviceKeyVerifier.verify(serviceKey);
         return new MachineAlertResponse(alerts.recordLowStock(request));
     }
+
+    @PostMapping("/integration/low-stock/resolve")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resolveLowStock(
+            @RequestHeader(value = "X-Internal-Service-Key", required = false) String serviceKey,
+            @Valid @RequestBody LowStockAlertRequest request) {
+        serviceKeyVerifier.verify(serviceKey);
+        alerts.resolveLowStock(request);
+    }
 }

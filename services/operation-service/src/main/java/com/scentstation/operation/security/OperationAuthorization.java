@@ -46,6 +46,9 @@ public class OperationAuthorization {
     }
 
     public void requireMachineScope(IdentityPrincipal actor, Long machineId, Long locationId) {
+        if (technician(actor) && actor.machineIds().isEmpty() && actor.locationIds().isEmpty()) {
+            throw forbidden("Technician must be assigned to a machine or location");
+        }
         if (!actor.machineIds().isEmpty() && !actor.machineIds().contains(machineId)) {
             throw forbidden("Machine access is not allowed");
         }

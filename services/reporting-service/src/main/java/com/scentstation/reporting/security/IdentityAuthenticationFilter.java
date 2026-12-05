@@ -34,6 +34,17 @@ public class IdentityAuthenticationFilter extends OncePerRequestFilter {
                 response.sendError(401, "Bearer token required"); return;
             }
             var actor = identity.verify(header.substring(7));
+            String requestPath = path(request);
+            boolean pureInventoryStaff = actor.roles().contains("INVENTORY_STAFF")
+                    && !actor.roles().contains("BRAND_ADMIN")
+                    && !actor.roles().contains("OPERATIONS_MANAGER")
+                    && !actor.roles().contains("PLATFORM_SUPER_ADMIN");
+            if (pureInventoryStaff && (requestPath.startsWith("/api/reporting/transactions")
+                    || requestPath.startsWith("/api/reporting/revenue")
+                    || requestPath.startsWith("/api/reporting/refunds"))) {
+                response.sendError(403, "Inventory staff cannot access financial transaction or revenue reports");
+                return;
+            }
             if (!ReportingPermissions.has(actor, ReportingPermissions.PLATFORM)) {
                 String[] tenants = request.getParameterValues("tenantId");
                 if (tenants != null && (tenants.length > 1

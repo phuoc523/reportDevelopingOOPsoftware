@@ -28,8 +28,11 @@ import org.springframework.transaction.annotation.Transactional;
 import com.scentstation.operation.inventory.dto.request.RemoveBottleRequest;
 import com.scentstation.operation.inventory.exception.ActiveInstallationNotFoundException;
 import com.scentstation.operation.inventory.dto.request.ReplaceBottleRequest;
+import com.scentstation.operation.inventory.event.InventoryRestockedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
 @Service
@@ -37,6 +40,7 @@ import java.util.List;
 public class BottleInstallationService {
 
     private static final BigDecimal DEFAULT_CALIBRATION_ML = new BigDecimal("0.120");
+    private static final long LOW_STOCK_SPRAY_THRESHOLD = 5L;
 
     private final BottleRepository bottleRepository;
     private final BottleInstallationRepository bottleInstallationRepository;
@@ -44,6 +48,7 @@ public class BottleInstallationService {
     private final BottleInstallationMapper bottleInstallationMapper;
     private final MachineSlotClient machineSlotClient;
     private final InventoryAuditService auditService;
+    private final ApplicationEventPublisher events;
 
     @Transactional(readOnly = true)
     public List<BottleInstallationResponse> getActiveInstallations(Long tenantId, Long machineId) {
@@ -110,6 +115,8 @@ public class BottleInstallationService {
                 request.getSlotId(),
                 null
         );
+
+        publishRestockedIfSafe(request.getTenantId(), request.getMachineId(), request.getSlotId(), bottle, "INSTALL");
 
         return bottleInstallationMapper.toResponse(
                 savedInstallation
@@ -248,6 +255,8 @@ public class BottleInstallationService {
             newBottle.setCalibratedConsumptionPerSpray(DEFAULT_CALIBRATION_ML);
         }
         bottleRepository.save(newBottle);
+        publishRestockedIfSafe(request.getTenantId(), oldInstallation.getMachineId(),
+                oldInstallation.getSlotId(), newBottle, "REPLACE");
 
         saveReplaceMovement(
                 request,
@@ -278,6 +287,23 @@ public class BottleInstallationService {
         return bottleInstallationMapper.toResponse(
                 savedNewInstallation
         );
+    }
+
+    // Đóng cảnh báo LOW_STOCK tự động bên machine-service nếu chai mới lắp đạt mức dung lượng an toàn.
+    private void publishRestockedIfSafe(Long tenantId, Long machineId, Long slotId, Bottle bottle, String action) {
+        if (events == null || bottle.getCurrentQuantity() == null) {
+            return;
+        }
+        BigDecimal dose = bottle.getCalibratedConsumptionPerSpray();
+        if (dose == null || dose.compareTo(BigDecimal.ZERO) <= 0) {
+            dose = DEFAULT_CALIBRATION_ML;
+        }
+        long remainingSprays = bottle.getCurrentQuantity().divide(dose, 0, RoundingMode.DOWN).longValue();
+        if (remainingSprays > LOW_STOCK_SPRAY_THRESHOLD) {
+            events.publishEvent(new InventoryRestockedEvent(
+                    tenantId, machineId, slotId, bottle.getId(), bottle.getCurrentQuantity(), remainingSprays, action
+            ));
+        }
     }
 
     // Lấy chai thuộc tenant hoặc báo lỗi nếu không tồn tại.

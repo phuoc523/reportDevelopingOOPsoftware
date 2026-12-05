@@ -64,28 +64,33 @@ class RolePermissionsTest {
     @Test void sensitiveActionsRequireExplicitGrant() {
         assertFalse(RolePermissions.allowed(Set.of(Role.TECHNICIAN), Set.of(), Permission.DIAGNOSTIC_SPRAY));
         assertTrue(RolePermissions.allowed(Set.of(Role.TECHNICIAN), Set.of(Permission.DIAGNOSTIC_SPRAY), Permission.DIAGNOSTIC_SPRAY));
-        assertFalse(RolePermissions.mayBrandDelegate(Permission.REFUND_APPROVE));
+        assertTrue(RolePermissions.mayBrandDelegate(Permission.REFUND_APPROVE));
+        assertTrue(RolePermissions.compatibleWithRoles(Permission.DIAGNOSTIC_SPRAY, Set.of(Role.TECHNICIAN)));
+        assertFalse(RolePermissions.compatibleWithRoles(Permission.REFUND_APPROVE, Set.of(Role.TECHNICIAN)));
     }
-    @Test void matrixHasExactlyEightRolesAndThirtySevenPermissions() {
+    @Test void matrixCoversEveryRoleWithLeastPrivilegeDefaults() {
         assertEquals(8, Role.values().length);
-        assertEquals(37, Permission.values().length);
+        assertEquals(38, Permission.values().length);
         assertEquals(8, RolePermissions.matrix().size());
-        assertEquals(37, RolePermissions.matrix().get(Role.PLATFORM_SUPER_ADMIN).size());
-        assertEquals(26, RolePermissions.matrix().get(Role.BRAND_ADMIN).size());
-        assertEquals(14, RolePermissions.matrix().get(Role.OPERATIONS_MANAGER).size());
-        assertEquals(6, RolePermissions.matrix().get(Role.TECHNICIAN).size());
+        assertEquals(20, RolePermissions.matrix().get(Role.PLATFORM_SUPER_ADMIN).size());
+        assertEquals(20, RolePermissions.matrix().get(Role.BRAND_ADMIN).size());
+        assertEquals(15, RolePermissions.matrix().get(Role.OPERATIONS_MANAGER).size());
+        assertEquals(7, RolePermissions.matrix().get(Role.TECHNICIAN).size());
         assertEquals(7, RolePermissions.matrix().get(Role.INVENTORY_STAFF).size());
         assertEquals(2, RolePermissions.matrix().get(Role.CUSTOMER).size());
         assertTrue(RolePermissions.matrix().get(Role.ADMIN).isEmpty());
         assertTrue(RolePermissions.matrix().get(Role.STAFF).isEmpty());
     }
 
-    @Test void highRiskPermissionsRequirePlatformDelegation() {
+    @Test void highRiskPermissionsRequireCompatibleTenantStaffRole() {
         for (Permission permission : Set.of(Permission.REFUND_APPROVE, Permission.INVENTORY_ADJUST,
                 Permission.DIAGNOSTIC_SPRAY, Permission.DEVICE_ACCESS_REVOKE)) {
             assertFalse(RolePermissions.allowed(Set.of(Role.BRAND_ADMIN), Set.of(), permission));
-            assertFalse(RolePermissions.mayBrandDelegate(permission));
         }
+        assertTrue(RolePermissions.mayBrandDelegate(Permission.REFUND_APPROVE));
+        assertTrue(RolePermissions.mayBrandDelegate(Permission.INVENTORY_ADJUST));
+        assertTrue(RolePermissions.mayBrandDelegate(Permission.DIAGNOSTIC_SPRAY));
+        assertFalse(RolePermissions.mayBrandDelegate(Permission.DEVICE_ACCESS_REVOKE));
         assertTrue(RolePermissions.allowed(Set.of(Role.BRAND_ADMIN), Set.of(), Permission.MACHINE_CONFIGURE));
         assertFalse(RolePermissions.allowed(Set.of(Role.TECHNICIAN), Set.of(Permission.TENANT_MANAGE),
             Permission.TENANT_MANAGE));

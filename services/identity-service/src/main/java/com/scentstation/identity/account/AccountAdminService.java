@@ -165,8 +165,11 @@ public class AccountAdminService {
         User u = target(id, platform, true);
         if (r.permissions().stream().anyMatch(RolePermissions::isPlatformOnly))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Platform privileges are role-controlled, not delegated");
-        if (!platform && r.permissions().stream().anyMatch(p -> !RolePermissions.mayBrandDelegate(p)))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only platform administrator may grant sensitive permissions");
+        Set<Role> targetRoles = RolePermissions.effectiveRoles(u.getRoles(), u.getRole());
+        if (r.permissions().stream().anyMatch(p -> !RolePermissions.mayBrandDelegate(p)
+                || !RolePermissions.compatibleWithRoles(p, targetRoles)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Explicit permission is not compatible with the target staff roles");
         Set<Permission> before = Set.copyOf(u.getPermissionGrants());
         u.setPermissionGrants(r.permissions());
         audit.record(access.current().id(), u.getTenantId(), "GRANTS_CHANGED", "USER", id(u), before.toString(), r.permissions().toString());

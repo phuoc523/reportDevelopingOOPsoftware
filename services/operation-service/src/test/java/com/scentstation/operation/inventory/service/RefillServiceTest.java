@@ -140,6 +140,19 @@ class RefillServiceTest {
                                 .build()
                 ));
 
+        Bottle warehouseBottle = Bottle.builder()
+                .id(11L)
+                .tenantId(1L)
+                .productId(100L)
+                .batchId(6L)
+                .bottleCode("BTL-WH-001")
+                .initialQuantity(new BigDecimal("100.000"))
+                .currentQuantity(new BigDecimal("100.000"))
+                .status(BottleStatus.AVAILABLE)
+                .build();
+        when(bottleRepository.findAllByTenantIdAndProductId(1L, 100L))
+                .thenReturn(java.util.List.of(bottle, warehouseBottle));
+
         RefillBottleResponse result =
                 refillService.refillBottle(request);
 
@@ -152,6 +165,34 @@ class RefillServiceTest {
                 BottleStatus.INSTALLED,
                 bottle.getStatus()
         );
+        assertEquals(0, new BigDecimal("50.000").compareTo(warehouseBottle.getCurrentQuantity()));
+        verify(bottleMovementRepository, times(2)).save(any(BottleMovement.class));
+    }
+
+    @Test
+    void shouldRejectInstalledRefillWhenWarehouseStockInsufficient() {
+        bottle.setStatus(BottleStatus.INSTALLED);
+
+        RefillBottleRequest request =
+                RefillBottleRequest.builder()
+                        .tenantId(1L)
+                        .bottleId(10L)
+                        .refillQuantity(new BigDecimal("50.000"))
+                        .actorId(5L)
+                        .reason("Need stock")
+                        .build();
+
+        when(bottleRepository.findByIdAndTenantId(10L, 1L))
+                .thenReturn(Optional.of(bottle));
+        when(bottleInstallationRepository.findByTenantIdAndBottleIdAndActiveTrue(1L, 10L))
+                .thenReturn(Optional.of(BottleInstallation.builder()
+                        .tenantId(1L).bottleId(10L).machineId(3L).slotId(2L).active(true).build()));
+        when(bottleRepository.findAllByTenantIdAndProductId(1L, 100L))
+                .thenReturn(java.util.List.of(bottle));
+
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> refillService.refillBottle(request));
+        verify(bottleMovementRepository, never()).save(any());
     }
 
     @Test

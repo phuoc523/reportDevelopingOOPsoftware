@@ -46,7 +46,7 @@ function generateBatchCode(productId?: string): string {
 
 export function InventoryForm({ tenantId, principal, bottles, initialProductId, close, saved }: { tenantId: number; principal: Principal; batches?: InventoryBatch[]; bottles: Bottle[]; initialProductId?: number; close: () => void; saved: (message?: string) => void }) {
   const canManage = principal.grants.includes('INVENTORY_MANAGE'); const canAdjust = principal.grants.includes('INVENTORY_ADJUST')
-  const canNotify = principal.roles.includes('PLATFORM_SUPER_ADMIN') || principal.grants.includes('NOTIFICATION_CONFIGURE')
+  const canNotify = principal.grants.includes('NOTIFICATION_CONFIGURE')
   const [mode, setMode] = useState<'batch' | 'adjust'>(canManage ? 'batch' : 'adjust')
   const [products, setProducts] = useState<Product[]>([])
   const [form, setForm] = useState(() => ({
@@ -121,16 +121,24 @@ export function InventoryForm({ tenantId, principal, bottles, initialProductId, 
         })
         const pName = productNameOf(form.productId)
 
-        const autoBottleCode = `BOT-${createdBatch.batchCode}`
-        const createdBottle = await backend.createBottle({
-          tenantId,
-          productId: Number(form.productId),
-          batchId: createdBatch.id,
-          bottleCode: autoBottleCode,
-          initialQuantity: addedVolumeMl,
-        })
+        const bottleCount = Math.max(1, Math.floor(receivedQty))
+        const createdBottles: Bottle[] = []
+        for (let idx = 1; idx <= bottleCount; idx++) {
+          const suffix = bottleCount > 1 ? `-${String(idx).padStart(2, '0')}` : ''
+          const autoBottleCode = `BOT-${createdBatch.batchCode}${suffix}`
+          const created = await backend.createBottle({
+            tenantId,
+            productId: Number(form.productId),
+            batchId: createdBatch.id,
+            bottleCode: autoBottleCode,
+            initialQuantity: perBottleMl,
+          })
+          createdBottles.push(created)
+        }
 
-        successMessage = `Đã nhập lô "${createdBatch.batchCode}" (${pName}), tự tạo chai "${createdBottle.bottleCode}" (${addedVolumeMl} ml).`
+        successMessage = bottleCount === 1
+          ? `Đã nhập lô "${createdBatch.batchCode}" (${pName}), tự tạo chai "${createdBottles[0].bottleCode}" (${perBottleMl} ml).`
+          : `Đã nhập lô "${createdBatch.batchCode}" (${pName}), tự tạo ${bottleCount} chai riêng lẻ (${perBottleMl} ml/chai, tổng ${addedVolumeMl} ml).`
 
         if (canNotify) {
           void backend.createNotification({
@@ -383,9 +391,21 @@ export function InventoryWorkflowForm({ tenantId, principal, bottles, prefill, c
   }
   const bottleOptions = bottles.map((bottle) => <option key={bottle.id} value={bottle.id}>{bottle.bottleCode} · SP #{bottle.productId} · {bottle.currentQuantity} ml · {bottle.status}</option>)
   const availableBottleOptions = bottles.filter((bottle) => bottle.status.toUpperCase() === 'AVAILABLE').map((bottle) => <option key={bottle.id} value={bottle.id}>{bottle.bottleCode} · SP #{bottle.productId} · {bottle.currentQuantity} ml</option>)
+  const selectedRefillBottle = mode === 'refill' ? bottles.find((b) => String(b.id) === form.bottleId) ?? null : null
+  const refillWarehouseSources = selectedRefillBottle
+    ? bottles.filter((b) => b.id !== selectedRefillBottle.id && b.productId === selectedRefillBottle.productId && b.status.toUpperCase() === 'AVAILABLE' && Number(b.currentQuantity ?? 0) > 0)
+    : []
+  const refillWarehouseMl = Math.round(refillWarehouseSources.reduce((sum, b) => sum + Number(b.currentQuantity ?? 0), 0) * 1000) / 1000
   return <Modal title="Nạp thêm, lắp hoặc thay chai" close={close}><form className="form-grid" onSubmit={submit}>
     <label className="full">Nghiệp vụ<select value={mode} onChange={(event) => setMode(event.target.value as typeof mode)}><option value="refill">Nạp thêm dung dịch vào chai</option><option value="install">Lắp chai vào máy/đầu phun</option><option value="replace">Thay chai cũ bằng chai mới</option></select></label>
-    {mode === 'refill' && <label className="full">Chai cần nạp thêm<select required value={form.bottleId} onChange={(event) => setForm({ ...form, bottleId: event.target.value })}><option value="">Chọn chai</option>{bottleOptions}</select></label>}
+    {mode === 'refill' && <>
+      <label className="full">Chai cần nạp thêm<select required value={form.bottleId} onChange={(event) => setForm({ ...form, bottleId: event.target.value })}><option value="">Chọn chai</option>{bottleOptions}</select></label>
+      {selectedRefillBottle && ['INSTALLED', 'NEARLY_EMPTY'].includes(selectedRefillBottle.status.toUpperCase()) && (
+        <div className="full" style={{ padding: '10px 12px', borderRadius: 8, background: refillWarehouseMl > 0 ? '#f4f8f5' : '#fff5f5', border: `1px solid ${refillWarehouseMl > 0 ? '#cfe3d5' : '#f1c4c4'}`, fontSize: 13 }}>
+          Tồn kho sẵn sàng cùng sản phẩm: <strong>{refillWarehouseMl} ml</strong> ({refillWarehouseSources.length} chai). Khi nạp, hệ thống tự động trừ hao lượng tương ứng từ kho và ghi nhận biến động xuất kho.
+        </div>
+      )}
+    </>}
     {mode === 'install' && (
       <>
         <label className="full">Chai sẵn sàng trong kho<select required value={form.bottleId} onChange={(event) => { const b = bottles.find((item) => String(item.id) === event.target.value); setForm({ ...form, bottleId: event.target.value, quantity: b ? String(b.currentQuantity) : form.quantity }) }}><option value="">Chọn chai khả dụng</option>{availableBottleOptions}</select></label>
@@ -490,7 +510,7 @@ export function MaintenanceWorkflowForm({ ticket, tenantId, principal, close, sa
   useEffect(() => {
     void load()
     const isPlatform = principal.roles.includes('PLATFORM_SUPER_ADMIN')
-    if (isPlatform || principal.grants.includes('BRAND_USER_MANAGE')) {
+    if (principal.grants.includes('BRAND_USER_MANAGE')) {
       void backend.users(isPlatform, tenantId)
         .then((list) => setTechnicians(list.filter((acc) => acc.active && !acc.locked && acc.roles.includes('TECHNICIAN'))))
         .catch(() => undefined)
@@ -500,7 +520,7 @@ export function MaintenanceWorkflowForm({ ticket, tenantId, principal, close, sa
   const isAdmin = principal.roles.includes('PLATFORM_SUPER_ADMIN') || principal.roles.includes('BRAND_ADMIN')
   const isOps = principal.roles.includes('OPERATIONS_MANAGER')
   const isTech = principal.roles.includes('TECHNICIAN')
-  const canApprove = (isAdmin || isOps) && !(history?.ticket.approved ?? ticket.approved) && ticket.status !== 'COMPLETED' && ticket.status !== 'CANCELLED'
+  const canApprove = isOps && !(history?.ticket.approved ?? ticket.approved) && ticket.status !== 'COMPLETED' && ticket.status !== 'CANCELLED'
   const canAssign = isOps
   const canTechAct = isTech
   const canAddChecklist = isOps || isTech

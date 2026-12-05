@@ -14,23 +14,34 @@ import com.scentstation.operation.inventory.enums.BottleMovementType;
 import com.scentstation.operation.inventory.repository.BottleMovementRepository;
 import com.scentstation.operation.inventory.dto.request.RefillBottleRequest;
 import com.scentstation.operation.inventory.dto.response.RefillBottleResponse;
+import com.scentstation.operation.inventory.event.InventoryRestockedEvent;
 import com.scentstation.operation.inventory.exception.BottleNotRefillableException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
 public class RefillService {
 
+    private static final BigDecimal DEFAULT_DOSE_ML = new BigDecimal("0.120");
+    private static final long LOW_STOCK_SPRAY_THRESHOLD = 5L;
+
     private final BottleRepository bottleRepository;
     private final BottleInstallationRepository bottleInstallationRepository;
     private final BottleMovementRepository bottleMovementRepository;
     private final InventoryAuditService auditService;
+    private final ApplicationEventPublisher events;
 
     // Nạp thêm dung lượng cho chai, cập nhật trạng thái và ghi lịch sử biến động.
     @Transactional
@@ -66,6 +77,10 @@ public class RefillService {
                                 request.getBottleId()
                         );
 
+        if (activeInstallation.isPresent()) {
+            deductFromWarehouseStock(request, bottle, activeInstallation.get());
+        }
+
         bottle.setCurrentQuantity(quantityAfter);
 
         updateStatusAfterRefill(
@@ -79,7 +94,8 @@ public class RefillService {
                 request,
                 bottle,
                 quantityBefore,
-                quantityAfter
+                quantityAfter,
+                activeInstallation.orElse(null)
         );
 
         auditService.record(
@@ -100,6 +116,26 @@ public class RefillService {
                         .reason(request.getReason())
                         .build()
         );
+
+        if (events != null && activeInstallation.isPresent()) {
+            BigDecimal dose = bottle.getCalibratedConsumptionPerSpray();
+            if (dose == null || dose.compareTo(BigDecimal.ZERO) <= 0) {
+                dose = DEFAULT_DOSE_ML;
+            }
+            long remainingSprays = quantityAfter.divide(dose, 0, RoundingMode.DOWN).longValue();
+            if (remainingSprays > LOW_STOCK_SPRAY_THRESHOLD) {
+                BottleInstallation installation = activeInstallation.get();
+                events.publishEvent(new InventoryRestockedEvent(
+                        request.getTenantId(),
+                        installation.getMachineId(),
+                        installation.getSlotId(),
+                        bottle.getId(),
+                        quantityAfter,
+                        remainingSprays,
+                        "REFILL"
+                ));
+            }
+        }
 
         return RefillBottleResponse.builder()
                 .bottleId(bottle.getId())
@@ -145,12 +181,15 @@ public class RefillService {
             RefillBottleRequest request,
             Bottle bottle,
             BigDecimal quantityBefore,
-            BigDecimal quantityAfter
+            BigDecimal quantityAfter,
+            BottleInstallation installation
     ) {
         BottleMovement movement =
                 BottleMovement.builder()
                         .tenantId(request.getTenantId())
                         .bottleId(bottle.getId())
+                        .machineId(installation != null ? installation.getMachineId() : null)
+                        .slotId(installation != null ? installation.getSlotId() : null)
                         .movementType(BottleMovementType.REFILL)
                         .quantityBefore(quantityBefore)
                         .quantityAfter(quantityAfter)
@@ -159,5 +198,75 @@ public class RefillService {
                         .build();
 
         bottleMovementRepository.save(movement);
+    }
+
+    // Trừ hao dung tích tương ứng từ các chai sẵn sàng (AVAILABLE) cùng sản phẩm trong kho (FIFO) và ghi biến động xuất kho.
+    private void deductFromWarehouseStock(
+            RefillBottleRequest request,
+            Bottle targetBottle,
+            BottleInstallation installation
+    ) {
+        BigDecimal needed = request.getRefillQuantity();
+        List<Bottle> sourceBottles = bottleRepository
+                .findAllByTenantIdAndProductId(request.getTenantId(), targetBottle.getProductId())
+                .stream()
+                .filter(candidate -> !candidate.getId().equals(targetBottle.getId()))
+                .filter(candidate -> candidate.getStatus() == BottleStatus.AVAILABLE)
+                .filter(candidate -> candidate.getCurrentQuantity() != null
+                        && candidate.getCurrentQuantity().compareTo(BigDecimal.ZERO) > 0)
+                .sorted(Comparator.comparing(Bottle::getId))
+                .toList();
+
+        BigDecimal availableInWarehouse = sourceBottles.stream()
+                .map(Bottle::getCurrentQuantity)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        if (availableInWarehouse.compareTo(needed) < 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Tồn kho sẵn sàng không đủ để xuất nạp cho chai " + targetBottle.getBottleCode()
+                            + " (kho hiện có " + availableInWarehouse.stripTrailingZeros().toPlainString()
+                            + " ml, cần " + needed.stripTrailingZeros().toPlainString()
+                            + " ml). Vui lòng nhập thêm lô hàng trước."
+            );
+        }
+
+        BigDecimal remaining = needed;
+        for (Bottle source : sourceBottles) {
+            if (remaining.compareTo(BigDecimal.ZERO) <= 0) {
+                break;
+            }
+            BigDecimal before = source.getCurrentQuantity();
+            BigDecimal take = before.min(remaining);
+            BigDecimal after = before.subtract(take);
+
+            source.setCurrentQuantity(after);
+            if (after.compareTo(BigDecimal.ZERO) <= 0) {
+                source.setStatus(BottleStatus.EMPTY);
+            }
+            bottleRepository.save(source);
+
+            String baseReason = "Xuất kho nạp cho chai " + targetBottle.getBottleCode()
+                    + " (-" + take.stripTrailingZeros().toPlainString() + " ml)";
+            String fullReason = request.getReason() != null && !request.getReason().isBlank()
+                    ? baseReason + ": " + request.getReason().trim()
+                    : baseReason;
+
+            bottleMovementRepository.save(
+                    BottleMovement.builder()
+                            .tenantId(request.getTenantId())
+                            .bottleId(source.getId())
+                            .machineId(installation.getMachineId())
+                            .slotId(installation.getSlotId())
+                            .movementType(BottleMovementType.REMOVE)
+                            .quantityBefore(before)
+                            .quantityAfter(after)
+                            .actorId(request.getActorId())
+                            .reason(fullReason)
+                            .build()
+            );
+
+            remaining = remaining.subtract(take);
+        }
     }
 }

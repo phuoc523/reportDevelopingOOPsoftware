@@ -50,6 +50,26 @@ public class MachineInventoryAlertClient {
         }
     }
 
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void resolveLowStock(InventoryRestockedEvent event) {
+        String summary = "Đã bổ sung nước hoa (" + event.action() + "): chai " + event.bottleId()
+                + " hiện còn " + event.currentQuantity().stripTrailingZeros().toPlainString()
+                + " ml (khoảng " + event.estimatedRemainingSprays() + " lượt xịt).";
+        try {
+            client.post()
+                    .uri("/api/alerts/integration/low-stock/resolve")
+                    .header("X-Internal-Service-Key", serviceKey)
+                    .body(new LowStockAlertRequest(
+                            "inventory-restock:" + event.action() + ":" + event.bottleId(),
+                            event.tenantId().toString(), event.machineId(), event.slotId(), summary))
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientException exception) {
+            LOGGER.error("Could not resolve low-stock alert for machine {} slot {}",
+                    event.machineId(), event.slotId(), exception);
+        }
+    }
+
     private record LowStockAlertRequest(
             String eventId, String tenantId, Long machineId, Long slotId, String summary
     ) {

@@ -89,6 +89,14 @@ class AccountAdminServiceTest {
             eq("15"), anyString(), anyString());
     }
 
+    @Test void brandAdminMayGrantCompatibleDiagnosticSprayToTechnician() {
+        brandAdmin();
+        User user = technician(1L);
+        when(users.findByIdForUpdate(15L)).thenReturn(Optional.of(user));
+        var result = service.grants(15L, new Grants(Set.of(Permission.DIAGNOSTIC_SPRAY)), false);
+        assertEquals(Set.of(Permission.DIAGNOSTIC_SPRAY), result.explicitGrants());
+    }
+
     @Test void lockingUserRevokesExistingTokenVersion() {
         brandAdmin();
         User user = technician(1L);

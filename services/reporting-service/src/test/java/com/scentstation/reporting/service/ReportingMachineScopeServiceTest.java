@@ -61,6 +61,17 @@ class ReportingMachineScopeServiceTest {
                 () -> service.resolve(12L, null, List.of("9101", "9102"), null));
     }
 
+    @Test
+    void platformAdminSelectingTenantWithoutMachineFilterDoesNotCallMachineService() {
+        authenticate(new IdentityActor(1L, "platform.admin", null,
+                Set.of("PLATFORM_SUPER_ADMIN"), Set.of("PLATFORM_REPORT_READ", "REPORT_READ"), Set.of(), Set.of()));
+
+        var scope = service.resolve(9102L, null, List.of(), null);
+
+        assertEquals("9102", scope.tenantId());
+        assertEquals(List.of(), scope.machineIds());
+    }
+
     private static MachineSnapshot machine(Long id, String locationId) {
         return new MachineSnapshot(id, "SER-" + id, "12", locationId, "Kiosk " + id, "ONLINE");
     }

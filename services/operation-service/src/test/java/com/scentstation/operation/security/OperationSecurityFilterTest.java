@@ -134,10 +134,10 @@ class OperationSecurityFilterTest {
     }
 
     @Test
-    void technicianWithEmptyScopeCanAccessOwnTenantTickets() throws Exception {
+    void technicianWithEmptyScopeCannotAccessUnassignedTickets() throws Exception {
         stub("tech-none", principal(Set.of("MAINTENANCE_READ"), Set.of(), Set.of(), "TECHNICIAN"));
         when(tickets.findByIdAndTenantId(8L, 1L)).thenReturn(Optional.of(ticket(8L, 10L, 20L)));
-        assertEquals(200, execute(bearer("GET", "/api/maintenance/tickets/8", "tech-none"), null).getStatus());
+        assertEquals(403, execute(bearer("GET", "/api/maintenance/tickets/8", "tech-none"), null).getStatus());
     }
 
     @Test

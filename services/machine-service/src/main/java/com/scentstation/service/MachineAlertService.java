@@ -119,6 +119,22 @@ public class MachineAlertService {
             Instant.now());
     }
 
+    @Transactional
+    public void resolveLowStock(LowStockAlertRequest request) {
+        Machine machine = machines.findByIdForAlertUpdate(request.getMachineId())
+            .orElseThrow(() -> new ResourceNotFoundException("Machine not found"));
+        if (!machine.getTenantId().equals(request.getTenantId().trim())) {
+            throw new InvalidOperationException("Machine does not belong to the supplied tenant");
+        }
+        MachineSlot slot = slots.findByIdAndMachineId(request.getSlotId(), machine.getId())
+            .orElseThrow(() -> new ResourceNotFoundException("Slot not found for machine"));
+        String notes = request.getSummary() == null || request.getSummary().isBlank()
+            ? "Stock replenished by inventory service"
+            : request.getSummary().trim();
+        resolveObservedAlert(machine, MachineAlertType.LOW_STOCK, slot.getId(),
+            MachineAlertSource.INVENTORY, notes, Instant.now());
+    }
+
     @Transactional(readOnly = true)
     public List<MachineAlert> list(String tenantId, MachineAlertStatus status,
                                    MachineAlertSeverity severity) {

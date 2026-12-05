@@ -94,7 +94,10 @@ public class MachineController {
     public MachineResponse control(@PathVariable @NonNull Long machineId,
                                    @Valid @RequestBody MachineControlRequest request) {
         IdentityPrincipal actor = actors.principal();
-        authorization.requireMachine(actor, machineId, MachineAuthorization.MACHINE_CONTROL);
+        String permission = request.getAction() == MachineControlRequest.ControlAction.ENTER_MAINTENANCE
+            ? MachineAuthorization.MACHINE_MAINTENANCE_CONTROL
+            : MachineAuthorization.MACHINE_CONTROL;
+        authorization.requireMachine(actor, machineId, permission);
         return machineService.control(machineId, request, actor.id().toString());
     }
 

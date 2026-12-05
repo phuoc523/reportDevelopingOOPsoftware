@@ -75,11 +75,13 @@ public class OperationSecurityFilter extends OncePerRequestFilter {
 
             IdentityPrincipal actor = identity.introspect(bearer(request));
             authorization.requirePermission(actor, requiredPermission(request.getMethod(), path));
+            requireManagerForRestrictedMaintenanceAction(actor, request.getMethod(), path);
             requireQueryTenant(actor, request.getParameter("tenantId"));
             request.setAttribute(OperationAuthorization.PRINCIPAL_ATTRIBUTE, actor);
 
             HttpServletRequest secured = secureBody(request, actor);
             requireMaintenanceScope(secured, actor);
+            requireInventoryMachineScope(secured, actor);
             chain.doFilter(secured, response);
         } catch (ResponseStatusException exception) {
             response.sendError(exception.getStatusCode().value(), exception.getReason());
@@ -155,6 +157,29 @@ public class OperationSecurityFilter extends OncePerRequestFilter {
             JsonNode body = objectMapper.readTree(request.getInputStream());
             authorization.requireMachineScope(actor, longField(body, "machineId"), nullableLongField(body, "locationId"));
         }
+    }
+
+    private void requireManagerForRestrictedMaintenanceAction(IdentityPrincipal actor, String method, String path) {
+        if (!"POST".equals(method)) return;
+        boolean managerAction = path.matches("^/api/maintenance/tickets/\\d+/(?:assignment|approve|reopen)$");
+        if (!managerAction) return;
+        boolean pureTechnician = actor.roles().contains("TECHNICIAN")
+                && !actor.roles().contains("OPERATIONS_MANAGER")
+                && !actor.roles().contains("PLATFORM_SUPER_ADMIN");
+        if (pureTechnician) {
+            throw status(HttpStatus.FORBIDDEN, "Only Operations Manager can assign, approve, or reopen maintenance tickets");
+        }
+    }
+
+    private void requireInventoryMachineScope(HttpServletRequest request, IdentityPrincipal actor) throws IOException {
+        if (!"POST".equals(request.getMethod()) || !"/api/inventory/installations/install".equals(request.getRequestURI())) {
+            return;
+        }
+        if (actor.machineIds().isEmpty()) {
+            return;
+        }
+        JsonNode body = objectMapper.readTree(request.getInputStream());
+        authorization.requireMachineScope(actor, longField(body, "machineId"), null);
     }
 
     private Long queryLong(HttpServletRequest request, String name) {
