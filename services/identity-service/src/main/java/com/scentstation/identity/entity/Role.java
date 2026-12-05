@@ -18,8 +18,13 @@ public enum Role {
     /** Legacy roles: not granted brand/platform privileges by default. */
     // ADMIN/STAFF là giá trị tương thích cũ; không có quyền mặc định trong MATRIX.
     // Đề phân công P1-04 nhắc Viewer, nhưng enum hiện chưa có VIEWER; không tự suy ra đã hỗ trợ.
+
+    // Role hỗ trợ tương thích
     ADMIN,
-    // Vai trò tương thích tài khoản cũ.
+        // Tương thích ngược với tài khoản Admin cũ.
+    // Không có quyền mặc định trong RBAC.
     STAFF
-    // Vai trò tương thích cũ và nhân viên chờ duyệt.
+     // Tương thích ngược với tài khoản nhân viên cũ.
+    // Sử dụng cho nhân viên đang chờ phê duyệt.
+    // Không có quyền mặc định trong RBAC.
 }
