@@ -8,6 +8,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+// TV1 [P1-01/P1-05] Association/DI với TenantService và AccessPolicy; điểm vào HTTP quản lý thương hiệu.
 public class TenantController {
     private final TenantService service;
     private final AccessPolicy access;

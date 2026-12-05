@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 @Component
+// TV1 [P1-03] Association với StringRedisTemplate để giới hạn lượt đăng nhập (8 lượt/300 giây); không phải Entity phiên đăng nhập.
 public class LoginAttemptSecurity {
     private static final long LIMIT = 8;
     private static final String WINDOW_SECONDS = "300";

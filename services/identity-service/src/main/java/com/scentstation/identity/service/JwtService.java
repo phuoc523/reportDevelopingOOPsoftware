@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
+// TV1 [P1-03/P1-08] Đóng gói khóa ký, parser và thời hạn JWT; AuthService và JwtAuthenticationFilter sử dụng lớp này.
 public class JwtService {
     private final SecretKey key;
     private final JwtParser parser;

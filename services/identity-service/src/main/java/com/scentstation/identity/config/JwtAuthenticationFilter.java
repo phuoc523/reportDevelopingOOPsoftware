@@ -21,6 +21,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 @Component
+// TV1 [P1-03/P1-05/P1-08] Inheritance: kế thừa OncePerRequestFilter; phụ thuộc JwtService, UserRepository, TenantRepository để xác thực.
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
     private final UserRepository users;

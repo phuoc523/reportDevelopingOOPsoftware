@@ -12,6 +12,7 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 @Component
+// TV1 [P1-08] Realization của RateLimitIdentityResolver; dùng WebClient giao tiếp Identity, không truy cập trực tiếp DB Identity.
 public class TrustedRateLimitIdentityResolver implements RateLimitIdentityResolver {
     private static final Duration IDENTITY_TIMEOUT = Duration.ofSeconds(2);
 

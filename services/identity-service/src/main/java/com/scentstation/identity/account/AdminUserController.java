@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api")
+// TV1 [P1-02/P1-04] Association/DI với AccountAdminService để xử lý quản trị tài khoản.
 public class AdminUserController {
     private final AccountAdminService service;
     public AdminUserController(AccountAdminService service) { this.service = service; }

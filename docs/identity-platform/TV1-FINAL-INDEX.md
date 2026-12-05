@@ -25,3 +25,7 @@ node --test services/api-gateway/src/test/js/metrics.test.cjs
 ```
 
 The Console introduces the existing admin-only routes from the six-commit delivery under `/api/platform/tv1-console`. The existing routes and data schema are carried forward. The strict workflow and startup scripts remain available with the original delivery configuration. Host checks and live runtime checks should be recorded separately.
+
+## OOP review (Vietnamese)
+
+[Quan hệ OOP và đối chiếu yêu cầu P1-01–P1-11](OOP-RELATIONSHIPS-TV1.md).

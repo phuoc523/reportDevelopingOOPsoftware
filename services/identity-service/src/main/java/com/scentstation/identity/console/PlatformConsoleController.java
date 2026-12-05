@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/platform/tv1-console")
 @PreAuthorize("hasRole('PLATFORM_SUPER_ADMIN')")
+// TV1 mở rộng: Association/DI với ConsoleOverviewService và AuditCsvExporter; không phải một service nghiệp vụ độc lập.
 public class PlatformConsoleController {
     private final ConsoleOverviewService overview;
     private final AuditCsvExporter exporter;

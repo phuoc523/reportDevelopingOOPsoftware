@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/auth")
+// TV1 [P1-02/P1-03] Association/DI: giữ tham chiếu AuthService và AccessPolicy; tiếp nhận HTTP, chuyển xử lý nghiệp vụ.
 public class AuthController {
     private final AuthService auth;
     private final AccessPolicy access;

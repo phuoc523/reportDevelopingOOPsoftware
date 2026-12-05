@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
+// TV1 [P1-09/P1-05] Association/DI với AuditRepository và AccessPolicy; ghi/tra cứu nhật ký trong phạm vi được phép.
 public class AuditService {
     private final AuditRepository repository;
     private final AccessPolicy access;

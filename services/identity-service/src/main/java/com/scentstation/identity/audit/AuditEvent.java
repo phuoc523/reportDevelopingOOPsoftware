@@ -3,6 +3,7 @@ package com.scentstation.identity.audit;
 import jakarta.persistence.*;
 import java.time.Instant;
 
+// TV1 [P1-09] Entity nhật ký Identity: lưu actor, tenant, hành động, mục tiêu và kết quả.
 @Entity
 @Table(name = "identity_audit_events", indexes = {
     @Index(name = "idx_identity_audit_tenant_time", columnList = "tenant_id,occurred_at")
@@ -12,7 +13,9 @@ public class AuditEvent {
     private Long id;
     @Column(name = "occurred_at", nullable = false)
     private Instant occurredAt = Instant.now();
+    // Tham chiếu ID người thực hiện (có thể null); một actor có thể có nhiều sự kiện.
     private Long actorId;
+    // Tham chiếu ID tenant (có thể null); không phải association JPA hay bằng chứng FK live.
     @Column(name = "tenant_id")
     private Long tenantId;
     @Column(nullable = false, length = 80)
@@ -20,6 +23,7 @@ public class AuditEvent {
     @Column(nullable = false, length = 80)
     private String targetType;
     @Column(length = 160)
+    // ID mục tiêu dạng chuỗi theo targetType, không ánh xạ trực tiếp một Entity cụ thể.
     private String targetId;
     @Column(nullable = false, length = 20)
     private String outcome;

@@ -24,6 +24,7 @@ import org.springframework.cloud.gateway.filter.GlobalFilter;
 import reactor.core.publisher.Mono;
 
 @Component
+// TV1 [P1-07/P1-08] Realization của GlobalFilter, Ordered; phụ thuộc RateLimitIdentityResolver và GatewayRateLimitStore qua interface (đa hình).
 public class GatewayRateLimitFilter implements GlobalFilter, Ordered {
     private static final String KEY_PREFIX = "scentstation:gateway:v1:rate-limit:";
 

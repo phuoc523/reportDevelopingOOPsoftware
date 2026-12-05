@@ -18,6 +18,7 @@ import reactor.core.publisher.Mono;
 
 /** Removes untrusted caller-supplied identity metadata before proxying. */
 @Component
+// TV1 [P1-08] Realization của các interface lọc Gateway; bảo vệ ranh giới tin cậy, không trực tiếp sở hữu dữ liệu nghiệp vụ.
 public class GatewayTrustBoundaryFilter implements GlobalFilter, Ordered {
     private static final Logger ACCESS = LoggerFactory.getLogger("scentstation.gateway.access");
     private static final Set<String> RESERVED = Set.of(

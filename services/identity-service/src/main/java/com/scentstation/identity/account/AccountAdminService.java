@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
+// TV1 [P1-02/P1-04/P1-05] Association/DI: UserRepository, PasswordEncoder, TenantService, AccessPolicy và AuditService phục vụ quản trị tài khoản.
 public class AccountAdminService {
     private static final Set<Role> BRAND_ASSIGNABLE = EnumSet.of(
         Role.OPERATIONS_MANAGER, Role.TECHNICIAN, Role.INVENTORY_STAFF);

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 
 /** Read-only platform statistics; never returns credential or token material. */
 @Service
+// TV1 mở rộng: Association/DI với UserRepository, TenantRepository và AuditService để tổng hợp thông tin Console.
 public class ConsoleOverviewService {
     private final UserRepository users;
     private final TenantRepository tenants;

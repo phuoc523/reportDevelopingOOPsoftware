@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnProperty(name = "identity.cache.enabled", havingValue = "true")
+// TV1: Realization (implements) TenantProfileCache; đa hình qua interface, dùng Redis cho snapshot hiển thị, không phải Entity hay nguồn quyền.
 public class RedisTenantProfileCache implements TenantProfileCache {
     public static final String KEY_PREFIX = "scentstation:identity:v1:tenant-profile:tenant:";
 

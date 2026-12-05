@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
  * Identity schemas to the additive pending-approval migration.
  */
 @Component
+// TV1 mở rộng: Realization của HibernatePropertiesCustomizer; phụ thuộc DataSource để kiểm tra/migration schema có điều kiện, không phải quan hệ Entity.
 public class PendingApprovalSchemaMigration implements HibernatePropertiesCustomizer {
     private static final String SCHEMA_MODE = "hibernate.hbm2ddl.auto";
     private static final String TABLES = """

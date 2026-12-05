@@ -31,6 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
+// TV1 [P1-02/P1-03/P1-04] Association/DI: dùng UserRepository, PasswordEncoder, JwtService, AuditService, AccessPolicy, TenantRepository và LoginAttemptSecurity.
+// Controller không tự xử lý lưu tài khoản hay mã hóa mật khẩu; trách nhiệm tập trung tại service.
 public class AuthService {
     private static final Set<Role> SELF_REGISTER_STAFF_ROLES = EnumSet.of(
         Role.OPERATIONS_MANAGER, Role.TECHNICIAN, Role.INVENTORY_STAFF);

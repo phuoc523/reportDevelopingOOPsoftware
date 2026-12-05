@@ -2,9 +2,11 @@ package com.scentstation.identity.tenant;
 
 import jakarta.persistence.*;
 
+// TV1 [P1-01] Entity thương hiệu; User tham chiếu qua tenantId, không có collection User trong Entity này.
 @Entity
 @Table(name = "brand_tenants", uniqueConstraints = @UniqueConstraint(columnNames = "code"))
 public class Tenant {
+    // Enum trạng thái thương hiệu, không phải Entity liên kết.
     public enum Status { ACTIVE, SUSPENDED }
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)

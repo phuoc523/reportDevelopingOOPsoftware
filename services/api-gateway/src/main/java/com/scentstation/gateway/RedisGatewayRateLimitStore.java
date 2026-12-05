@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 @Component
+// TV1 mở rộng: Realization của GatewayRateLimitStore; dùng ReactiveStringRedisTemplate để lưu bộ đếm phân tán.
 public class RedisGatewayRateLimitStore implements GatewayRateLimitStore {
     private static final DefaultRedisScript<Long> INCREMENT_WINDOW = new DefaultRedisScript<>(
             "local count = redis.call('INCR', KEYS[1]); "

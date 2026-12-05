@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
+// TV1 [P1-01/P1-05/P1-09] Association/DI với TenantRepository, AccessPolicy, AuditService; tách truy cập dữ liệu, quyền và nhật ký.
 public class TenantService {
     private final TenantRepository tenants;
     private final AccessPolicy access;

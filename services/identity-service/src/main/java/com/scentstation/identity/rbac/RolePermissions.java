@@ -8,10 +8,14 @@ import java.util.Set;
 
 /** Default role grants. High-risk actions require an additional explicit grant. */
 public final class RolePermissions {
+    // TV1 [P1-04] Quan hệ Role <-> Permission N:N về nghiệp vụ, ánh xạ Map/Set trong Java.
+    // Không có bảng role_permission hoặc @ManyToMany ở đây.
     private static final Map<Role, Set<Permission>> MATRIX = new EnumMap<>(Role.class);
+    // Quyền nhạy cảm cần cấp tường minh (trừ quản trị nền tảng theo allowed()).
     private static final Set<Permission> HIGH_RISK = Set.of(
         Permission.REFUND_APPROVE, Permission.INVENTORY_ADJUST,
         Permission.DIAGNOSTIC_SPRAY, Permission.DEVICE_ACCESS_REVOKE);
+    // Quyền chỉ dành cho quản trị nền tảng, kể cả khi có grant tường minh ở vai trò khác.
     private static final Set<Permission> PLATFORM_ONLY = Set.of(
         Permission.TENANT_MANAGE, Permission.PLATFORM_CONFIG_MANAGE,
         Permission.PLATFORM_ROLE_MANAGE, Permission.PLATFORM_AUDIT_READ,
@@ -61,6 +65,7 @@ public final class RolePermissions {
         return legacy == null ? Set.of() : Set.of(legacy);
     }
 
+    // Kiểm tra quyền mặc định, quyền bổ sung và giới hạn quyền nhạy cảm.
     public static boolean allowed(Set<Role> roles, Set<Permission> explicitGrants, Permission requested) {
         if (roles.contains(Role.PLATFORM_SUPER_ADMIN)) return true;
         if (PLATFORM_ONLY.contains(requested)) return false;
@@ -69,6 +74,7 @@ public final class RolePermissions {
         return roles.stream().anyMatch(role -> MATRIX.getOrDefault(role, Set.of()).contains(requested));
     }
 
+    // Hợp nhất quyền của nhiều vai trò, áp dụng chính sách quyền nhạy cảm/nền tảng.
     public static Set<Permission> effectivePermissions(Set<Role> roles, Set<Permission> explicitGrants) {
         if (roles.contains(Role.PLATFORM_SUPER_ADMIN)) {
             return Set.copyOf(MATRIX.get(Role.PLATFORM_SUPER_ADMIN));
@@ -85,6 +91,7 @@ public final class RolePermissions {
 
     public static boolean isHighRisk(Permission permission) { return HIGH_RISK.contains(permission); }
     public static boolean isPlatformOnly(Permission permission) { return PLATFORM_ONLY.contains(permission); }
+    // Điều kiện cấp quyền của Brand Admin; không đồng nghĩa với toàn bộ quyền sử dụng trực tiếp.
     public static boolean mayBrandDelegate(Permission permission) {
         return !HIGH_RISK.contains(permission) && !PLATFORM_ONLY.contains(permission)
             && permission != Permission.BRAND_ROLE_MANAGE

@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/audit")
+// TV1 [P1-09] Association/DI với AuditService; điểm vào tra cứu nhật ký Identity.
 public class AuditController {
     private final AuditService audit;
     public AuditController(AuditService audit) { this.audit = audit; }
