@@ -11,8 +11,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AvailabilityRulesTest {
     @Test
     void noScheduleAllowsAllDayAndEqualEndpointsAllowNoTime() {
-        assertTrue(OperatingHours.includes(
-            null, null, LocalTime.NOON));
+        assertTrue(OperatingHours.includes(null, null, LocalTime.MIDNIGHT));
+        assertTrue(OperatingHours.includes(null, null, LocalTime.NOON));
+        assertTrue(OperatingHours.includes(null, null, LocalTime.of(23, 59, 59)));
         assertFalse(OperatingHours.includes(
             LocalTime.NOON, LocalTime.NOON, LocalTime.NOON));
     }

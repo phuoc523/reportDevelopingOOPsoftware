@@ -63,7 +63,7 @@ To demonstrate a cache hit, call the same authorized read twice and compare serv
 
 ## Configuration and cache scope
 
-The connection properties are `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_CONNECT_TIMEOUT`, and `REDIS_TIMEOUT`. `REDIS_CACHE_TTL` sets the Spring `RedisCacheManager` default to 60 seconds; null values are disabled and every service has a distinct cache prefix. Business caches and rate counters use the per-use-case TTLs in [the cache matrix](cache-matrix.md). The default host is `localhost` for processes outside Docker. See [key design](key-design.md), [Gateway limiting](gateway.md), and [failure behavior](failure-modes.md).
+The connection properties are `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_CONNECT_TIMEOUT`, and `REDIS_TIMEOUT` (both timeout defaults are 2 seconds). `REDIS_CACHE_TTL` sets the Spring `RedisCacheManager` default to 60 seconds; null values are disabled and every service has a distinct cache prefix. Business caches and rate counters use the per-use-case TTLs in [the cache matrix](cache-matrix.md). The default host is `localhost` for processes outside Docker. See [key design](key-design.md), [Gateway limiting](gateway.md), and [failure behavior](failure-modes.md).
 
 ## Stop and recover
 

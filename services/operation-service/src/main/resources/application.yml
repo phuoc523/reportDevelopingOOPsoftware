@@ -23,6 +23,8 @@ spring:
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
       properties:
+        request.timeout.ms: 10000
+        default.api.timeout.ms: 10000
         spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
         spring.json.trusted.packages: "com.scentstation.operation.event"
         spring.json.value.default.type: com.scentstation.operation.event.DispenseCompletedEvent
@@ -30,6 +32,11 @@ spring:
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        request.timeout.ms: 10000
+        delivery.timeout.ms: 10000
+        max.block.ms: 10000
+        linger.ms: 0
 
   datasource:
     url: ${OPERATION_DB_URL:jdbc:mysql://localhost:3306/scentstation_operation}
@@ -44,6 +51,11 @@ spring:
 
 server:
   port: ${OPERATION_SERVICE_PORT:8085}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    disable-swagger-default-url: true
 
 integration:
   identity:
@@ -82,4 +94,4 @@ operation:
       group-id: ${OPERATION_KAFKA_DISPENSE_GROUP:operation-dispense-v1}
       dead-letter-topic: ${OPERATION_KAFKA_DISPENSE_DLT:dispense-events.v1.DLT}
       retry-attempts: ${OPERATION_KAFKA_RETRY_ATTEMPTS:5}
-      retry-backoff-ms: ${OPERATION_KAFKA_RETRY_BACKOFF_MS:2000}
+      retry-backoff-ms: ${OPERATION_KAFKA_RETRY_BACKOFF_MS:10000}

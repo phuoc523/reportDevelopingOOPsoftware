@@ -1,5 +1,9 @@
 server:
   port: 8081
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    disable-swagger-default-url: true
 management:
   metrics:
     distribution:

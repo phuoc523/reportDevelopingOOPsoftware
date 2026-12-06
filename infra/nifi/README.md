@@ -28,7 +28,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File infra/nifi/start.ps1
 `ScentStation-Payment-Reporting` gồm:
 
 - `Extract-Incremental-Payment-Data`: đọc view nguồn, watermark `updated_at`,
-  lịch mặc định 5 phút;
+  lịch mặc định 3 phút;
 - `Load-Transaction-Data`: ghi `UPSERT` vào `transactions`, khóa cập nhật
   `reference`;
 - `Save-ETL-Errors`: lưu FlowFile lỗi trong NiFi state volume.
@@ -38,7 +38,7 @@ Muốn chạy provision riêng hoặc đổi lịch:
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass `
   -File infra/nifi/provision-payment-reporting.ps1 `
-  -Schedule "1 min"
+  -Schedule "3 min"
 ```
 
 ## Bảo mật và khả năng tái tạo

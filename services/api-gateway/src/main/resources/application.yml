@@ -40,6 +40,55 @@ spring:
               - X-Request-Id
             allowCredentials: true
       routes:
+        - id: identity-openapi
+          uri: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/api-docs/identity
+          filters:
+            - RewritePath=/api-docs/identity, /v3/api-docs
+
+        - id: catalog-openapi
+          uri: ${CATALOG_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api-docs/catalog
+          filters:
+            - RewritePath=/api-docs/catalog, /v3/api-docs
+
+        - id: order-openapi
+          uri: ${ORDER_SERVICE_URL:http://localhost:8083}
+          predicates:
+            - Path=/api-docs/order
+          filters:
+            - RewritePath=/api-docs/order, /v3/api-docs
+
+        - id: machine-openapi
+          uri: ${MACHINE_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api-docs/machine
+          filters:
+            - RewritePath=/api-docs/machine, /v3/api-docs
+
+        - id: operation-openapi
+          uri: ${OPERATION_SERVICE_URL:http://localhost:8085}
+          predicates:
+            - Path=/api-docs/operation
+          filters:
+            - RewritePath=/api-docs/operation, /v3/api-docs
+
+        - id: reporting-openapi
+          uri: ${REPORTING_SERVICE_URL:http://localhost:8086}
+          predicates:
+            - Path=/api-docs/reporting
+          filters:
+            - RewritePath=/api-docs/reporting, /v3/api-docs
+
+        - id: notification-openapi
+          uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8087}
+          predicates:
+            - Path=/api-docs/notification
+          filters:
+            - RewritePath=/api-docs/notification, /v3/api-docs
+
         - id: identity-service
           uri: ${IDENTITY_SERVICE_URL:http://localhost:8081}
           predicates:
@@ -74,6 +123,26 @@ spring:
           uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8087}
           predicates:
             - Path=/api/notifications/**,/api/notification-device-tokens/**
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    disable-swagger-default-url: true
+    urls:
+      - name: Identity Service
+        url: /api-docs/identity
+      - name: Catalog Service
+        url: /api-docs/catalog
+      - name: Order Service
+        url: /api-docs/order
+      - name: Machine Service
+        url: /api-docs/machine
+      - name: Operation Service
+        url: /api-docs/operation
+      - name: Reporting Service
+        url: /api-docs/reporting
+      - name: Notification Service
+        url: /api-docs/notification
 
 management:
   metrics:

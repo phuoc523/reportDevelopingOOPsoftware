@@ -19,7 +19,7 @@ public class DispenseEventKafkaConfig {
             KafkaTemplate<Object, Object> kafka,
             @Value("${operation.events.kafka.dead-letter-topic:dispense-events.v1.DLT}") String deadLetterTopic,
             @Value("${operation.events.kafka.retry-attempts:5}") long retryAttempts,
-            @Value("${operation.events.kafka.retry-backoff-ms:2000}") long retryBackoffMs
+            @Value("${operation.events.kafka.retry-backoff-ms:10000}") long retryBackoffMs
     ) {
         DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(
             kafka, (record, exception) -> new TopicPartition(deadLetterTopic, record.partition()));

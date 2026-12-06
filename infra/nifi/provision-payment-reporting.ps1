@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$BaseUrl = "https://localhost:8443/nifi-api",
-    [string]$Schedule = "5 min"
+    [string]$Schedule = "3 min"
 )
 
 $ErrorActionPreference = "Stop"
@@ -37,6 +37,8 @@ function Invoke-NifiApi {
 
     $arguments = @(
         "-ksS",
+        "--connect-timeout", "180",
+        "--max-time", "180",
         "--fail-with-body",
         "-X", $Method,
         ($BaseUrl.TrimEnd("/") + $Path),
@@ -58,7 +60,7 @@ function Invoke-NifiApi {
     return $content | ConvertFrom-Json
 }
 
-$script:token = & curl.exe -ksS --fail-with-body -X POST `
+$script:token = & curl.exe -ksS --connect-timeout 180 --max-time 180 --fail-with-body -X POST `
     ($BaseUrl.TrimEnd("/") + "/access/token") `
     -H "Content-Type: application/x-www-form-urlencoded" `
     --data-urlencode "username=$username" `
@@ -158,8 +160,8 @@ function Ensure-Processor {
                     schedulingPeriod = $SchedulingPeriod
                     concurrentlySchedulableTaskCount = 1
                     executionNode = "ALL"
-                    penaltyDuration = "30 sec"
-                    yieldDuration = "1 sec"
+                    penaltyDuration = "3 min"
+                    yieldDuration = "3 min"
                     bulletinLevel = "WARN"
                     autoTerminatedRelationships = $AutoTerminatedRelationships
                 }
@@ -184,8 +186,8 @@ function Ensure-Processor {
                 schedulingPeriod = $SchedulingPeriod
                 concurrentlySchedulableTaskCount = 1
                 executionNode = "ALL"
-                penaltyDuration = "30 sec"
-                yieldDuration = "1 sec"
+                penaltyDuration = "3 min"
+                yieldDuration = "3 min"
                 bulletinLevel = "WARN"
                 autoTerminatedRelationships = $AutoTerminatedRelationships
             }

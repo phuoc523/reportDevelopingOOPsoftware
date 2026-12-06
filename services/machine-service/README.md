@@ -25,6 +25,7 @@ Tenant, location, product, cartridge, and order IDs are external identifiers. Th
 | MACHINE_COMMAND_LIFETIME_MS | 60000 | Dispensing-command lifetime |
 | MACHINE_ALERT_ESCALATE_AFTER_MS | 300000 | Alert escalation delay |
 | MACHINE_MQTT_ENABLED | false | Enable MQTT command/heartbeat integration |
+| MACHINE_MQTT_CONNECTION_TIMEOUT_SECONDS | 180 | MQTT connection timeout (3 minutes) |
 | MACHINE_MQTT_BROKER_URL | tcp://localhost:1883 | Mosquitto URI |
 | MACHINE_MQTT_HEARTBEAT_TIMEOUT_MS | 15000 | Mark an online machine offline after this TTL |
 | MACHINE_MQTT_COMMAND_RETRY_INTERVAL_MS | 3000 | Retry unacknowledged commands while they remain valid |
