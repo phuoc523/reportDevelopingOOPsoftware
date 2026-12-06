@@ -1,6 +1,6 @@
 global:
   scrape_interval: 3m
-  scrape_timeout: 10s
+  scrape_timeout: 3m
   evaluation_interval: 15s
   external_labels:
     environment: local

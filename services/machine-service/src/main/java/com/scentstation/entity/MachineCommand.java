@@ -1,13 +1,18 @@
 package com.scentstation.entity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.ConstraintMode;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
@@ -27,6 +32,11 @@ public class MachineCommand {
 
     @Column(name = "machine_id", nullable = false)
     private Long machineId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "machine_id", insertable = false, updatable = false,
+        foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    private Machine machine;
 
     @Column(name = "tenant_id", nullable = false, length = 100)
     private String tenantId;
@@ -165,6 +175,7 @@ public class MachineCommand {
     public Long getId() { return id; }
     public String getCommandId() { return commandId; }
     public Long getMachineId() { return machineId; }
+    public Machine getMachine() { return machine; }
     public String getTenantId() { return tenantId; }
     public String getOrderId() { return orderId; }
     public String getSlotId() { return slotId; }

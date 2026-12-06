@@ -2,11 +2,15 @@ package com.scentstation.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "machine_locations")
@@ -26,6 +30,9 @@ public class Location {
     private Instant createdAt;
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+    @OneToMany(mappedBy = "location", fetch = FetchType.LAZY)
+    private List<Machine> machines = new ArrayList<>();
+
     protected Location() {}
     public Location(String locationId, String tenantId, String name, String address) {
         this.locationId = locationId; this.tenantId = tenantId; this.name = name; this.address = address; this.active = true;
@@ -42,4 +49,5 @@ public class Location {
     public void setActive(boolean value) { active = value; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public List<Machine> getMachines() { return machines; }
 }

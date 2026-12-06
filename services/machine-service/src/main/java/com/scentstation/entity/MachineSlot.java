@@ -3,6 +3,8 @@ package com.scentstation.entity;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "machine_slots", uniqueConstraints = {
@@ -20,6 +22,11 @@ public class MachineSlot {
 
     @Column(name = "machine_id", nullable = false)
     private Long machineId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "machine_id", insertable = false, updatable = false,
+        foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    private Machine machine;
 
     @Column(name = "slot_number", nullable = false)
     private Integer slotNumber;
@@ -59,6 +66,12 @@ public class MachineSlot {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @OneToMany(mappedBy = "slot", fetch = FetchType.LAZY)
+    private List<MachineTelemetryLatest> telemetrySnapshots = new ArrayList<>();
+
+    @OneToMany(mappedBy = "slot", fetch = FetchType.LAZY)
+    private List<MachineAlert> alerts = new ArrayList<>();
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();
@@ -74,6 +87,7 @@ public class MachineSlot {
 
     public Long getId() { return id; }
     public Long getMachineId() { return machineId; }
+    public Machine getMachine() { return machine; }
     public void setMachineId(Long machineId) { this.machineId = machineId; }
     public Integer getSlotNumber() { return slotNumber; }
     public void setSlotNumber(Integer slotNumber) { this.slotNumber = slotNumber; }
@@ -97,4 +111,6 @@ public class MachineSlot {
     public void setPrice(BigDecimal price) { this.price = price; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public List<MachineTelemetryLatest> getTelemetrySnapshots() { return telemetrySnapshots; }
+    public List<MachineAlert> getAlerts() { return alerts; }
 }

@@ -9,4 +9,4 @@ datasources:
     isDefault: true
     editable: false
     jsonData:
-      queryTimeout: 30s
+      queryTimeout: 3m

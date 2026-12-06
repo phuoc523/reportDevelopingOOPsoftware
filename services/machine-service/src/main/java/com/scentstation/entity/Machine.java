@@ -1,6 +1,8 @@
 package com.scentstation.entity;
 
 import jakarta.persistence.*;
+import java.util.ArrayList;
+import java.util.List;
 import java.time.Instant;
 import java.time.LocalTime;
 
@@ -23,12 +25,17 @@ public class Machine {
     @Column(name = "device_identity", nullable = false, length = 150)
     private String deviceIdentity;
 
-    // Tenant and location are owned by other services; these are external identifiers, not cross-service JPA relations.
+    // Tenant is owned by Identity; only its identifier is stored here.
     @Column(name = "tenant_id", nullable = false, length = 100)
     private String tenantId;
 
     @Column(name = "location_id", nullable = false, length = 100)
     private String locationId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "location_id", insertable = false, updatable = false,
+        foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    private Location location;
 
     @Column(nullable = false, length = 150)
     private String name;
@@ -62,6 +69,27 @@ public class Machine {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @OneToMany(mappedBy = "machine", fetch = FetchType.LAZY)
+    private List<MachineSlot> slots = new ArrayList<>();
+
+    @OneToMany(mappedBy = "machine", fetch = FetchType.LAZY)
+    private List<MachineAlert> alerts = new ArrayList<>();
+
+    @OneToMany(mappedBy = "machine", fetch = FetchType.LAZY)
+    private List<MachineCommand> commands = new ArrayList<>();
+
+    @OneToMany(mappedBy = "machine", fetch = FetchType.LAZY)
+    private List<MachineHistory> history = new ArrayList<>();
+
+    @OneToMany(mappedBy = "machine", fetch = FetchType.LAZY)
+    private List<MachineDeviceEvent> deviceEvents = new ArrayList<>();
+
+    @OneToMany(mappedBy = "machine", fetch = FetchType.LAZY)
+    private List<MachineTelemetryLatest> telemetrySnapshots = new ArrayList<>();
+
+    @OneToMany(mappedBy = "machine", fetch = FetchType.LAZY)
+    private List<AlertHandoffOutbox> alertHandoffOutbox = new ArrayList<>();
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();
@@ -85,6 +113,7 @@ public class Machine {
     public void setTenantId(String tenantId) { this.tenantId = tenantId; }
     public String getLocationId() { return locationId; }
     public void setLocationId(String locationId) { this.locationId = locationId; }
+    public Location getLocation() { return location; }
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
     public DeviceRegistrationStatus getDeviceRegistrationStatus() { return deviceRegistrationStatus; }
@@ -103,4 +132,11 @@ public class Machine {
     public void setPostMaintenanceTestPassed(boolean value) { this.postMaintenanceTestPassed = value; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public List<MachineSlot> getSlots() { return slots; }
+    public List<MachineAlert> getAlerts() { return alerts; }
+    public List<MachineCommand> getCommands() { return commands; }
+    public List<MachineHistory> getHistory() { return history; }
+    public List<MachineDeviceEvent> getDeviceEvents() { return deviceEvents; }
+    public List<MachineTelemetryLatest> getTelemetrySnapshots() { return telemetrySnapshots; }
+    public List<AlertHandoffOutbox> getAlertHandoffOutbox() { return alertHandoffOutbox; }
 }

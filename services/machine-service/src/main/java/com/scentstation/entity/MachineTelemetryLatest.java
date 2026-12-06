@@ -2,9 +2,13 @@ package com.scentstation.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.math.BigDecimal;
@@ -21,8 +25,18 @@ public class MachineTelemetryLatest {
     @Column(name = "machine_id", nullable = false)
     private Long machineId;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "machine_id", insertable = false, updatable = false,
+        foreignKey = @ForeignKey(jakarta.persistence.ConstraintMode.NO_CONSTRAINT))
+    private Machine machine;
+
     @Column(name = "slot_id", nullable = false)
     private Long slotId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "slot_id", insertable = false, updatable = false,
+        foreignKey = @ForeignKey(jakarta.persistence.ConstraintMode.NO_CONSTRAINT))
+    private MachineSlot slot;
 
     @Column(name = "remaining_percent", nullable = false, precision = 5, scale = 2)
     private BigDecimal remainingPercent;
@@ -59,7 +73,9 @@ public class MachineTelemetryLatest {
 
     public Long getId() { return id; }
     public Long getMachineId() { return machineId; }
+    public Machine getMachine() { return machine; }
     public Long getSlotId() { return slotId; }
+    public MachineSlot getSlot() { return slot; }
     public BigDecimal getRemainingPercent() { return remainingPercent; }
     public String getSensorStatus() { return sensorStatus; }
     public Instant getMeasuredAt() { return measuredAt; }
