@@ -5,6 +5,7 @@ import com.scentstation.reporting.dto.TransactionSyncRequest;
 import com.scentstation.reporting.security.InternalApiKeyVerifier;
 import com.scentstation.reporting.service.OrderPaymentSyncService;
 import com.scentstation.reporting.service.TransactionService;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,6 +21,7 @@ import org.springframework.http.HttpStatus;
 
 @RestController
 @RequestMapping("/api/reporting/internal/transactions")
+@SecurityRequirement(name = "InternalApiKey")
 public class TransactionSyncController {
 
     @ExceptionHandler(PessimisticLockingFailureException.class)

@@ -11,13 +11,13 @@ import java.util.List;
 import com.scentstation.order.entity.OrderType;
 
 public record CreateOrderRequest(
-        @Schema(description = "ID of the customer placing the order", example = "7")
+        @Schema(description = "ID of the customer placing the order", example = "9207")
         @NotNull @Positive Long customerId,
         @Schema(description = "Numeric Identity tenant ID; must match the authenticated principal", example = "1")
         @NotBlank String tenantId,
-        @Schema(description = "Canonical positive numeric ID of the dispensing machine", example = "10")
+        @Schema(description = "Canonical positive numeric ID of the dispensing machine", example = "9101")
         @NotBlank String machineId,
-        @Schema(description = "Canonical positive numeric slot ID", example = "20")
+        @Schema(description = "Canonical positive numeric slot ID", example = "91001")
         @NotBlank String slotId,
         @Schema(description = "At least one product item is required")
         @NotEmpty List<@NotNull @Valid OrderItemRequest> items,

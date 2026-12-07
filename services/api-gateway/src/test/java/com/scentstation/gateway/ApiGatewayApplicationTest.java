@@ -84,6 +84,10 @@ class ApiGatewayApplicationTest {
                 "NOTIFICATION_SERVICE_URL",
                 () -> "http://127.0.0.1:" + backend.getAddress().getPort()
         );
+        registry.add(
+                "ORDER_SERVICE_URL",
+                () -> "http://127.0.0.1:" + backend.getAddress().getPort()
+        );
     }
 
     @AfterAll
@@ -143,6 +147,49 @@ class ApiGatewayApplicationTest {
         assertThat(notificationRoute.getPredicates().toString())
                 .contains("/api/notifications/**")
                 .contains("/api/notification-device-tokens/**");
+    }
+
+    @Test
+    void orderRouteUsesConfiguredUriAndForwardsAuthorizationHeader() {
+        List<RouteDefinition> routes =
+                routeDefinitionLocator.getRouteDefinitions().collectList().block();
+
+        assertThat(routes).isNotNull();
+        RouteDefinition orderRoute = routes.stream()
+                .filter(route -> "order-service".equals(route.getId()))
+                .findFirst()
+                .orElseThrow();
+        RouteDefinition orderOpenApiRoute = routes.stream()
+                .filter(route -> "order-openapi".equals(route.getId()))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(orderRoute.getUri().toString())
+                .startsWith("http://127.0.0.1:");
+        assertThat(orderRoute.getPredicates().toString())
+                .contains("/api/v1/orders/**");
+        assertThat(orderOpenApiRoute.getUri().toString())
+                .startsWith("http://127.0.0.1:");
+        assertThat(orderOpenApiRoute.getPredicates().toString())
+                .contains("/api-docs/order");
+
+        webTestClient.get()
+                .uri("/api-docs/order")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .value(body -> assertThat(body).contains("path=/v3/api-docs"));
+
+        webTestClient.get()
+                .uri("/api/v1/orders")
+                .header("Authorization", "Bearer order-test-token")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .value(body -> {
+                    assertThat(body).contains("path=/api/v1/orders");
+                    assertThat(body).contains("authorization=Bearer order-test-token");
+                });
     }
 
     @Test

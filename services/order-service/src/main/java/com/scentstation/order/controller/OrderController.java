@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,6 +33,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/orders")
+@SecurityRequirement(name = "BearerAuth")
 @Tag(name = "Orders", description = "Create and manage customer orders.")
 public class OrderController {
 
@@ -52,7 +54,7 @@ public class OrderController {
     @PostMapping
     @Operation(
             summary = "Create an order",
-            description = "Creates an order in PENDING state for the authenticated customer and tenant. "
+            description = "Requires KIOSK_ORDER. Creates an order in PENDING state for the authenticated customer and tenant. "
                     + "customerId and tenantId must exactly match the introspected principal. "
                     + "Catalog and Machine are authoritative; retained client snapshot fields must match and are never persisted as authority.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -62,18 +64,19 @@ public class OrderController {
                             schema = @Schema(implementation = CreateOrderRequest.class),
                             examples = @ExampleObject(name = "Valid order", value = """
                                     {
-                                      "customerId": 7,
+                                      "customerId": 9207,
                                       "tenantId": "1",
-                                      "machineId": "10",
-                                      "slotId": "20",
+                                      "machineId": "9101",
+                                      "slotId": "91001",
                                       "items": [
                                         {
-                                          "productId": 3,
-                                          "productName": "Scent Sample",
-                                          "unitPrice": 12.75,
-                                          "quantity": 2
+                                          "productId": 91001,
+                                          "productName": "ScentStation Signature No. 01",
+                                          "unitPrice": 45000.00,
+                                          "quantity": 1
                                         }
-                                      ]
+                                      ],
+                                      "orderType": "TRIAL"
                                     }
                                     """)
                     )
@@ -103,7 +106,11 @@ public class OrderController {
     }
 
     @GetMapping
-    @Operation(summary = "List orders", description = "Returns all orders persisted by Order Service.")
+    @Operation(
+            summary = "List orders",
+            description = "Requires ORDER_READ for tenant or platform order listings. A customer with KIOSK_ORDER "
+                    + "can list only their own orders."
+    )
     @ApiResponse(responseCode = "200", description = "List of orders")
     public ResponseEntity<List<OrderResponse>> getOrders() {
         return ResponseEntity.ok(orderService.getOrders(actors.principal()));
@@ -166,7 +173,8 @@ public class OrderController {
 
     @PatchMapping("/{id}/status")
     @Operation(summary = "Update order status",
-            description = "Applies an allowed status transition. CONFIRMED, FAILED, EXPIRED, and DISPENSED are controlled by service workflows.")
+            description = "Requires ORDER_REVIEW and applies an allowed status transition. "
+                    + "CONFIRMED, FAILED, EXPIRED, and DISPENSED are controlled by service workflows.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Order status updated"),
             @ApiResponse(responseCode = "400", description = "Invalid status or request body",

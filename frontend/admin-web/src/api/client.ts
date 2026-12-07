@@ -1,7 +1,7 @@
 const TOKEN_KEY = 'scentstation.admin.jwt'
 const GET_CACHE_TTL_MS = 10_000
 const env = (import.meta as { env?: Record<string, string | undefined> }).env ?? {}
-const API_BASE_URL = (env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+const API_BASE_URL = (env.VITE_GATEWAY_URL || '').replace(/\/$/, '')
 
 const getCache = new Map<string, { expiresAt: number; data: unknown }>()
 const inFlightGets = new Map<string, Promise<unknown>>()
@@ -32,6 +32,26 @@ export const authToken = {
   clear: () => { clearApiCache(); sessionStorage.removeItem(TOKEN_KEY) },
 }
 
+function requiresAuthentication(path: string, method: string): boolean {
+  const route = path.split('?', 1)[0]
+  return !(
+    (method === 'GET' && route === '/api/auth/tenants')
+    || (method === 'POST' && [
+      '/api/auth/login',
+      '/api/auth/register',
+      '/api/auth/register-staff',
+      '/api/auth/register-staff-account',
+    ].includes(route))
+  )
+}
+
+function unauthorizedError(): ApiError {
+  const message = errorMessage(undefined, 401)
+  authToken.clear()
+  window.dispatchEvent(new CustomEvent('scentstation:unauthorized', { detail: message }))
+  return new ApiError(message, 401, { status: 401, error: 'UNAUTHORIZED', message })
+}
+
 function isCacheableGet(path: string, method: string): boolean {
   return method === 'GET' && !path.startsWith('/api/auth/me')
 }
@@ -54,6 +74,9 @@ function errorMessage(payload: unknown, status: number): string {
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? 'GET').toUpperCase()
   const token = authToken.get()
+  if (!token && requiresAuthentication(path, method)) {
+    throw unauthorizedError()
+  }
   const cacheable = isCacheableGet(path, method)
   const cacheKey = `${token ?? ''}:${path}`
 
@@ -99,8 +122,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (!response.ok) {
       const message = errorMessage(payload, response.status)
       if (response.status === 401) {
-        authToken.clear()
-        window.dispatchEvent(new CustomEvent('scentstation:unauthorized', { detail: message }))
+        throw unauthorizedError()
       } else if (response.status === 403 && authToken.get()) {
         window.dispatchEvent(new Event('scentstation:forbidden'))
       }
@@ -127,10 +149,14 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 export async function download(path: string, filename: string, accept = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'): Promise<void> {
   const headers = new Headers({ Accept: accept })
   const token = authToken.get()
+  if (!token && requiresAuthentication(path, 'GET')) {
+    throw unauthorizedError()
+  }
   if (token) headers.set('Authorization', `Bearer ${token}`)
   const response = await fetch(`${API_BASE_URL}${path}`, { headers })
   if (!response.ok) {
     const payload = await response.json().catch(() => undefined)
+    if (response.status === 401) throw unauthorizedError()
     throw new ApiError(errorMessage(payload, response.status), response.status, payload)
   }
   const url = URL.createObjectURL(await response.blob())
