@@ -41,7 +41,7 @@ Verified backend services in `services/`:
 | identity-service | `services/identity-service` | JWT auth, RBAC, user account and tenant validation | `services/identity-service/src/main/resources/application.yml`, `SecurityConfig.java`, `JwtAuthenticationFilter.java` |
 | catalog-service | `services/catalog-service` | catalog/inventory-facing service, MySQL + Flyway | `services/catalog-service/pom.xml`, `services/catalog-service/src/main/resources/application.yml` |
 | order-service | `services/order-service` | order lifecycle and dispensing coordination with machine-service | `services/order-service/pom.xml`, `services/order-service/src/main/java/com/scentstation/order/service/DispensingService.java` |
-| machine-service | `services/machine-service` | machine registry, slots, alerts, commands, alert handoff | `services/machine-service/README.md`, `database/scentstation_machine.sql`, `MachineAlertService.java`, `MachineAlertController.java` |
+| machine-service | `services/machine-service` | machine registry, slots, alerts, commands, alert handoff | `services/machine-service/README.md`, JPA entity mappings, `MachineAlertService.java`, `MachineAlertController.java` |
 | operation-service | `services/operation-service` | operation/inventory + maintenance ticketing work | `services/operation-service/src/main/resources/application.yml`, `V1__initial_operation_schema.sql` |
 | reporting-service | `services/reporting-service` | reporting analytics and transaction queries | `services/reporting-service/src/main/resources/application.yml`, reporting service sources |
 
@@ -102,11 +102,11 @@ Database ownership and initialization pattern are service-specific and not all f
 - `order-service` uses MySQL database `order_db` (default) with `spring.sql.init.mode=always` and `schema-locations: classpath:database/schema.sql` (`services/order-service/src/main/resources/application.yml`).
 - `operation-service` uses MySQL database `scentstation_operation` and Flyway migrations under `src/main/resources/db/migration/` (`services/operation-service/src/main/resources/application.yml`, `services/operation-service/src/main/resources/db/migration/V1__initial_operation_schema.sql`).
 - `reporting-service` uses MySQL database `scentstation_reporting` and `spring.jpa.hibernate.ddl-auto=validate` (`services/reporting-service/src/main/resources/application.yml`).
-- `machine-service` uses MySQL database `scentstation_machine` with the canonical SQL schema file `services/machine-service/database/scentstation_machine.sql` and `spring.jpa.hibernate.ddl-auto=update` in `application.properties`.
+- At the time of this phase, `machine-service` used a standalone SQL schema; it has since been replaced by JPA-owned mappings with `spring.jpa.hibernate.ddl-auto=update`.
 
 ### Machine-service database objects verified
 
-Critical alerting and outbox tables are defined in `services/machine-service/database/scentstation_machine.sql`:
+Critical alerting and outbox tables are managed by the Machine Service JPA entities:
 
 - `machine_locations`
 - `machines`

@@ -8,12 +8,15 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Index;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "machine_locations")
+@Table(name = "machine_locations", indexes = {
+    @Index(name = "idx_location_tenant", columnList = "tenant_id")
+})
 public class Location {
     @Id
     @Column(name = "location_id", nullable = false, length = 100)

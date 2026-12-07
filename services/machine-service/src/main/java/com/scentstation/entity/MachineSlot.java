@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import org.hibernate.annotations.Check;
 
 @Entity
 @Table(name = "machine_slots", uniqueConstraints = {
@@ -15,6 +16,11 @@ import java.util.List;
     @Index(name = "idx_slot_machine", columnList = "machine_id"),
     @Index(name = "idx_slot_product", columnList = "product_id")
 })
+@Check(constraints = "slot_status IN ('AVAILABLE', 'EMPTY', 'DISABLED', 'ERROR')")
+@Check(constraints = "slot_number >= 1")
+@Check(constraints = "stock_threshold BETWEEN 0 AND 100")
+@Check(constraints = "calibrated_spray_duration_ms > 0")
+@Check(constraints = "dose_ml IS NULL OR dose_ml > 0")
 public class MachineSlot {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -24,8 +30,7 @@ public class MachineSlot {
     private Long machineId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "machine_id", insertable = false, updatable = false,
-        foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "machine_id", insertable = false, updatable = false)
     private Machine machine;
 
     @Column(name = "slot_number", nullable = false)

@@ -1,12 +1,10 @@
 package com.scentstation.entity;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.ConstraintMode;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -19,6 +17,7 @@ import jakarta.persistence.Table;
 import java.util.ArrayList;
 import java.util.List;
 import java.time.Instant;
+import org.hibernate.annotations.Check;
 
 @Entity
 @Table(name = "machine_alerts", indexes = {
@@ -26,6 +25,10 @@ import java.time.Instant;
     @Index(name = "idx_alert_machine_status", columnList = "machine_id, status"),
     @Index(name = "idx_alert_dedupe_key", columnList = "dedupe_key, status")
 })
+@Check(constraints = "severity IN ('LOW', 'MEDIUM', 'HIGH', 'CRITICAL')")
+@Check(constraints = "status IN ('OPEN', 'ACKNOWLEDGED', 'ASSIGNED', 'ESCALATED', 'RESOLVED')")
+@Check(constraints = "alert_source IN ('DEVICE', 'MONITOR', 'INVENTORY')")
+@Check(constraints = "reopen_count >= 0")
 public class MachineAlert {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -57,8 +60,7 @@ public class MachineAlert {
     private Long machineId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "machine_id", insertable = false, updatable = false,
-        foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "machine_id", insertable = false, updatable = false)
     private Machine machine;
 
     @Column(name = "location_id", nullable = false, length = 100)
@@ -68,8 +70,7 @@ public class MachineAlert {
     private Long slotId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "slot_id", insertable = false, updatable = false,
-        foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "slot_id", insertable = false, updatable = false)
     private MachineSlot slot;
 
     @Column(nullable = false, length = 500)

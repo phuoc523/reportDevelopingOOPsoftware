@@ -4,13 +4,15 @@ REST and MQTT service for machine, location, slot, availability, alerts, dispens
 
 ## Database
 
-Run `database/scentstation_machine.sql` once. It creates the MySQL schema and does not drop an existing database.
+JPA entity mappings are the source of truth for the Machine Service schema.
+Hibernate creates missing tables and updates the schema on startup with
+`spring.jpa.hibernate.ddl-auto=update`; this mode preserves existing records.
+The MySQL database itself must exist before the service starts. Docker Compose
+creates it through the `machine-db` service.
 
-```powershell
-mysql -u root -p < database\scentstation_machine.sql
-```
-
-Tenant, location, product, cartridge, and order IDs are external identifiers. The service uses no cross-service foreign keys for them.
+Tenant, product, cartridge, and order IDs are external identifiers without
+cross-service foreign keys. Location is owned by Machine Service and has a
+JPA relationship to its machines.
 
 ## Configuration
 

@@ -8,6 +8,7 @@ import com.scentstation.repository.MachineSlotRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpEntity;
@@ -22,6 +23,7 @@ import java.util.LinkedHashMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class MachineOperationsIntegrationTest extends MachineServiceIntegrationTestBase {
     @Autowired
@@ -61,6 +63,12 @@ class MachineOperationsIntegrationTest extends MachineServiceIntegrationTestBase
         assertEquals(location.getLocationId(), loaded.getLocation().getLocationId());
         assertEquals(1, loaded.getSlots().size());
         assertEquals(loaded.getId(), loaded.getSlots().get(0).getMachine().getId());
+
+        MachineSlot orphan = new MachineSlot();
+        orphan.setMachineId(Long.MAX_VALUE);
+        orphan.setSlotNumber(2);
+        orphan.setSlotCode(uniqueId("orphan-slot"));
+        assertThrows(DataIntegrityViolationException.class, () -> slots.saveAndFlush(orphan));
     }
 
     @Test

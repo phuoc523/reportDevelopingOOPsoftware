@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.time.Instant;
 import java.time.LocalTime;
+import org.hibernate.annotations.Check;
 
 @Entity
 @Table(name = "machines", uniqueConstraints = {
@@ -14,6 +15,8 @@ import java.time.LocalTime;
     @Index(name = "idx_machine_tenant", columnList = "tenant_id"),
     @Index(name = "idx_machine_location", columnList = "location_id")
 })
+@Check(constraints = "device_registration_status IN ('ACTIVE', 'REVOKED')")
+@Check(constraints = "operational_status IN ('ONLINE', 'OFFLINE', 'UNSTABLE', 'DISABLED', 'MAINTENANCE', 'ERROR')")
 public class Machine {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -33,8 +36,7 @@ public class Machine {
     private String locationId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "location_id", insertable = false, updatable = false,
-        foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "location_id", insertable = false, updatable = false)
     private Location location;
 
     @Column(nullable = false, length = 150)
