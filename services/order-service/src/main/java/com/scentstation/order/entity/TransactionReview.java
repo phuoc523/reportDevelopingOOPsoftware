@@ -4,7 +4,11 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 import java.time.LocalDateTime;
@@ -27,6 +31,12 @@ public class TransactionReview {
     private LocalDateTime createdAt;
     @Column(name = "resolved_at")
     private LocalDateTime resolvedAt;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(
+            name = "payment_reference",
+            foreignKey = @ForeignKey(name = "fk_transaction_reviews_payment")
+    )
+    private Payment payment;
 
     protected TransactionReview() {
     }
@@ -86,5 +96,9 @@ public class TransactionReview {
 
     public synchronized LocalDateTime getResolvedAt() {
         return resolvedAt;
+    }
+
+    public void associateWithPayment(Payment payment) {
+        this.payment = payment;
     }
 }

@@ -2,8 +2,10 @@ package com.scentstation.order.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scentstation.order.OrderServiceTestConfiguration;
+import com.scentstation.order.repository.PaymentRepository;
 import com.scentstation.order.repository.OrderRepository;
 import com.scentstation.order.repository.DispensingRepository;
+import com.scentstation.order.repository.TransactionReviewRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,10 +38,18 @@ class OrderControllerTest {
     @Autowired
     private DispensingRepository dispensingRepository;
 
+    @Autowired
+    private PaymentRepository paymentRepository;
+
+    @Autowired
+    private TransactionReviewRepository transactionReviewRepository;
+
     @BeforeEach
     void clearOrders() {
-        orderRepository.deleteAll();
         dispensingRepository.deleteAll();
+        transactionReviewRepository.deleteAll();
+        paymentRepository.deleteAll();
+        orderRepository.deleteAll();
     }
 
     @Test

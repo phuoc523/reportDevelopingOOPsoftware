@@ -14,7 +14,107 @@
 - **Đề xuất:** Phương án cần được xem xét/cấu hình, chưa được xem là hiện trạng.
 - **Chưa xác minh:** Không có bằng chứng đủ để khẳng định cấu hình hoặc kết quả.
 
-## 2. Môi trường NiFi hiện có
+## 2. Cấu hình hiện hành trong repository (2026-12-07)
+
+`infra/nifi/provision-payment-reporting.ps1` là cấu hình NiFi có thể tái áp
+dụng hiện tại. Script ưu tiên Process Group `ScentStation-ETL-Sync`, tái sử
+dụng `ScentStation-Payment-Reporting` nếu chỉ group lịch sử đó tồn tại, và
+chỉ tạo group đích nếu không tìm thấy group nào. Không có NiFi API/runtime
+đang hoạt động để xác nhận flow hoặc áp dụng cấu hình trong lần cập nhật này.
+
+### Processor, lịch chạy và Controller Services
+
+| Processor | Cấu hình trong script | Run Schedule |
+|---|---|---|
+| `Extract-Incremental-Payment-Data` (`QueryDatabaseTableRecord`) | Custom SQL JOIN `payments`, `orders`, `order_items`; Maximum-value Column `updated_at_watermark`; start at beginning; single task | Trước: mặc định của script là `3 min` (Task 11 lịch sử ghi 5 min). Sau: `3 mins`. |
+| `Load-Transaction-Data` (`PutDatabaseRecord`) | UPSERT vào `transactions`, Update Key `reference`; source field không có ở đích được bỏ qua | `0 sec`, xử lý khi có FlowFile |
+| `Save-ETL-Errors` (`PutFile`) | Lưu FlowFile lỗi ở thư mục error state | `0 sec`, xử lý khi có FlowFile |
+
+`TIMER_DRIVEN` được dùng cho Processor; chỉ Extract được poll 3 phút/lần.
+Load và error handling không bị đặt lịch chờ 3 phút. Script không tạo một
+Processor `Transform-Payment-Data` riêng: phép chọn trường, JOIN, tổng hợp và
+chuẩn hóa dữ liệu nằm trong SQL projection của Extract. Đây là Transform trong
+luồng ETL về mặt dữ liệu; không khẳng định runtime hiện có một Processor
+Transform độc lập.
+
+Controller Services trong cấu hình hiện hành:
+
+- `OrderDBConnectionPool` — `DBCPConnectionPool`, đọc Order DB.
+- `ReportingDBConnectionPool` — `DBCPConnectionPool`, ghi Reporting DB.
+- `MySQLDialect` — database dialect.
+- `PaymentAvroWriter` và `PaymentAvroReader` — record writer/reader cho luồng.
+
+Tên trong script khác tên ở một số task lịch sử (`OrderDBCPConnectionPool`,
+`ReportingDBCPConnectionPool`). Provisioner giữ và dùng lại tên hiện tại trong
+script, không tạo pool thứ hai chỉ vì tên khác.
+
+### SQL Extract hiện tại
+
+NiFi `QueryDatabaseTableRecord` nhận Custom Query dưới đây (không có `ORDER
+BY`; processor bọc truy vấn và áp watermark của nó):
+
+```sql
+SELECT
+    p.reference AS reference,
+    CAST(p.order_id AS CHAR) AS order_id,
+    CASE
+        WHEN o.tenant_id REGEXP '^[0-9]+$' THEN CAST(o.tenant_id AS UNSIGNED)
+        ELSE NULL
+    END AS tenant_id,
+    CASE
+        WHEN o.machine_id REGEXP '^[0-9]+$' THEN CAST(o.machine_id AS UNSIGNED)
+        ELSE NULL
+    END AS machine_id,
+    CASE
+        WHEN o.slot_id REGEXP '^[0-9]+$' THEN CAST(o.slot_id AS UNSIGNED)
+        ELSE NULL
+    END AS slot_id,
+    MIN(oi.product_id) AS product_id,
+    CAST(p.amount AS DECIMAL(15, 2)) AS amount,
+    UPPER(TRIM(p.currency)) AS currency,
+    UPPER(TRIM(p.status)) AS status,
+    p.created_at AS created_at,
+    p.paid_at AS paid_at,
+    p.updated_at AS updated_at,
+    CONCAT(DATE_FORMAT(p.updated_at, '%Y%m%d%H%i%s%f'), '|', p.reference) AS updated_at_watermark
+FROM payments p
+JOIN orders o ON o.id = p.order_id
+LEFT JOIN order_items oi ON oi.order_id = o.id
+GROUP BY
+    p.reference, p.order_id, o.tenant_id, o.machine_id, o.slot_id,
+    p.amount, p.currency, p.status, p.created_at, p.paid_at, p.updated_at
+```
+
+Trường được extract: `reference`, `order_id`, `tenant_id`, `machine_id`,
+`slot_id`, `product_id`, `amount`, `currency`, `status`, `created_at`,
+`paid_at`, `updated_at`; `updated_at_watermark` là trường nội bộ. `MIN(product_id)`
+giữ quy tắc một transaction cho mỗi payment, giống projection cũ. `order_id`
+được cast sang chuỗi và `amount` sang `DECIMAL(15,2)` để khớp Reporting schema;
+tenant/machine/slot giữ quy tắc chỉ nhận ID số, nếu không thì `NULL`. Currency
+và status được trim/uppercase theo projection cũ.
+
+Watermark lấy thời gian microsecond từ `payments.updated_at`, nối với
+`payments.reference` để sắp thứ tự ổn định khi nhiều payments có cùng
+timestamp. NiFi lưu giá trị maximum trong Processor state; lần đầu đọc từ đầu.
+Nguồn lỗi kết nối được QueryDatabaseTableRecord log/yield và không có
+`failure` relationship; nhánh `Save-ETL-Errors` nhận lỗi từ Load (`failure` /
+`retry`), không phải lỗi polling nguồn. Lỗi Load được giữ dưới dạng FlowFile
+để xem xét/replay thủ công; cấu hình hiện tại không tự replay các file đó.
+
+`Reporting transactions` có `reference VARCHAR(100)`, `order_id VARCHAR(100)`,
+tenant/machine/slot `VARCHAR(100)`, `product_id BIGINT`, `amount DECIMAL(15,2)`,
+currency `VARCHAR(10)`, status `VARCHAR(30)`, `created_at DATETIME`, và
+`paid_at DATETIME`. Đích không có `updated_at`, vì vậy field này chỉ phục vụ
+watermark; `PutDatabaseRecord` bỏ các field không có cột đích. Cập nhật state,
+chi tiết SQL, connector và kết quả ở trên được kiểm tra từ repository; chưa
+được thực thi/xác minh bằng NiFi runtime.
+
+Các mục tiếp theo là ghi nhận lịch sử của Task 9, không phải trạng thái live
+hiện tại. Chúng được giữ để bảo toàn bằng chứng/diễn tiến cũ; khi mâu thuẫn,
+ưu tiên cấu hình nguồn tại `infra/nifi/provision-payment-reporting.ps1` và
+mục hiện hành ở trên.
+
+## 3. Môi trường NiFi hiện có (ghi nhận lịch sử)
 
 | Thành phần | Thông tin | Trạng thái bằng chứng |
 |---|---|---|

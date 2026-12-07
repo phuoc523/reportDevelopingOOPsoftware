@@ -56,10 +56,10 @@ class PaymentControllerTest {
 
     @BeforeEach
     void clearRepositories() {
+        transactionReviewRepository.deleteAll();
+        dispensingRepository.deleteAll();
         paymentRepository.deleteAll();
         orderRepository.deleteAll();
-        dispensingRepository.deleteAll();
-        transactionReviewRepository.deleteAll();
     }
 
     @Test
