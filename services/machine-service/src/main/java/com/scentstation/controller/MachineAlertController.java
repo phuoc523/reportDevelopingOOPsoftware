@@ -48,8 +48,8 @@ public class MachineAlertController {
             @RequestParam(required = false) MachineAlertStatus status,
             @RequestParam(required = false) MachineAlertSeverity severity) {
         var actor = authorization.require(actors.principal(), MachineAuthorization.ALERT_READ);
-        authorization.requireTenant(actor, tenantId);
-        return alerts.list(tenantId, status, severity).stream()
+        String normalizedTenantId = authorization.requireTenant(actor, tenantId);
+        return alerts.list(normalizedTenantId, status, severity).stream()
             .filter(alert -> {
                 try {
                     authorization.requireAlert(actor, alert, MachineAuthorization.ALERT_READ);
@@ -64,8 +64,8 @@ public class MachineAlertController {
     @GetMapping("/{alertId}")
     public MachineAlertResponse get(@PathVariable Long alertId, @RequestParam String tenantId) {
         var actor = authorization.require(actors.principal(), MachineAuthorization.ALERT_READ);
-        authorization.requireTenant(actor, tenantId);
-        MachineAlert alert = alerts.get(alertId, tenantId);
+        String normalizedTenantId = authorization.requireTenant(actor, tenantId);
+        MachineAlert alert = alerts.get(alertId, normalizedTenantId);
         authorization.requireAlert(actor, alert, MachineAuthorization.ALERT_READ);
         return new MachineAlertResponse(alert);
     }
@@ -74,10 +74,10 @@ public class MachineAlertController {
     public MachineAlertResponse acknowledge(@PathVariable Long alertId,
             @RequestParam String tenantId, @Valid @RequestBody AlertActionRequest request) {
         var actor = actors.principal();
-        authorization.requireTenant(actor, tenantId);
-        MachineAlert alert = alerts.get(alertId, tenantId);
+        String normalizedTenantId = authorization.requireTenant(actor, tenantId);
+        MachineAlert alert = alerts.get(alertId, normalizedTenantId);
         requireAlertAction(actor, alert, true);
-        return new MachineAlertResponse(alerts.acknowledge(alertId, tenantId, actor.id().toString()));
+        return new MachineAlertResponse(alerts.acknowledge(alertId, normalizedTenantId, actor.id().toString()));
     }
 
     @PostMapping("/{alertId}/assign")
@@ -85,19 +85,19 @@ public class MachineAlertController {
             @RequestParam String tenantId, @Valid @RequestBody AlertActionRequest request) {
         var actor = actors.principal();
         authorization.require(actor, MachineAuthorization.ALERT_MANAGE);
-        authorization.requireTenant(actor, tenantId);
-        authorization.requireAlert(actor, alerts.get(alertId, tenantId), MachineAuthorization.ALERT_MANAGE);
-        return new MachineAlertResponse(alerts.assign(alertId, tenantId, request.getAssigneeId()));
+        String normalizedTenantId = authorization.requireTenant(actor, tenantId);
+        authorization.requireAlert(actor, alerts.get(alertId, normalizedTenantId), MachineAuthorization.ALERT_MANAGE);
+        return new MachineAlertResponse(alerts.assign(alertId, normalizedTenantId, request.getAssigneeId()));
     }
 
     @PostMapping("/{alertId}/resolve")
     public MachineAlertResponse resolve(@PathVariable Long alertId,
             @RequestParam String tenantId, @Valid @RequestBody AlertActionRequest request) {
         var actor = actors.principal();
-        authorization.requireTenant(actor, tenantId);
-        MachineAlert alert = alerts.get(alertId, tenantId);
+        String normalizedTenantId = authorization.requireTenant(actor, tenantId);
+        MachineAlert alert = alerts.get(alertId, normalizedTenantId);
         requireAlertAction(actor, alert, true);
-        return new MachineAlertResponse(alerts.resolve(alertId, tenantId,
+        return new MachineAlertResponse(alerts.resolve(alertId, normalizedTenantId,
             actor.id().toString(), request.getNotes()));
     }
 
@@ -126,9 +126,9 @@ public class MachineAlertController {
             @RequestParam String tenantId, @Valid @RequestBody AlertActionRequest request) {
         var actor = actors.principal();
         authorization.require(actor, MachineAuthorization.ALERT_MANAGE);
-        authorization.requireTenant(actor, tenantId);
-        authorization.requireAlert(actor, alerts.get(alertId, tenantId), MachineAuthorization.ALERT_MANAGE);
-        return new MachineAlertResponse(alerts.reopen(alertId, tenantId, request.getNotes()));
+        String normalizedTenantId = authorization.requireTenant(actor, tenantId);
+        authorization.requireAlert(actor, alerts.get(alertId, normalizedTenantId), MachineAuthorization.ALERT_MANAGE);
+        return new MachineAlertResponse(alerts.reopen(alertId, normalizedTenantId, request.getNotes()));
     }
 
     @PostMapping("/integration/low-stock")

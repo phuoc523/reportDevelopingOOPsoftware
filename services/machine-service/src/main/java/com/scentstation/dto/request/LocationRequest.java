@@ -2,14 +2,18 @@ package com.scentstation.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 public class LocationRequest {
     @NotBlank
     @Size(max = 100)
+    @Schema(description = "Location identifier; use the same value when registering a machine.", example = "LOC-DEMO-006")
     private String locationId;
 
     @NotBlank
     @Size(max = 100)
+    @Schema(description = "Positive numeric tenant ID from Identity; leading zeros are accepted (001 is 1).",
+            example = "001")
     private String tenantId;
 
     @NotBlank

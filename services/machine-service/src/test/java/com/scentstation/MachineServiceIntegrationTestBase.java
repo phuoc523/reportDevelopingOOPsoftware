@@ -4,6 +4,7 @@ import com.scentstation.repository.AlertHandoffOutboxRepository;
 import com.scentstation.repository.LocationRepository;
 import com.scentstation.repository.MachineAlertRepository;
 import com.scentstation.repository.MachineCommandRepository;
+import com.scentstation.repository.MachineDeviceEventRepository;
 import com.scentstation.repository.MachineHistoryRepository;
 import com.scentstation.repository.MachineRepository;
 import com.scentstation.repository.MachineSlotRepository;
@@ -59,6 +60,9 @@ abstract class MachineServiceIntegrationTestBase {
     private MachineTelemetryLatestRepository telemetryRepository;
 
     @Autowired
+    private MachineDeviceEventRepository deviceEventRepository;
+
+    @Autowired
     protected MachineRepository machineRepository;
 
     @Autowired
@@ -87,6 +91,7 @@ abstract class MachineServiceIntegrationTestBase {
         alertRepository.deleteAllInBatch();
         historyRepository.deleteAllInBatch();
         telemetryRepository.deleteAllInBatch();
+        deviceEventRepository.deleteAllInBatch();
         slotRepository.deleteAllInBatch();
         machineRepository.deleteAllInBatch();
         locationRepository.deleteAllInBatch();

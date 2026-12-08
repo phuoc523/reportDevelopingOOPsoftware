@@ -31,6 +31,43 @@ class MachineSecurityIntegrationTest extends MachineServiceIntegrationTestBase {
     }
 
     @Test
+    void locationCreationWithoutBearerIsUnauthorized() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-Test-No-Authorization", "true");
+        Map<String, Object> request = Map.of(
+            "locationId", "LOC-DEMO-006",
+            "tenantId", "6",
+            "name", "ScentStation Demo Store 06",
+            "address", "Vinh Long"
+        );
+        assertEquals(HttpStatus.UNAUTHORIZED, exchange("/api/locations", HttpMethod.POST,
+            headers, request).getStatusCode());
+    }
+
+    @Test
+    void localSwaggerAuthBypassIsNotEnabledInTestProfile() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-Test-No-Authorization", "true");
+        assertEquals(HttpStatus.UNAUTHORIZED, exchange("/api/machines", HttpMethod.GET,
+            headers, null).getStatusCode());
+    }
+
+    @Test
+    void machineSearchAcceptsZeroPaddedTenantIdWithoutCrossTenantResults() {
+        String locationId = uniqueId("location");
+        assertEquals(HttpStatus.CREATED, createLocation(locationId, "001").getStatusCode());
+        assertEquals(HttpStatus.CREATED, postJson("/api/machines",
+            machineRequest("001", locationId)).getStatusCode());
+
+        ResponseEntity<List<Map<String, Object>>> response =
+            getJsonList("/api/machines?tenantId=001");
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(1, requireListBody(response).size());
+        assertEquals("1", requireListBody(response).getFirst().get("tenantId"));
+    }
+
+    @Test
     void invalidBearerIsUnauthorized() {
         when(identity.introspect("invalid")).thenThrow(
             new ResponseStatusException(HttpStatus.UNAUTHORIZED, "revoked"));
@@ -193,7 +230,7 @@ class MachineSecurityIntegrationTest extends MachineServiceIntegrationTestBase {
     void malformedTenantAndMachineIdentifiersAreRejected() {
         stub("configure", principal(1, Set.of("MACHINE_CONFIGURE"), Set.of(), Set.of(), "ADMIN"));
         assertEquals(HttpStatus.BAD_REQUEST, exchange("/api/machines", HttpMethod.POST,
-            bearer("configure"), machineRequest("001", "1")).getStatusCode());
+            bearer("configure"), machineRequest("000", "1")).getStatusCode());
 
         stub("read", principal(1, Set.of("MACHINE_READ"), Set.of(), Set.of(), "ADMIN"));
         assertEquals(HttpStatus.BAD_REQUEST, get("/api/machines/-1", "read").getStatusCode());

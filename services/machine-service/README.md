@@ -92,6 +92,22 @@ MACHINE_GATEWAY_ENFORCE_TENANT_HEADER=true
 When operation-service URL is configured, slot creation/update validates both product and cartridge references against it. Dispense and internal low-stock endpoints require `X-Internal-Service-Key`. Tenant-aware Gateway mutations require `X-Tenant-Id`. Escalated and CRITICAL alerts are handed off after transaction commit.
 
 Machine/Slot/Alert OpenAPI is available at `/v3/api-docs` and Swagger UI at `/swagger-ui/index.html`.
+Machine API operations require a Bearer JWT by default. In shared or deployed
+environments, use Swagger **Authorize** with the token returned by
+`POST /api/auth/login` (through the API Gateway). The root
+`docker-compose.override.yml` enables a local-only platform test actor with
+machine read/configure permissions, so local Swagger/API requests can be tested
+without manually entering a token. The bypass requires both the
+`local` profile and `MACHINE_LOCAL_SWAGGER_AUTH_ENABLED=true`; it is disabled by default and must
+not be enabled in shared or deployed environments. Creating locations or
+machines still requires `MACHINE_CONFIGURE` and access to the requested
+tenant/location. Missing or invalid tokens return `401` outside that local
+configuration; valid tokens without the required permission or scope return
+`403`.
+
+Tenant IDs are positive numeric Identity IDs. Leading zeros are accepted and
+normalized (`001` is the same tenant as `1`); list/search operations remain
+scoped to that tenant and do not return machines from other tenants.
 
 ## Tests
 

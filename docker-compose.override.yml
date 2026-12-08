@@ -80,6 +80,9 @@ services:
       - "127.0.0.1:8083:8083"
   machine-service:
     <<: *java-limits
+    environment:
+      SPRING_PROFILES_ACTIVE: "local"
+      MACHINE_LOCAL_SWAGGER_AUTH_ENABLED: "true"
     ports:
       - "127.0.0.1:8084:8084"
   operation-service:

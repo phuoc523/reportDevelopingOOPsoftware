@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
 import java.time.LocalTime;
@@ -29,10 +30,13 @@ public final class MachineRequests {
 
         @NotBlank
         @Size(max = 100)
+        @Schema(description = "Positive numeric tenant ID from Identity; leading zeros are accepted (001 is 1).",
+                example = "001")
         private String tenantId;
 
         @NotBlank
         @Size(max = 100)
+        @Schema(description = "Location identifier previously created in Machine Service.", example = "LOC-DEMO-006")
         private String locationId;
 
         @NotBlank

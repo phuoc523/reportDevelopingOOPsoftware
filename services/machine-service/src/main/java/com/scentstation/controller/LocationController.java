@@ -41,11 +41,11 @@ public class LocationController {
     @ResponseStatus(HttpStatus.CREATED)
     public LocationResponse create(@Valid @RequestBody LocationRequest request) {
         var actor = authorization.require(actors.principal(), MachineAuthorization.MACHINE_CONFIGURE);
-        authorization.requireTenant(actor, request.getTenantId());
+        String tenantId = authorization.requireTenant(actor, request.getTenantId());
         authorization.requireLocation(actor, request.getLocationId());
         return locationService.create(
             required(request.getLocationId(), "locationId"),
-            required(request.getTenantId(), "tenantId"),
+            tenantId,
             required(request.getName(), "name"),
             request.getAddress()
         );
@@ -54,8 +54,8 @@ public class LocationController {
     @GetMapping
     public List<LocationResponse> list(@RequestParam String tenantId) {
         var actor = authorization.require(actors.principal(), MachineAuthorization.MACHINE_READ);
-        authorization.requireTenant(actor, tenantId);
-        return locationService.list(tenantId).stream().filter(location -> {
+        String normalizedTenantId = authorization.requireTenant(actor, tenantId);
+        return locationService.list(normalizedTenantId).stream().filter(location -> {
             try {
                 authorization.requireLocation(actor, location.getLocationId());
                 return true;
@@ -90,11 +90,11 @@ public class LocationController {
         var actor = authorization.require(actors.principal(), MachineAuthorization.MACHINE_CONFIGURE);
         LocationResponse location = locationService.get(locationId);
         authorization.requireTenant(actor, location.getTenantId());
-        authorization.requireTenant(actor, request.getTenantId());
+        String tenantId = authorization.requireTenant(actor, request.getTenantId());
         authorization.requireLocation(actor, locationId);
         return locationService.update(
             locationId, required(request.getLocationId(), "locationId"),
-            required(request.getTenantId(), "tenantId"),
+            tenantId,
             required(request.getName(), "name"), request.getAddress()
         );
     }
