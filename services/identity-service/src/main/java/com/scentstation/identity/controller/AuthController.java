@@ -1,16 +1,16 @@
 package com.scentstation.identity.controller;
 
-import com.scentstation.identity.dto.AuthResponse;
-import com.scentstation.identity.dto.ChangePasswordRequest;
-import com.scentstation.identity.dto.ChangeUsernameRequest;
-import com.scentstation.identity.dto.LoginRequest;
-import com.scentstation.identity.dto.PublicTenantSummary;
-import com.scentstation.identity.dto.RegisterRequest;
-import com.scentstation.identity.dto.StaffRegisterRequest;
-import com.scentstation.identity.dto.StaffRegisterResponse;
-import com.scentstation.identity.dto.StaffRoleRequest;
-import com.scentstation.identity.rbac.AccessPolicy;
-import com.scentstation.identity.rbac.AccountPrincipal;
+import com.scentstation.identity.dto.response.AuthResponse;
+import com.scentstation.identity.dto.request.ChangePasswordRequest;
+import com.scentstation.identity.dto.request.ChangeUsernameRequest;
+import com.scentstation.identity.dto.request.LoginRequest;
+import com.scentstation.identity.dto.response.PublicTenantSummary;
+import com.scentstation.identity.dto.request.RegisterRequest;
+import com.scentstation.identity.dto.request.StaffRegisterRequest;
+import com.scentstation.identity.dto.response.StaffRegisterResponse;
+import com.scentstation.identity.dto.request.StaffRoleRequest;
+import com.scentstation.identity.security.rbac.AccessPolicy;
+import com.scentstation.identity.security.rbac.AccountPrincipal;
 import com.scentstation.identity.service.AuthService;
 import jakarta.validation.Valid;
 import java.util.List;

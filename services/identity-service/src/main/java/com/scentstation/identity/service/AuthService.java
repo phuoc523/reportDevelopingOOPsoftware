@@ -1,22 +1,25 @@
 package com.scentstation.identity.service;
 
-import com.scentstation.identity.audit.AuditService;
-import com.scentstation.identity.dto.AuthResponse;
-import com.scentstation.identity.dto.ChangePasswordRequest;
-import com.scentstation.identity.dto.ChangeUsernameRequest;
-import com.scentstation.identity.dto.LoginRequest;
-import com.scentstation.identity.dto.PublicTenantSummary;
-import com.scentstation.identity.dto.RegisterRequest;
-import com.scentstation.identity.dto.StaffRegisterRequest;
-import com.scentstation.identity.dto.StaffRegisterResponse;
-import com.scentstation.identity.dto.StaffRoleRequest;
+import com.scentstation.identity.security.PasswordInput;
+
+import com.scentstation.identity.security.LoginAttemptSecurity;
+import com.scentstation.identity.security.jwt.JwtService;
+
+import com.scentstation.identity.dto.response.AuthResponse;
+import com.scentstation.identity.dto.request.ChangePasswordRequest;
+import com.scentstation.identity.dto.request.ChangeUsernameRequest;
+import com.scentstation.identity.dto.request.LoginRequest;
+import com.scentstation.identity.dto.response.PublicTenantSummary;
+import com.scentstation.identity.dto.request.RegisterRequest;
+import com.scentstation.identity.dto.request.StaffRegisterRequest;
+import com.scentstation.identity.dto.response.StaffRegisterResponse;
+import com.scentstation.identity.dto.request.StaffRoleRequest;
 import com.scentstation.identity.entity.Role;
 import com.scentstation.identity.entity.User;
 import com.scentstation.identity.repository.UserRepository;
-import com.scentstation.identity.rbac.AccessPolicy;
-import com.scentstation.identity.rbac.RolePermissions;
-import com.scentstation.identity.tenant.Tenant;
-import com.scentstation.identity.tenant.TenantRepository;
+import com.scentstation.identity.security.rbac.AccessPolicy;
+import com.scentstation.identity.entity.Tenant;
+import com.scentstation.identity.repository.TenantRepository;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import java.util.EnumSet;
@@ -74,7 +77,7 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Tên đăng nhập đã tồn tại.");
         if (users.existsByEmail(email))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email đã tồn tại.");
-        User user = new User(username, email, passwordEncoder.encode(request.password()),
+        User user = new User(username, email, PasswordInput.encode(passwordEncoder, request.password()),
             request.fullName().trim(), request.requestedRole());
         user.setRoles(Set.of(request.requestedRole()));
         user.setTenantId(request.tenantId());
@@ -100,9 +103,8 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Tên đăng nhập đã tồn tại.");
         if (users.existsByEmail(email))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email đã tồn tại.");
-        User user = new User(username, email, passwordEncoder.encode(request.password()),
-            request.fullName().trim(), Role.STAFF);
-        user.setRoles(Set.of(Role.STAFF));
+        User user = new User(username, email, PasswordInput.encode(passwordEncoder, request.password()),
+            request.fullName().trim(), null);
         user.setActive(true);
         user.setLocked(false);
         user.setPendingApproval(false);
@@ -123,12 +125,13 @@ public class AuthService {
             new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid session"));
         if (!user.isActive() || user.isLocked() || user.isPendingApproval()
             || user.getTenantId() != null
-            || !RolePermissions.effectiveRoles(user.getRoles(), user.getRole()).equals(Set.of(Role.STAFF))) {
+            || !user.getRoles().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Only unassigned staff may request a role");
         }
         requireActiveTenant(request.tenantId());
         user.setTenantId(request.tenantId());
+        user.setPermissionGrants(Set.of());
         user.setRoles(Set.of(request.requestedRole()));
         user.setPendingApproval(true);
         users.save(user);
@@ -173,7 +176,7 @@ public class AuthService {
         if (!passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mật khẩu hiện tại không đúng.");
         }
-        user.setPassword(passwordEncoder.encode(request.newPassword()));
+        user.setPassword(PasswordInput.encode(passwordEncoder, request.newPassword()));
         users.save(user);
         audit.record(actor.id(), actor.tenantId(), "PASSWORD_CHANGED_SELF", "USER",
             actor.id().toString(), null, "bcrypt-hash-updated");
@@ -188,9 +191,11 @@ public class AuthService {
         if (users.existsByEmail(email))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already exists");
         // Public registration always creates a customer with no elevated tenant role.
-        User user = new User(username, email, passwordEncoder.encode(request.password()),
+        User user = new User(username, email, PasswordInput.encode(passwordEncoder, request.password()),
             request.fullName().trim(), Role.CUSTOMER);
         users.save(user);
+        audit.record(user.getId(), null, "CUSTOMER_REGISTERED", "USER",
+            String.valueOf(user.getId()), null, "CUSTOMER");
         return response(user);
     }
 
@@ -229,7 +234,7 @@ public class AuthService {
 
     private AuthResponse response(User user) {
         return new AuthResponse(jwtService.generateToken(user), "Bearer", user.getId(),
-            user.getUsername(), (user.isPendingApproval() ? Role.STAFF : user.getRole()).name());
+            user.getUsername(), user.compatibilityRole(), user.effectiveRoles(), user.status(), user.getTenantId());
     }
 
     private void requireActiveTenant(Long tenantId) {

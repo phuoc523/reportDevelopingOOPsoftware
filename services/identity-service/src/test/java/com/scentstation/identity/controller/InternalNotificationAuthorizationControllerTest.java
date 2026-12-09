@@ -2,9 +2,9 @@ package com.scentstation.identity.controller;
 
 import com.scentstation.identity.entity.Role;
 import com.scentstation.identity.entity.User;
-import com.scentstation.identity.rbac.AccessPolicy;
-import com.scentstation.identity.rbac.AccountPrincipal;
-import com.scentstation.identity.rbac.Permission;
+import com.scentstation.identity.security.rbac.AccessPolicy;
+import com.scentstation.identity.security.rbac.AccountPrincipal;
+import com.scentstation.identity.security.rbac.Permission;
 import com.scentstation.identity.repository.UserRepository;
 import java.util.List;
 import java.util.Set;

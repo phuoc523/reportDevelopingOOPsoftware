@@ -1,0 +1,220 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" compressed="false">
+  <diagram id="IDENTITY-ERD" name="Identity Service | Physical ERD">
+    <mxGraphModel grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1330" pageHeight="835" dx="1330" dy="835">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Identity Service | Physical ERD" vertex="1" parent="1" style="text;html=0;align=left;fontSize=36;fontStyle=1;fontColor=#16263d;">
+          <mxGeometry x="42" y="23" width="1246" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="MySQL 8.4 fixture DDL   /   7 tables   /   4 physical foreign keys" vertex="1" parent="1" style="text;html=0;align=left;fontSize=17;fontColor=#405675;">
+          <mxGeometry x="44" y="78" width="1242" height="35" as="geometry" />
+        </mxCell>
+        <mxCell id="tenant" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="42" y="148" width="345" height="269" as="geometry" />
+        </mxCell>
+        <mxCell id="tenant-header" value="brand_tenants" vertex="1" parent="tenant" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#316762;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="345" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="tenant-r0" value="id   BIGINT, PK" vertex="1" parent="tenant" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="tenant-r1" value="code   VARCHAR(64), UK" vertex="1" parent="tenant" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="tenant-r2" value="contact_email   VARCHAR(160), NULL" vertex="1" parent="tenant" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="94" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="tenant-r3" value="contact_phone   VARCHAR(40), NULL" vertex="1" parent="tenant" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="117" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="tenant-r4" value="description   VARCHAR(2000), NULL" vertex="1" parent="tenant" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="140" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="tenant-r5" value="kiosk_content   VARCHAR(3000), NULL" vertex="1" parent="tenant" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="163" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="tenant-r6" value="logo_url   VARCHAR(1024), NULL" vertex="1" parent="tenant" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="186" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="tenant-r7" value="name   VARCHAR(160)" vertex="1" parent="tenant" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="209" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="tenant-r8" value="status   ENUM" vertex="1" parent="tenant" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="232" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="users" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="474" y="148" width="345" height="315" as="geometry" />
+        </mxCell>
+        <mxCell id="users-header" value="users" vertex="1" parent="users" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#214d75;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="345" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="users-r0" value="id   BIGINT, PK" vertex="1" parent="users" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="users-r1" value="active   BIT(1)" vertex="1" parent="users" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="users-r2" value="email   VARCHAR(160), UK" vertex="1" parent="users" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="94" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="users-r3" value="full_name   VARCHAR(120)" vertex="1" parent="users" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="117" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="users-r4" value="role   ENUM" vertex="1" parent="users" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="140" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="users-r5" value="locked   BIT(1)" vertex="1" parent="users" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="163" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="users-r6" value="password   VARCHAR(255)" vertex="1" parent="users" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="186" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="users-r7" value="pending_approval   BIT(1)" vertex="1" parent="users" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="209" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="users-r8" value="tenant_id   BIGINT, NULL" vertex="1" parent="users" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="232" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="users-r9" value="token_version   BIGINT" vertex="1" parent="users" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="255" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="users-r10" value="username   VARCHAR(80), UK" vertex="1" parent="users" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="278" width="321" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="audit" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="939" y="148" width="346" height="315" as="geometry" />
+        </mxCell>
+        <mxCell id="audit-header" value="identity_audit_events" vertex="1" parent="audit" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#53698b;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="346" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="audit-r0" value="id   BIGINT, PK" vertex="1" parent="audit" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="322" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="audit-r1" value="action   VARCHAR(80)" vertex="1" parent="audit" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="322" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="audit-r2" value="actor_id   BIGINT, NULL" vertex="1" parent="audit" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="94" width="322" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="audit-r3" value="after_state   VARCHAR(1000), NULL" vertex="1" parent="audit" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="117" width="322" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="audit-r4" value="before_state   VARCHAR(1000), NULL" vertex="1" parent="audit" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="140" width="322" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="audit-r5" value="occurred_at   DATETIME(6)" vertex="1" parent="audit" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="163" width="322" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="audit-r6" value="outcome   VARCHAR(20)" vertex="1" parent="audit" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="186" width="322" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="audit-r7" value="target_id   VARCHAR(160), NULL" vertex="1" parent="audit" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="209" width="322" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="audit-r8" value="target_type   VARCHAR(80)" vertex="1" parent="audit" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="232" width="322" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="audit-r9" value="tenant_id   BIGINT, NULL" vertex="1" parent="audit" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="255" width="322" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="audit-r10" value="INDEX (tenant_id, occurred_at)" vertex="1" parent="audit" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="278" width="322" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="roles" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="42" y="596" width="278" height="108" as="geometry" />
+        </mxCell>
+        <mxCell id="roles-header" value="user_roles" vertex="1" parent="roles" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#214d75;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="278" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="roles-r0" value="user_id   BIGINT, PK, FK" vertex="1" parent="roles" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="254" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="roles-r1" value="role_name   ENUM, PK" vertex="1" parent="roles" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="254" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="grants" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="359" y="596" width="278" height="108" as="geometry" />
+        </mxCell>
+        <mxCell id="grants-header" value="user_permission_grants" vertex="1" parent="grants" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#214d75;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="278" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="grants-r0" value="user_id   BIGINT, PK, FK" vertex="1" parent="grants" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="254" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="grants-r1" value="permission_name   ENUM, PK" vertex="1" parent="grants" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="254" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="locations" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="676" y="596" width="278" height="108" as="geometry" />
+        </mxCell>
+        <mxCell id="locations-header" value="user_location_scopes" vertex="1" parent="locations" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#214d75;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="278" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="locations-r0" value="user_id   BIGINT, PK, FK" vertex="1" parent="locations" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="254" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="locations-r1" value="location_id   BIGINT, PK" vertex="1" parent="locations" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="254" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="machines" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="993" y="596" width="292" height="108" as="geometry" />
+        </mxCell>
+        <mxCell id="machines-header" value="user_machine_scopes" vertex="1" parent="machines" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#214d75;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="292" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="machines-r0" value="user_id   BIGINT, PK, FK" vertex="1" parent="machines" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="268" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="machines-r1" value="machine_id   BIGINT, PK" vertex="1" parent="machines" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="268" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="edge0" value="0..1 : 0..*" edge="1" parent="1" source="tenant" target="users" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeWidth=2;fontSize=13;labelBackgroundColor=#f3f6fb;strokeColor=#785397;dashed=1;exitX=1.0;exitY=0.1895910780669145;entryX=0.0;entryY=0.1619047619047619;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge1" value="1 : 0..*" edge="1" parent="1" source="users" target="roles" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeWidth=2;fontSize=13;labelBackgroundColor=#f3f6fb;strokeColor=#466b91;dashed=0;exitX=0.16231884057971013;exitY=1.0;entryX=0.49640287769784175;entryY=0.0;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="530" y="509" />
+              <mxPoint x="180" y="509" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge2" value="1 : 0..*" edge="1" parent="1" source="users" target="grants" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeWidth=2;fontSize=13;labelBackgroundColor=#f3f6fb;strokeColor=#466b91;dashed=0;exitX=0.3739130434782609;exitY=1.0;entryX=0.5071942446043165;entryY=0.0;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="603" y="532" />
+              <mxPoint x="500" y="532" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge3" value="1 : 0..*" edge="1" parent="1" source="users" target="locations" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeWidth=2;fontSize=13;labelBackgroundColor=#f3f6fb;strokeColor=#466b91;dashed=0;exitX=0.5855072463768116;exitY=1.0;entryX=0.5035971223021583;entryY=0.0;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="676" y="532" />
+              <mxPoint x="816" y="532" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge4" value="1 : 0..*" edge="1" parent="1" source="users" target="machines" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeWidth=2;fontSize=13;labelBackgroundColor=#f3f6fb;strokeColor=#466b91;dashed=0;exitX=0.8028985507246377;exitY=1.0;entryX=0.4931506849315068;entryY=0.0;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="751" y="509" />
+              <mxPoint x="1137" y="509" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="foot0" value="Solid connectors show physical foreign keys. The dotted tenant_id mapping is logical and nullable." vertex="1" parent="1" style="text;html=0;align=left;fontSize=16;fontColor=#405675;">
+          <mxGeometry x="44" y="734" width="1242" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="foot1" value="Location and machine identifiers reference external domains. Audit actor_id and tenant_id are historical identifiers." vertex="1" parent="1" style="text;html=0;align=left;fontSize=16;fontColor=#405675;">
+          <mxGeometry x="44" y="758" width="1242" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="foot2" value="Full SQL types, enum domains and constraint names are recorded in DATABASE-MIGRATION-VERIFICATION.md." vertex="1" parent="1" style="text;html=0;align=left;fontSize=16;fontColor=#405675;">
+          <mxGeometry x="44" y="782" width="1242" height="24" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -41,6 +41,8 @@ services:
     ports:
       - "127.0.0.1:${API_GATEWAY_PORT:-8080}:8080"
     environment:
+      TV1_DOCS_USERNAME: "${TV1_DOCS_USERNAME:-}"
+      TV1_DOCS_PASSWORD_HASH: "${TV1_DOCS_PASSWORD_HASH:-}"
       REDIS_HOST: redis
       REDIS_PORT: "${REDIS_PORT:-6379}"
       REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
@@ -98,6 +100,8 @@ services:
       args:
         SERVICE: identity-service
     environment:
+      TV1_DOCS_USERNAME: "${TV1_DOCS_USERNAME:-}"
+      TV1_DOCS_PASSWORD_HASH: "${TV1_DOCS_PASSWORD_HASH:-}"
       REDIS_HOST: redis
       REDIS_PORT: "${REDIS_PORT:-6379}"
       REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
@@ -702,7 +706,10 @@ services:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
+      - tv1-prometheus-secrets:/run/scentstation-secrets:ro
     depends_on:
+      alertmanager-secret-init:
+        condition: service_completed_successfully
       alertmanager:
         condition: service_started
     restart: unless-stopped
@@ -718,9 +725,13 @@ services:
         umask 077;
         printf '%s' "$$INTERNAL_SERVICE_KEY" > /run/scentstation-secrets/internal-service-key;
         chown 65534:65534 /run/scentstation-secrets/internal-service-key;
-        chmod 0400 /run/scentstation-secrets/internal-service-key
+        chmod 0400 /run/scentstation-secrets/internal-service-key;
+        printf 'scentstation:tv1:prometheus:%s' "$$INTERNAL_SERVICE_KEY" | sha256sum | cut -d ' ' -f 1 | tr -d '\n' > /run/tv1-prometheus-secrets/tv1-prometheus-token;
+        chown 65534:65534 /run/tv1-prometheus-secrets/tv1-prometheus-token;
+        chmod 0400 /run/tv1-prometheus-secrets/tv1-prometheus-token
     volumes:
       - alertmanager-secrets:/run/scentstation-secrets
+      - tv1-prometheus-secrets:/run/tv1-prometheus-secrets
     restart: "no"
 
   alertmanager:
@@ -780,6 +791,7 @@ volumes:
   grafana-data:
   alertmanager-data:
   alertmanager-secrets:
+  tv1-prometheus-secrets:
 
 networks:
   default:

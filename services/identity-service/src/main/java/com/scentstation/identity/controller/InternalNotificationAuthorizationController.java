@@ -2,10 +2,10 @@ package com.scentstation.identity.controller;
 
 import com.scentstation.identity.entity.Role;
 import com.scentstation.identity.entity.User;
-import com.scentstation.identity.rbac.AccessPolicy;
-import com.scentstation.identity.rbac.AccountPrincipal;
-import com.scentstation.identity.rbac.Permission;
-import com.scentstation.identity.rbac.RolePermissions;
+import com.scentstation.identity.security.rbac.AccessPolicy;
+import com.scentstation.identity.security.rbac.AccountPrincipal;
+import com.scentstation.identity.security.rbac.Permission;
+import com.scentstation.identity.security.rbac.RolePermissions;
 import com.scentstation.identity.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

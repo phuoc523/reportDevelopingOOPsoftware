@@ -1,13 +1,21 @@
 package com.scentstation.gateway;
 
+import com.scentstation.gateway.filter.GatewayRateLimitFilter;
+import com.scentstation.gateway.security.RateLimitIdentityResolver;
+import com.scentstation.gateway.store.GatewayRateLimitStore;
+import com.scentstation.gateway.store.RedisGatewayRateLimitStore;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
@@ -110,6 +118,27 @@ class GatewayRateLimitFilterTest {
         }).block();
 
         assertTrue(forwarded.get());
+    }
+
+    @Test
+    void rejectsWindowsBelowRedisMillisecondPrecision() {
+        assertThrows(IllegalArgumentException.class, () -> new GatewayRateLimitFilter(
+                exchange -> Mono.just("identity:12:8"),
+                (key, window) -> Mono.just(1L),
+                true,
+                2,
+                Duration.ofNanos(999_999)
+        ));
+    }
+
+    @Test
+    void redisStoreRejectsSubMillisecondWindowBeforeAccessingRedis() {
+        var redis = mock(ReactiveStringRedisTemplate.class);
+        var store = new RedisGatewayRateLimitStore(redis);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> store.increment("test-key", Duration.ofNanos(999_999)).block());
+        verifyNoInteractions(redis);
     }
 
     @Test

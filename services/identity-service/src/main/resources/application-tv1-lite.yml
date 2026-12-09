@@ -1,0 +1,41 @@
+# TV1 Ultra Lite local profile for Identity Service.
+# Activated ONLY when --spring.profiles.active=tv1-lite is explicitly passed.
+server:
+  address: 127.0.0.1
+  tomcat:
+    threads:
+      max: 24
+      min-spare: 4
+    accept-count: 32
+    max-connections: 128
+
+spring:
+  jmx:
+    enabled: false
+  data:
+    redis:
+      repositories:
+        enabled: false
+  datasource:
+    hikari:
+      pool-name: tv1-lite-hikari
+      maximum-pool-size: 4
+      minimum-idle: 1
+      idle-timeout: 120000
+      max-lifetime: 600000
+      connection-timeout: 5000
+  jpa:
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc:
+          batch_size: 20
+        order_inserts: true
+        order_updates: true
+
+management:
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: false

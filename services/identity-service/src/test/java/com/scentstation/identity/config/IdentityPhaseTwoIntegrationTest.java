@@ -1,26 +1,28 @@
 package com.scentstation.identity.config;
 
+import com.scentstation.identity.security.jwt.JwtAuthenticationFilter;
+
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import com.scentstation.identity.account.AccountAdminService;
-import com.scentstation.identity.account.AdminUserController;
-import com.scentstation.identity.audit.AuditController;
-import com.scentstation.identity.audit.AuditRepository;
-import com.scentstation.identity.audit.AuditService;
+import com.scentstation.identity.service.AccountAdminService;
+import com.scentstation.identity.controller.AdminUserController;
+import com.scentstation.identity.controller.AuditController;
+import com.scentstation.identity.repository.AuditRepository;
+import com.scentstation.identity.service.AuditService;
 import com.scentstation.identity.controller.AuthController;
 import com.scentstation.identity.entity.Role;
 import com.scentstation.identity.entity.User;
-import com.scentstation.identity.rbac.AccessPolicy;
+import com.scentstation.identity.security.rbac.AccessPolicy;
 import com.scentstation.identity.repository.UserRepository;
 import com.scentstation.identity.service.AuthService;
-import com.scentstation.identity.service.JwtService;
-import com.scentstation.identity.service.LoginAttemptSecurity;
-import com.scentstation.identity.tenant.Tenant;
-import com.scentstation.identity.tenant.TenantRepository;
-import com.scentstation.identity.tenant.TenantService;
+import com.scentstation.identity.security.jwt.JwtService;
+import com.scentstation.identity.security.LoginAttemptSecurity;
+import com.scentstation.identity.entity.Tenant;
+import com.scentstation.identity.repository.TenantRepository;
+import com.scentstation.identity.service.TenantService;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;

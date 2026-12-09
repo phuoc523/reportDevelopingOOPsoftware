@@ -1,0 +1,29 @@
+# TV1 Ultra Lite local profile for API Gateway.
+# Activated ONLY when --spring.profiles.active=tv1-lite is explicitly passed.
+server:
+  address: 127.0.0.1
+
+spring:
+  jmx:
+    enabled: false
+  codec:
+    max-in-memory-size: 1MB
+  data:
+    redis:
+      repositories:
+        enabled: false
+  cloud:
+    gateway:
+      httpclient:
+        pool:
+          type: fixed
+          max-connections: 64
+          max-idle-time: 30s
+          max-life-time: 120s
+          acquire-timeout: 5000
+
+management:
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: false

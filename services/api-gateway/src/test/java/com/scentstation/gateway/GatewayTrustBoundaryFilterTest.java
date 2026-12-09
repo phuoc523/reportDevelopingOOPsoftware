@@ -1,5 +1,7 @@
 package com.scentstation.gateway;
 
+import com.scentstation.gateway.filter.GatewayTrustBoundaryFilter;
+
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -52,5 +54,9 @@ class GatewayTrustBoundaryFilterTest {
 
         assertNull(forwarded.get());
         assertEquals(HttpStatus.FORBIDDEN, exchange.getResponse().getStatusCode());
+        String body = exchange.getResponse().getBodyAsString().block();
+        assertNotNull(body);
+        assertTrue(body.contains("\"code\":\"FORBIDDEN\""));
+        assertTrue(body.contains("\"requestId\":\""));
     }
 }
