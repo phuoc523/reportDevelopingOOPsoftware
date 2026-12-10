@@ -67,9 +67,14 @@ public class OperationSecurityFilter extends OncePerRequestFilter {
         try {
             String path = request.getRequestURI();
             if ("POST".equals(request.getMethod()) && INTERNAL_POSTS.contains(path)) {
-                requireInternalKey(request.getHeader("X-Internal-Service-Key"));
-                chain.doFilter(request, response);
-                return;
+                boolean allowBearerResult = "/api/maintenance/post-tests/results".equals(path)
+                        && request.getHeader("X-Internal-Service-Key") == null
+                        && request.getHeader("Authorization") != null;
+                if (!allowBearerResult) {
+                    requireInternalKey(request.getHeader("X-Internal-Service-Key"));
+                    chain.doFilter(request, response);
+                    return;
+                }
             }
 
             IdentityPrincipal actor = identity.introspect(bearer(request));

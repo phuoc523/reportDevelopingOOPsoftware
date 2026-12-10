@@ -92,6 +92,7 @@ export const backend = {
   completeChecklistItem: (ticketId: number, itemId: number, tenantId: number, completedByActorId: number, resultNote: string) => api<JsonRecord>(`/api/maintenance/tickets/${ticketId}/checklist/${itemId}/complete`, { method: 'POST', body: JSON.stringify({ tenantId, completedByActorId, resultNote }) }),
   createRepairLog: (id: number, data: { tenantId: number; diagnosedByActorId: number; diagnosticResult: string; correctiveAction: string; replacedPart: string | null; repairResult: string }) => api<JsonRecord>(`/api/maintenance/tickets/${id}/repair-logs`, { method: 'POST', body: JSON.stringify(data) }),
   requestPostMaintenanceTest: (id: number, tenantId: number, requestedByActorId: number) => api<JsonRecord>(`/api/maintenance/tickets/${id}/post-tests`, { method: 'POST', body: JSON.stringify({ tenantId, requestedByActorId }) }),
+  recordPostMaintenanceTestResult: (data: { tenantId: number; externalTestId: string; status: 'PASSED' | 'FAILED'; resultMessage?: string }) => api<JsonRecord>('/api/maintenance/post-tests/results', { method: 'POST', body: JSON.stringify(data) }),
   orders: () => api<Order[]>('/api/v1/orders'),
   payments: () => api<Payment[]>('/api/v1/payments'),
   reviews: () => api<PaymentReview[]>('/api/v1/payments/reviews'),

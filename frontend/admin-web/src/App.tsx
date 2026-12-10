@@ -5,7 +5,7 @@ import { ApiError, authToken, clearApiCache } from './api/client'
 import { backend } from './api/scentStation'
 import type { Account, Alert, Bottle, BottleInstallation, Campaign, InventoryBatch, Location, Machine, MaintenanceTicket, Order, Payment, PaymentReview, Permission, Principal, Product, PublicTenantSummary, Role, Slot, Tenant } from './api/types'
 import { CampaignForm, ProductPriceForm } from './components/CatalogForms'
-import { AccountSettingsModal, TenantForm, UserForm } from './components/IdentityForms'
+import { AccountSettingsModal, Modal, TenantForm, UserForm } from './components/IdentityForms'
 import { BrandProfileCard } from './components/BrandProfileCard'
 import { canManageAccount } from './config/rbac'
 import { LocationForm, MachineForm, SlotForm } from './components/MachineForms'
@@ -325,6 +325,7 @@ function StaffOnboarding({ principal, refreshPrincipal, exit }: { principal: Pri
   const [requestedRole, setRequestedRole] = useState<Role>('OPERATIONS_MANAGER')
   const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState('')
   const [showAccountSettings, setShowAccountSettings] = useState(false)
+  const [closingTicket, setClosingTicket] = useState<{ ticket: MaintenanceTicket; tenantId: number } | null>(null); const [closeTicketNote, setCloseTicketNote] = useState(''); const [closeTicketBusy, setCloseTicketBusy] = useState(false); const [closeTicketError, setCloseTicketError] = useState('')
   const isPending = Boolean(principal.tenantId && principal.grants.length === 0)
 
   useEffect(() => {
@@ -627,6 +628,7 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
   const [locations, setLocations] = useState<Location[]>([]); const [machineEditor, setMachineEditor] = useState<Machine | 'new' | null>(null); const [slotEditor, setSlotEditor] = useState<Slot | 'new' | null>(null); const [showLocation, setShowLocation] = useState(false)
   const [inventoryBatches, setInventoryBatches] = useState<InventoryBatch[]>([]); const [inventoryBottles, setInventoryBottles] = useState<Bottle[]>([]); const [showInventoryForm, setShowInventoryForm] = useState(false); const [inventoryInitialProductId, setInventoryInitialProductId] = useState<number | undefined>(undefined); const [showInventoryWorkflow, setShowInventoryWorkflow] = useState(false); const [inventoryWorkflowPrefill, setInventoryWorkflowPrefill] = useState<InventoryWorkflowPrefill | undefined>(undefined); const [inventoryDisposeTarget, setInventoryDisposeTarget] = useState<InventoryDisposeTarget | null>(null); const [maintenanceEditor, setMaintenanceEditor] = useState<MaintenanceTicket | 'new' | null>(null); const [maintenanceWorkflow, setMaintenanceWorkflow] = useState<MaintenanceTicket | null>(null)
   const [showAccountSettings, setShowAccountSettings] = useState(false)
+  const [closingTicket, setClosingTicket] = useState<{ ticket: MaintenanceTicket; tenantId: number } | null>(null); const [closeTicketNote, setCloseTicketNote] = useState(''); const [closeTicketBusy, setCloseTicketBusy] = useState(false); const [closeTicketError, setCloseTicketError] = useState('')
   const [selectedDetailRow, setSelectedDetailRow] = useState<Row | null>(null)
   const [pendingStaffCount, setPendingStaffCount] = useState(0)
   const [transactionFilters, setTransactionFilters] = useState<TransactionFilters>(() => ({
@@ -1184,13 +1186,13 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
           )}
           <button onClick={() => setMaintenanceWorkflow(ticket)}>Phân công & quy trình</button>
           {can(principal, ['MAINTENANCE_MANAGE']) && <button onClick={() => setMaintenanceEditor(ticket)}>Chỉnh sửa</button>}
-          {can(principal, ['MAINTENANCE_MANAGE']) && (ticket.status === 'COMPLETED' ? <button onClick={() => void mutate(() => backend.reopenMaintenance(ticket.id, ticketTenantId, principal.id, 'Mở lại từ quản lý vận hành'), 'Đã mở lại phiếu.')}>Mở lại</button> : <button onClick={() => { const note = window.prompt('Ghi chú đóng phiếu:'); if (note?.trim()) void mutate(() => backend.closeMaintenance(ticket.id, ticketTenantId, principal.id, note.trim()), 'Đã đóng phiếu.') }}>Đóng phiếu</button>)}
+          {can(principal, ['MAINTENANCE_MANAGE']) && (ticket.status === 'COMPLETED' ? <button onClick={() => void mutate(() => backend.reopenMaintenance(ticket.id, ticketTenantId, principal.id, 'Mở lại từ quản lý vận hành'), 'Đã mở lại phiếu.')}>Mở lại</button> : <button onClick={() => { setClosingTicket({ ticket, tenantId: ticketTenantId }); setCloseTicketNote(''); setCloseTicketError('') }}>Đóng phiếu</button>)}
         </>
       }
       if (isTechnician) {
         return <>
           <button className="primary" onClick={() => setMaintenanceWorkflow(ticket)}>Thực hiện bảo trì</button>
-          {ticket.status !== 'COMPLETED' && ticket.status !== 'CANCELLED' && <button onClick={() => { const note = window.prompt('Ghi chú đóng phiếu:'); if (note?.trim()) void mutate(() => backend.closeMaintenance(ticket.id, ticketTenantId, principal.id, note.trim()), 'Đã đóng phiếu.') }}>Đóng phiếu</button>}
+          {ticket.status !== 'COMPLETED' && ticket.status !== 'CANCELLED' && <button onClick={() => { setClosingTicket({ ticket, tenantId: ticketTenantId }); setCloseTicketNote(''); setCloseTicketError('') }}>Đóng phiếu</button>}
         </>
       }
       return <button onClick={() => setMaintenanceWorkflow(ticket)}>Theo dõi</button>
@@ -1256,6 +1258,33 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
     {inventoryDisposeTarget && <InventoryDisposeForm target={inventoryDisposeTarget} principal={principal} close={() => setInventoryDisposeTarget(null)} saved={(message) => { clearApiCache(); setNotice(message); void load() }} />}
     {maintenanceEditor && tenantId && <MaintenanceForm ticket={maintenanceEditor === 'new' ? undefined : maintenanceEditor} prefill={maintenanceEditor === 'new' ? maintenancePrefill : undefined} tenantId={tenantId} principal={principal} close={() => { setMaintenanceEditor(null); setMaintenancePrefill(undefined) }} saved={() => { setNotice('Đã lưu phiếu bảo trì.'); setMaintenancePrefill(undefined); void load() }} />}
     {maintenanceWorkflow && <MaintenanceWorkflowForm ticket={maintenanceWorkflow} tenantId={maintenanceWorkflow.tenantId || tenantId || principal.tenantId || 1} principal={principal} close={() => setMaintenanceWorkflow(null)} saved={() => { setNotice('Đã cập nhật quy trình bảo trì.'); void load() }} />}
+    {closingTicket && (
+      <Modal title={`Đóng phiếu bảo trì #${closingTicket.ticket.id}`} close={() => { if (!closeTicketBusy) setClosingTicket(null) }}>
+        <form className="form-grid" onSubmit={(event) => {
+          event.preventDefault()
+          const note = closeTicketNote.trim()
+          if (!note) { setCloseTicketError('Vui lòng nhập ghi chú đóng phiếu.'); return }
+          setCloseTicketBusy(true); setCloseTicketError('')
+          void backend.closeMaintenance(closingTicket.ticket.id, closingTicket.tenantId, principal.id, note)
+            .then(() => { setClosingTicket(null); setCloseTicketNote(''); setNotice('Đã đóng phiếu bảo trì.'); void load() })
+            .catch((reason) => setCloseTicketError(errorText(reason)))
+            .finally(() => setCloseTicketBusy(false))
+        }}>
+          <div className="full" style={{ fontSize: 13, color: '#475569' }}>
+            <strong>{closingTicket.ticket.title}</strong>
+          </div>
+          <label className="full">
+            Ghi chú đóng phiếu
+            <textarea autoFocus required rows={3} placeholder="Nhập ghi chú nghiệm thu / đóng phiếu…" value={closeTicketNote} onChange={(event) => setCloseTicketNote(event.target.value)} />
+          </label>
+          {closeTicketError && <div className="error-box full">{closeTicketError}</div>}
+          <div className="modal-actions full">
+            <button type="button" disabled={closeTicketBusy} onClick={() => setClosingTicket(null)}>Hủy</button>
+            <button type="submit" className="primary" disabled={closeTicketBusy || !closeTicketNote.trim()}>{closeTicketBusy ? 'Đang đóng phiếu…' : 'Xác nhận đóng phiếu'}</button>
+          </div>
+        </form>
+      </Modal>
+    )}
   </div>
 }
 

@@ -508,7 +508,7 @@ export function MaintenanceWorkflowForm({ ticket, tenantId, principal, close, sa
   const canAssign = isOps
   const canTechAct = isTech
   const canAddChecklist = (isOps || isTech) && !ticketClosed
-  const canTest = isTech && principal.grants.includes('DIAGNOSTIC_SPRAY')
+  const canTest = (isTech || isOps) && !ticketClosed
   const approved = history?.ticket.approved ?? ticket.approved ?? false
   const assignedTechId = history?.ticket.assignedToActorId ?? ticket.assignedToActorId
   const assignedTech = technicians.find((t) => t.id === assignedTechId)
@@ -632,7 +632,15 @@ export function MaintenanceWorkflowForm({ ticket, tenantId, principal, close, sa
     <section>
       <h4>Test spray sau bảo trì</h4>
       {canTest && <button disabled={busy} onClick={() => void run(() => backend.requestPostMaintenanceTest(ticket.id, tenantId, principal.id), 'Đã gửi yêu cầu test spray.')}>Yêu cầu test spray có kiểm soát</button>}
-      {history?.postMaintenanceTests.length ? history.postMaintenanceTests.map((test) => <div className="workflow-item" key={test.id}><span><strong>{test.status}</strong><small>{test.externalTestId} · {test.resultMessage || 'Đang chờ kết quả'}</small></span></div>) : <small style={{ color: '#6e7872' }}>Chưa có lần test spray nào.</small>}
+      {history?.postMaintenanceTests.length ? history.postMaintenanceTests.map((test) => <div className="workflow-item" key={test.id}>
+        <span><strong>{test.status}</strong><small>{test.externalTestId} · {test.resultMessage || 'Đang chờ kết quả'}</small></span>
+        {canTest && test.status !== 'PASSED' && test.status !== 'FAILED' && (
+          <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+            <button type="button" className="primary" disabled={busy} onClick={() => void run(() => backend.recordPostMaintenanceTestResult({ tenantId, externalTestId: test.externalTestId, status: 'PASSED', resultMessage: 'Kiểm thử sau bảo trì đạt yêu cầu' }), 'Đã xác nhận kiểm thử sau bảo trì ĐẠT (PASSED).')}>Đạt (PASSED)</button>
+            <button type="button" className="danger" disabled={busy} onClick={() => void run(() => backend.recordPostMaintenanceTestResult({ tenantId, externalTestId: test.externalTestId, status: 'FAILED', resultMessage: 'Kiểm thử sau bảo trì chưa đạt' }), 'Đã ghi nhận kiểm thử KHÔNG ĐẠT (FAILED).')}>Không đạt</button>
+          </div>
+        )}
+      </div>) : <small style={{ color: '#6e7872' }}>Chưa có lần test spray nào.</small>}
     </section>
     {history?.alertLink && <section><h4>Cảnh báo liên kết</h4><p style={{ margin: 0, fontSize: 13 }}>{history.alertLink.alertType} · #{history.alertLink.sourceAlertId} · Máy {history.alertLink.machineId}</p></section>}
     {notice && <div className="notice">✓ {notice}</div>}
