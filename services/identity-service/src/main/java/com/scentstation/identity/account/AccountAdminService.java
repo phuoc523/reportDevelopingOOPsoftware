@@ -156,6 +156,17 @@ public class AccountAdminService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot change own roles");
         Set<Role> before = RolePermissions.effectiveRoles(u.getRoles(), u.getRole());
         u.setRoles(r.roles());
+        if (!before.equals(r.roles())) {
+            Set<Permission> previous = Set.copyOf(u.getPermissionGrants());
+            Set<Permission> retained = new HashSet<>(previous);
+            retained.removeIf(permission -> !RolePermissions.mayBrandDelegate(permission)
+                || !RolePermissions.compatibleWithRoles(permission, r.roles()));
+            if (!retained.equals(previous)) {
+                u.setPermissionGrants(retained);
+                audit.record(access.current().id(), u.getTenantId(), "GRANTS_CHANGED", "USER", id(u),
+                    previous.toString(), retained.toString());
+            }
+        }
         audit.record(access.current().id(), u.getTenantId(), "ROLES_CHANGED", "USER", id(u), before.toString(), u.getRoles().toString());
         return AccountResponse.from(u);
     }

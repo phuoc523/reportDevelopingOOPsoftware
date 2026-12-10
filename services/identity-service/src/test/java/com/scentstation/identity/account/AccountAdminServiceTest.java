@@ -97,6 +97,30 @@ class AccountAdminServiceTest {
         assertEquals(Set.of(Permission.DIAGNOSTIC_SPRAY), result.explicitGrants());
     }
 
+    @Test void changingRoleRevokesIncompatibleGrantAndDoesNotRestoreIt() {
+        brandAdmin();
+        User user = technician(1L);
+        user.setPermissionGrants(Set.of(Permission.DIAGNOSTIC_SPRAY));
+        when(users.findByIdForUpdate(15L)).thenReturn(Optional.of(user));
+        long version = user.getTokenVersion();
+        var changed = service.roles(15L, new Roles(Set.of(Role.INVENTORY_STAFF)), false);
+        assertTrue(changed.explicitGrants().isEmpty());
+        assertTrue(user.getTokenVersion() > version);
+        var restoredRole = service.roles(15L, new Roles(Set.of(Role.TECHNICIAN)), false);
+        assertTrue(restoredRole.explicitGrants().isEmpty());
+        verify(audit).record(eq(1L), eq(1L), eq("GRANTS_CHANGED"), eq("USER"),
+            eq("15"), anyString(), anyString());
+    }
+
+    @Test void roleChangeRetainsCompatibleDelegation() {
+        brandAdmin();
+        User user = technician(1L);
+        user.setPermissionGrants(Set.of(Permission.DIAGNOSTIC_SPRAY));
+        when(users.findByIdForUpdate(15L)).thenReturn(Optional.of(user));
+        var changed = service.roles(15L, new Roles(Set.of(Role.TECHNICIAN, Role.INVENTORY_STAFF)), false);
+        assertEquals(Set.of(Permission.DIAGNOSTIC_SPRAY), changed.explicitGrants());
+    }
+
     @Test void lockingUserRevokesExistingTokenVersion() {
         brandAdmin();
         User user = technician(1L);

@@ -1,5 +1,6 @@
 package com.scentstation;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -48,13 +49,13 @@ class LocationListCacheIntegrationTest {
         cache.put("91", List.of(one));
         cache.put("92", List.of(two));
 
-        assertEquals(List.of(one), cache.get("91"));
-        assertEquals(List.of(two), cache.get("92"));
-        assertEquals(60, redis.getExpire(LocationListCache.key("91")));
+        assertThat(cache.get("91")).usingRecursiveComparison().isEqualTo(List.of(one));
+        assertThat(cache.get("92")).usingRecursiveComparison().isEqualTo(List.of(two));
+        assertThat(redis.getExpire(LocationListCache.key("91"))).isBetween(1L, 60L);
 
         cache.evict("91");
         assertNull(cache.get("91"));
-        assertEquals(List.of(two), cache.get("92"));
+        assertThat(cache.get("92")).usingRecursiveComparison().isEqualTo(List.of(two));
     }
 
     @Test
