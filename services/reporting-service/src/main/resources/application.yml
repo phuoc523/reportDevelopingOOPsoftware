@@ -78,5 +78,6 @@ security:
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
+    disable-swagger-default-url: true
     persist-authorization: true
     try-it-out-enabled: true

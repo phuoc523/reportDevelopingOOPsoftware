@@ -68,13 +68,24 @@ public class OperationSecurityFilter extends OncePerRequestFilter {
         try {
             String path = request.getRequestURI();
             if ("POST".equals(request.getMethod()) && INTERNAL_POSTS.contains(path)) {
-                requireInternalKey(request.getHeader("X-Internal-Service-Key"));
-                chain.doFilter(request, response);
-                return;
+                boolean allowBearerResult = "/api/maintenance/post-tests/results".equals(path)
+                        && request.getHeader("X-Internal-Service-Key") == null
+                        && request.getHeader("Authorization") != null;
+                if (!allowBearerResult) {
+                    requireInternalKey(request.getHeader("X-Internal-Service-Key"));
+                    chain.doFilter(request, response);
+                    return;
+                }
             }
 
             IdentityPrincipal actor = identity.introspect(bearer(request));
-            authorization.requirePermission(actor, requiredPermission(request.getMethod(), path));
+            boolean adminClosingTicket = "POST".equals(request.getMethod())
+                    && path.matches("^/api/maintenance/tickets/\\d+/close$")
+                    && (actor.roles().contains("BRAND_ADMIN") || actor.roles().contains("PLATFORM_SUPER_ADMIN"))
+                    && actor.grants().contains(OperationAuthorization.MAINTENANCE_READ);
+            if (!adminClosingTicket) {
+                authorization.requirePermission(actor, requiredPermission(request.getMethod(), path));
+            }
             requireManagerForRestrictedMaintenanceAction(actor, request.getMethod(), path);
             requireQueryTenant(actor, request.getParameter("tenantId"));
             request.setAttribute(OperationAuthorization.PRINCIPAL_ATTRIBUTE, actor);

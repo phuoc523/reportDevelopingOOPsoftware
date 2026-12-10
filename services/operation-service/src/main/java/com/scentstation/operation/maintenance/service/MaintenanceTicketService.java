@@ -1,14 +1,18 @@
 package com.scentstation.operation.maintenance.service;
 
+import com.scentstation.operation.maintenance.client.MaintenanceNotificationClient;
 import com.scentstation.operation.maintenance.dto.request.ApproveMaintenanceTicketRequest;
 import com.scentstation.operation.maintenance.dto.request.CloseMaintenanceTicketRequest;
 import com.scentstation.operation.maintenance.dto.request.CreateMaintenanceTicketRequest;
 import com.scentstation.operation.maintenance.dto.request.ReopenMaintenanceTicketRequest;
+import com.scentstation.operation.maintenance.dto.request.ReportMaintenanceCompleteRequest;
 import com.scentstation.operation.maintenance.dto.request.UpdateMaintenanceTicketRequest;
 import com.scentstation.operation.maintenance.dto.response.MaintenanceTicketResponse;
 import com.scentstation.operation.maintenance.entity.MaintenanceAuditEvent;
+import com.scentstation.operation.maintenance.entity.MaintenanceRepairLog;
 import com.scentstation.operation.maintenance.entity.MaintenanceTicket;
 import com.scentstation.operation.maintenance.enums.MaintenanceAuditAction;
+import com.scentstation.operation.maintenance.enums.MaintenanceRepairResult;
 import com.scentstation.operation.maintenance.enums.MaintenanceStatus;
 import com.scentstation.operation.maintenance.enums.PostMaintenanceTestStatus;
 import com.scentstation.operation.maintenance.exception.InvalidMaintenanceTicketException;
@@ -19,6 +23,7 @@ import com.scentstation.operation.maintenance.repository.MaintenanceRepairLogRep
 import com.scentstation.operation.maintenance.repository.MaintenanceTicketRepository;
 import com.scentstation.operation.maintenance.repository.PostMaintenanceTestRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,13 +41,45 @@ public class MaintenanceTicketService {
     private final MaintenanceTicketMapper maintenanceTicketMapper;
     private final MaintenanceAuditService maintenanceAuditService;
 
+    @Autowired(required = false)
+    private MaintenanceNotificationClient maintenanceNotificationClient;
+
     // Tạo maintenance ticket mới với trạng thái OPEN mặc định.
     @Transactional
     public MaintenanceTicketResponse createTicket(
             CreateMaintenanceTicketRequest request
     ) {
+        return createTicket(request, null, null);
+    }
+
+    // Tạo maintenance ticket mới; nếu autoAssignActorId != null (Kỹ thuật viên tự tạo), tự gán người đó xử lý luôn (IN_PROGRESS).
+    @Transactional
+    public MaintenanceTicketResponse createTicket(
+            CreateMaintenanceTicketRequest request,
+            Long autoAssignActorId
+    ) {
+        return createTicket(request, autoAssignActorId, null);
+    }
+
+    // Tạo maintenance ticket mới; nếu autoApproveActorId != null (Ops/Admin tạo), phiếu được chấp nhận sẵn.
+    @Transactional
+    public MaintenanceTicketResponse createTicket(
+            CreateMaintenanceTicketRequest request,
+            Long autoAssignActorId,
+            Long autoApproveActorId
+    ) {
         MaintenanceTicket ticket =
                 maintenanceTicketMapper.toEntity(request);
+
+        if (autoAssignActorId != null) {
+            ticket.setAssignedToActorId(autoAssignActorId);
+            ticket.setStatus(MaintenanceStatus.IN_PROGRESS);
+        }
+        if (autoApproveActorId != null) {
+            ticket.setApproved(true);
+            ticket.setApprovedByActorId(autoApproveActorId);
+            ticket.setApprovedAt(LocalDateTime.now());
+        }
 
         MaintenanceTicket saved =
                 maintenanceTicketRepository.save(ticket);
@@ -53,6 +90,8 @@ public class MaintenanceTicketService {
                 saved.getReportedByActorId(),
                 null,
                 "status=" + saved.getStatus()
+                        + (autoAssignActorId != null ? ";assignedTo=" + autoAssignActorId : "")
+                        + (autoApproveActorId != null ? ";approved=true" : "")
         );
 
         return maintenanceTicketMapper.toResponse(saved);
@@ -165,6 +204,50 @@ public class MaintenanceTicketService {
         return maintenanceTicketMapper.toResponse(saved);
     }
 
+    // Kỹ thuật viên báo cáo đã hoàn thành bảo trì để Ops và Admin kiểm tra rồi đóng phiếu.
+    @Transactional
+    public MaintenanceTicketResponse reportComplete(
+            Long ticketId,
+            ReportMaintenanceCompleteRequest request
+    ) {
+        MaintenanceTicket ticket = findTicketForTenant(
+                request.getTenantId(),
+                ticketId
+        );
+        validateQuickClose(ticket);
+
+        MaintenanceStatus beforeStatus = ticket.getStatus();
+        ticket.setStatus(MaintenanceStatus.READY_FOR_TEST);
+        MaintenanceTicket saved = maintenanceTicketRepository.save(ticket);
+
+        String summaryNote = (request.getNote() != null && !request.getNote().isBlank())
+                ? request.getNote().trim()
+                : "Kỹ thuật viên đã hoàn thành bảo trì";
+        maintenanceRepairLogRepository.save(MaintenanceRepairLog.builder()
+                .tenantId(ticket.getTenantId())
+                .ticketId(ticket.getId())
+                .diagnosedByActorId(request.getCompletedByActorId())
+                .diagnosticResult(ticket.getTitle())
+                .correctiveAction(summaryNote)
+                .repairResult(MaintenanceRepairResult.SUCCESS)
+                .note(summaryNote)
+                .build());
+
+        recordTicketAudit(
+                saved,
+                MaintenanceAuditAction.TICKET_UPDATED,
+                request.getCompletedByActorId(),
+                "status=" + beforeStatus,
+                "status=" + saved.getStatus() + ";note=" + summaryNote
+        );
+
+        if (maintenanceNotificationClient != null) {
+            maintenanceNotificationClient.notifyMaintenanceCompleted(saved, summaryNote);
+        }
+
+        return maintenanceTicketMapper.toResponse(saved);
+    }
+
     // Đóng ticket khi checklist, repair result và bài test mới nhất đều hợp lệ.
     @Transactional
     public MaintenanceTicketResponse closeTicket(
@@ -176,7 +259,25 @@ public class MaintenanceTicketService {
                 ticketId
         );
 
-        validateClose(ticket);
+        if (Boolean.TRUE.equals(request.getQuickComplete())) {
+            validateQuickClose(ticket);
+            if (!maintenanceRepairLogRepository.existsByTenantIdAndTicketId(ticket.getTenantId(), ticket.getId())) {
+                String summaryNote = (request.getCloseNote() != null && !request.getCloseNote().isBlank())
+                        ? request.getCloseNote().trim()
+                        : "Hoàn thành bảo trì bởi kỹ thuật viên";
+                maintenanceRepairLogRepository.save(MaintenanceRepairLog.builder()
+                        .tenantId(ticket.getTenantId())
+                        .ticketId(ticket.getId())
+                        .diagnosedByActorId(request.getClosedByActorId())
+                        .diagnosticResult(ticket.getTitle())
+                        .correctiveAction(summaryNote)
+                        .repairResult(MaintenanceRepairResult.SUCCESS)
+                        .note(summaryNote)
+                        .build());
+            }
+        } else {
+            validateClose(ticket);
+        }
         MaintenanceStatus beforeStatus = ticket.getStatus();
         ticket.setStatus(MaintenanceStatus.COMPLETED);
         ticket.setClosedAt(LocalDateTime.now());
@@ -228,6 +329,19 @@ public class MaintenanceTicketService {
         );
 
         return maintenanceTicketMapper.toResponse(saved);
+    }
+
+    private void validateQuickClose(MaintenanceTicket ticket) {
+        if (ticket.getStatus() == MaintenanceStatus.COMPLETED) {
+            throw new InvalidMaintenanceTicketException(
+                    "Maintenance ticket is already completed"
+            );
+        }
+        if (ticket.getStatus() == MaintenanceStatus.CANCELLED) {
+            throw new InvalidMaintenanceTicketException(
+                    "Cancelled maintenance ticket cannot be closed"
+            );
+        }
     }
 
     // Kiểm tra toàn bộ điều kiện nghiệp vụ trước khi đóng ticket.

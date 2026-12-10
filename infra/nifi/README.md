@@ -1,69 +1,97 @@
 # Apache NiFi - Payment Reporting
 
-Đây là luồng đồng bộ chính thức cho dữ liệu thanh toán:
+The versioned configuration for Payment → Reporting is
+[`provision-payment-reporting.ps1`](./provision-payment-reporting.ps1). It
+provisions the `ScentStation-ETL-Sync` Process Group (or reuses the historical
+`ScentStation-Payment-Reporting` group if that is the only one present):
 
 ```text
-order_db.reporting_payment_projection
-    -> Apache NiFi (incremental theo updated_at)
-    -> scentstation_reporting.transactions (UPSERT theo reference)
+order_db.payments + orders + order_items
+    -> QueryDatabaseTableRecord (SQL projection, incremental watermark)
+    -> PutDatabaseRecord (UPSERT by reference)
+    -> scentstation_reporting.transactions
 ```
 
-Kafka vẫn được dùng cho `machine-alert.v1` và `dispense-events.v1`, nhưng không
-còn nằm trên đường Payment -> Reporting. Payment transactional outbox và
-`payment-events.v1` đã được loại bỏ.
+The ETL projection queries source tables directly; it does not use
+`reporting_payment_projection`, Kafka, or `payment_event_outbox`. The
+`QueryDatabaseTableRecord` custom SQL performs the join, type mapping and
+one-row-per-payment product selection (`MIN(product_id)`). The `PutFile`
+processor `Save-ETL-Errors` stores failed load FlowFiles for investigation and
+manual replay.
 
-## Khởi động
+## Extracted records
 
-Khởi động ít nhất `order-db`, `reporting-db`, `order-service` và
-`reporting-service` từ compose chính trước. Sau đó:
+The query emits these reporting fields, plus the internal watermark field:
+
+`reference`, `order_id`, `tenant_id`, `machine_id`, `slot_id`, `product_id`,
+`amount`, `currency`, `status`, `created_at`, `paid_at`, `updated_at`,
+`updated_at_watermark`.
+
+The Reporting `transactions` table has no `updated_at` column. The
+`PutDatabaseRecord` configuration ignores unmatched fields, so `updated_at`
+is carried through extraction for watermarking but is not written to the
+destination. The internal `updated_at_watermark` is also ignored by the
+destination writer.
+
+`updated_at_watermark` is a lexically sortable value built from
+`payments.updated_at` at microsecond precision and `payments.reference` as a
+tie-breaker. This keeps payments that share an `updated_at` timestamp from
+being skipped by a timestamp-only maximum-value state. NiFi retains the
+maximum value in cluster state; first load is configured to start at the
+beginning. A source query that fails does not complete its result scan or
+advance that result's maximum. Load failures are saved to the ETL error
+directory; they require operational review/replay and are not automatically
+replayed by this flow.
+
+## Processors and schedule
+
+| Processor | Role | Scheduling |
+|---|---|---|
+| `Extract-Incremental-Payment-Data` | Poll source query and maintain the watermark | `TIMER_DRIVEN`, `3 mins`, 1 concurrent task |
+| `Load-Transaction-Data` | UPSERT records into `transactions` by `reference` | `TIMER_DRIVEN`, `0 sec` (eligible whenever input is queued) |
+| `Save-ETL-Errors` | Persist failed load FlowFiles | `TIMER_DRIVEN`, `0 sec` (eligible whenever input is queued) |
+
+The SQL projection/aggregation is the Transform step inside the extract query;
+this versioned provisioning script does not add a separate `UpdateRecord`
+processor. Load and error processing are not delayed by a polling schedule.
+The query processor's Order DB connection errors are logged/yielded by NiFi;
+that processor has no `failure` relationship to route to `Save-ETL-Errors`.
+
+## Controller Services
+
+- `OrderDBConnectionPool` — MySQL DBCP source connection.
+- `ReportingDBConnectionPool` — MySQL DBCP destination connection.
+- `MySQLDialect` — standard database dialect service.
+- `PaymentAvroWriter` — writes the query result records.
+- `PaymentAvroReader` — reads records for `PutDatabaseRecord`.
+
+Names differ from some historical task notes (`OrderDBCPConnectionPool`,
+`ReportingDBCPConnectionPool`). The provisioner reuses the service names it
+manages and does not create renamed duplicate pools.
+
+## Start and provision
+
+The local `start.ps1` wrapper requires Docker and also starts services; do not
+use it where Docker operations are prohibited. With NiFi already running and
+accessible, provision through its API:
 
 ```powershell
 Copy-Item infra/nifi/.env.example infra/nifi/.env
-# Đổi NIFI_PASSWORD trong infra/nifi/.env trước lần chạy đầu tiên.
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File infra/nifi/start.ps1
-```
-
-`start.ps1` chờ NiFi healthy rồi tự gọi
-`provision-payment-reporting.ps1`. Script provision tạo idempotent Process Group
-`ScentStation-Payment-Reporting` gồm:
-
-- `Extract-Incremental-Payment-Data`: đọc view nguồn, watermark `updated_at`,
-  lịch mặc định 5 phút;
-- `Load-Transaction-Data`: ghi `UPSERT` vào `transactions`, khóa cập nhật
-  `reference`;
-- `Save-ETL-Errors`: lưu FlowFile lỗi trong NiFi state volume.
-
-Muốn chạy provision riêng hoặc đổi lịch:
-
-```powershell
+# Set local NiFi credentials and database connection environment securely.
 powershell.exe -NoProfile -ExecutionPolicy Bypass `
   -File infra/nifi/provision-payment-reporting.ps1 `
-  -Schedule "1 min"
+  -Schedule "3 mins"
 ```
 
-## Bảo mật và khả năng tái tạo
+The script reads credentials from `infra/nifi/.env`; do not commit that file.
+It updates/stops and restarts the managed processors when applying
+configuration. Review existing queues and running Process Groups before
+provisioning a live NiFi instance.
 
-- Không commit `infra/nifi/.env`.
-- Mật khẩu database được NiFi đọc từ environment variables; flow chỉ lưu biểu
-  thức `${NIFI_ORDER_DB_PASSWORD}` và `${NIFI_REPORTING_DB_PASSWORD}`.
-- Không dùng và không commit `nifi-conf-backup/`. Runtime flow, state và queue
-  nằm trong Docker volumes; script provision là nguồn cấu hình có thể tái tạo
-  cho thành viên khác.
-- Cổng NiFi chỉ bind `127.0.0.1:8443`.
+## Verification
 
-## Kiểm tra nhanh
-
-```sql
--- order_db
-SELECT COUNT(*) FROM reporting_payment_projection;
-
--- scentstation_reporting
-SELECT COUNT(*) FROM transactions;
-SELECT reference, COUNT(*)
-FROM transactions
-GROUP BY reference
-HAVING COUNT(*) > 1;
-```
-
-Hai bảng phải có cùng tập `reference`; truy vấn duplicate phải trả rỗng. Sai lệch
-được điều tra qua NiFi queue, bulletin và thư mục lỗi trong `nifi_state` volume.
+No NiFi runtime was reachable during the current configuration update; the
+Processor state, Controller Service state, queues, SQL execution, destination
+UPSERT, and error-file contents therefore remain unverified at runtime.
+`infra/nifi/verify.ps1` checks only container/JDBC/network prerequisites and
+does not validate the flow.

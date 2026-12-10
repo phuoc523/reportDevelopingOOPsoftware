@@ -24,7 +24,7 @@ services:
         - CMD-SHELL
         - 'if [ -n "$${REDIS_PASSWORD}" ]; then redis-cli -p "$${REDIS_PORT}" -a "$${REDIS_PASSWORD}" ping | grep -q PONG; else redis-cli -p "$${REDIS_PORT}" ping | grep -q PONG; fi'
       interval: 30s
-      timeout: 3s
+      timeout: 2s
       retries: 20
       start_period: 5s
       start_interval: 5s
@@ -41,6 +41,8 @@ services:
     ports:
       - "127.0.0.1:${API_GATEWAY_PORT:-8080}:8080"
     environment:
+      TV1_DOCS_USERNAME: "${TV1_DOCS_USERNAME:-}"
+      TV1_DOCS_PASSWORD_HASH: "${TV1_DOCS_PASSWORD_HASH:-}"
       REDIS_HOST: redis
       REDIS_PORT: "${REDIS_PORT:-6379}"
       REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
@@ -80,6 +82,7 @@ services:
         condition: service_healthy
       notification-service:
         condition: service_healthy
+        required: false
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/actuator/health"]
       interval: 30s
@@ -98,6 +101,8 @@ services:
       args:
         SERVICE: identity-service
     environment:
+      TV1_DOCS_USERNAME: "${TV1_DOCS_USERNAME:-}"
+      TV1_DOCS_PASSWORD_HASH: "${TV1_DOCS_PASSWORD_HASH:-}"
       REDIS_HOST: redis
       REDIS_PORT: "${REDIS_PORT:-6379}"
       REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
@@ -186,7 +191,7 @@ services:
       DB_PASSWORD: "order_local_password"
       MACHINE_SERVICE_BASE_URL: "http://machine-service:8084"
       CATALOG_SERVICE_BASE_URL: "http://catalog-service:8082"
-      PAYMENT_MOCK_WEB_BASE_URL: "${PAYMENT_MOCK_WEB_BASE_URL:-http://localhost:3000/mock-payment}"
+      PAYMENT_MOCK_WEB_BASE_URL: "${PAYMENT_MOCK_WEB_BASE_URL:-http://localhost:3000}"
       PAYMENT_CALLBACK_TOKEN: "${PAYMENT_CALLBACK_TOKEN:-local-mock-callback-token}"
       JAVA_TOOL_OPTIONS: "-Duser.timezone=Asia/Ho_Chi_Minh ${BACKEND_JAVA_OPTS:--XX:+UseSerialGC -Xms48m -Xmx192m -XX:MaxMetaspaceSize=144m}"
       KAFKA_BOOTSTRAP_SERVERS: "kafka:29092"
@@ -225,7 +230,7 @@ services:
       VITE_ORDER_SERVICE_URL: ""
       MOCK_PAYMENT_PROXY_TARGET: "http://api-gateway:8080"
       VITE_PAYMENT_CALLBACK_TOKEN: "${PAYMENT_CALLBACK_TOKEN:-local-mock-callback-token}"
-      VITE_MOCK_PAYMENT_WEB_BASE_URL: "${PAYMENT_MOCK_WEB_BASE_URL:-http://localhost:3000/mock-payment}"
+      VITE_MOCK_PAYMENT_WEB_BASE_URL: "${PAYMENT_MOCK_WEB_BASE_URL:-http://localhost:3000}"
     ports:
       - "${MOCK_PAYMENT_WEB_PORT:-3000}:3000"
     depends_on:
@@ -273,7 +278,7 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "nc -z 127.0.0.1 1883"]
       interval: 30s
-      timeout: 3s
+      timeout: 3m
       retries: 20
       start_period: 5s
       start_interval: 5s
@@ -308,6 +313,7 @@ services:
       MACHINE_MQTT_USERNAME: "machine-service"
       MACHINE_MQTT_PASSWORD: "${MQTT_MACHINE_SERVICE_PASSWORD:?Set MQTT_MACHINE_SERVICE_PASSWORD in .env}"
       MACHINE_MQTT_CLIENT_ID: "machine-service"
+      MACHINE_MQTT_CONNECTION_TIMEOUT_SECONDS: "${MACHINE_MQTT_CONNECTION_TIMEOUT_SECONDS:-180}"
       MACHINE_MQTT_HEARTBEAT_TIMEOUT_MS: "${MACHINE_MQTT_HEARTBEAT_TIMEOUT_MS:-15000}"
       MACHINE_MQTT_CONNECTIVITY_CHECK_INTERVAL_MS: "${MACHINE_MQTT_CONNECTIVITY_CHECK_INTERVAL_MS:-5000}"
       MACHINE_MQTT_COMMAND_RETRY_INTERVAL_MS: "${MACHINE_MQTT_COMMAND_RETRY_INTERVAL_MS:-3000}"
@@ -361,13 +367,16 @@ services:
       NOTIFICATION_KAFKA_MACHINE_ALERT_TOPIC: "machine-alert.v1"
       NOTIFICATION_KAFKA_GROUP_ID: "${NOTIFICATION_KAFKA_GROUP_ID:-notification-service-v1}"
       NOTIFICATION_KAFKA_RETRY_ATTEMPTS: "${NOTIFICATION_KAFKA_RETRY_ATTEMPTS:-3}"
-      NOTIFICATION_KAFKA_RETRY_BACKOFF_MS: "${NOTIFICATION_KAFKA_RETRY_BACKOFF_MS:-1000}"
+      NOTIFICATION_KAFKA_RETRY_BACKOFF_MS: "${NOTIFICATION_KAFKA_RETRY_BACKOFF_MS:-10000}"
       NOTIFICATION_KAFKA_DEAD_LETTER_TOPIC: "machine-alert.v1.DLT"
       # Base compose stays operational without Firebase credentials. The Firebase overlay
       # explicitly enables FCM and requires a mounted service-account file.
-      NOTIFICATION_FIREBASE_ENABLED: "${NOTIFICATION_FIREBASE_ENABLED:-false}"
+      NOTIFICATION_FIREBASE_ENABLED: "false"
       NOTIFICATION_FIREBASE_PROJECT_ID: "${NOTIFICATION_FIREBASE_PROJECT_ID:-}"
       NOTIFICATION_FIREBASE_CREDENTIALS_PATH: "${NOTIFICATION_FIREBASE_CREDENTIALS_PATH:-}"
+      NOTIFICATION_FIREBASE_CONNECT_TIMEOUT_MS: "${NOTIFICATION_FIREBASE_CONNECT_TIMEOUT_MS:-30000}"
+      NOTIFICATION_FIREBASE_READ_TIMEOUT_MS: "${NOTIFICATION_FIREBASE_READ_TIMEOUT_MS:-30000}"
+      NOTIFICATION_FIREBASE_WRITE_TIMEOUT_MS: "${NOTIFICATION_FIREBASE_WRITE_TIMEOUT_MS:-30000}"
       NOTIFICATION_FIREBASE_POLL_INTERVAL: "${NOTIFICATION_FIREBASE_POLL_INTERVAL:-5s}"
       NOTIFICATION_FIREBASE_BATCH_SIZE: "${NOTIFICATION_FIREBASE_BATCH_SIZE:-20}"
       NOTIFICATION_FIREBASE_MAX_ATTEMPTS: "${NOTIFICATION_FIREBASE_MAX_ATTEMPTS:-5}"
@@ -413,6 +422,7 @@ services:
       OPERATION_DB_USERNAME: "operation_app"
       OPERATION_DB_PASSWORD: "operation_local_password"
       IDENTITY_SERVICE_URL: "http://identity-service:8081"
+      NOTIFICATION_SERVICE_URL: "http://notification-service:8087"
       MACHINE_SERVICE_BASE_URL: "http://machine-service:8084"
       INTERNAL_SERVICE_KEY: "${INTERNAL_SERVICE_KEY:?Set INTERNAL_SERVICE_KEY in .env}"
       KAFKA_BOOTSTRAP_SERVERS: "kafka:29092"
@@ -421,7 +431,7 @@ services:
       OPERATION_KAFKA_DISPENSE_GROUP: "${OPERATION_KAFKA_DISPENSE_GROUP:-operation-dispense-v1}"
       OPERATION_KAFKA_DISPENSE_DLT: "dispense-events.v1.DLT"
       OPERATION_KAFKA_RETRY_ATTEMPTS: "${OPERATION_KAFKA_RETRY_ATTEMPTS:-5}"
-      OPERATION_KAFKA_RETRY_BACKOFF_MS: "${OPERATION_KAFKA_RETRY_BACKOFF_MS:-2000}"
+      OPERATION_KAFKA_RETRY_BACKOFF_MS: "${OPERATION_KAFKA_RETRY_BACKOFF_MS:-10000}"
       SPRING_PROFILES_ACTIVE: "docker-local"
       JAVA_TOOL_OPTIONS: "${BACKEND_JAVA_OPTS:--XX:+UseSerialGC -Xms48m -Xmx192m -XX:MaxMetaspaceSize=144m}"
     depends_on:
@@ -503,7 +513,7 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u \"$$MYSQL_USER\" --silent"]
       interval: 30s
-      timeout: 5s
+      timeout: 3m
       retries: 30
       start_period: 30s
       start_interval: 5s
@@ -521,7 +531,7 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u \"$$MYSQL_USER\" --silent"]
       interval: 30s
-      timeout: 5s
+      timeout: 3m
       retries: 30
       start_period: 30s
       start_interval: 5s
@@ -539,7 +549,7 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u \"$$MYSQL_USER\" --silent"]
       interval: 30s
-      timeout: 5s
+      timeout: 3m
       retries: 30
       start_period: 30s
       start_interval: 5s
@@ -557,7 +567,7 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u \"$$MYSQL_USER\" --silent"]
       interval: 30s
-      timeout: 5s
+      timeout: 3m
       retries: 30
       start_period: 30s
       start_interval: 5s
@@ -575,7 +585,7 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u \"$$MYSQL_USER\" --silent"]
       interval: 30s
-      timeout: 5s
+      timeout: 3m
       retries: 30
       start_period: 30s
       start_interval: 5s
@@ -593,7 +603,7 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u \"$$MYSQL_USER\" --silent"]
       interval: 30s
-      timeout: 5s
+      timeout: 3m
       retries: 30
       start_period: 30s
       start_interval: 5s
@@ -611,7 +621,7 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root --password=$$MYSQL_ROOT_PASSWORD --silent"]
       interval: 30s
-      timeout: 5s
+      timeout: 3m
       retries: 30
       start_period: 30s
       start_interval: 5s
@@ -649,7 +659,7 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "nc -z 127.0.0.1 29092"]
       interval: 30s
-      timeout: 5s
+      timeout: 10s
       retries: 30
       start_period: 20s
       start_interval: 5s
@@ -734,7 +744,10 @@ services:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
+      - tv1-prometheus-secrets:/run/scentstation-secrets:ro
     depends_on:
+      alertmanager-secret-init:
+        condition: service_completed_successfully
       alertmanager:
         condition: service_started
       cadvisor:
@@ -758,9 +771,13 @@ services:
         umask 077;
         printf '%s' "$$INTERNAL_SERVICE_KEY" > /run/scentstation-secrets/internal-service-key;
         chown 65534:65534 /run/scentstation-secrets/internal-service-key;
-        chmod 0400 /run/scentstation-secrets/internal-service-key
+        chmod 0400 /run/scentstation-secrets/internal-service-key;
+        printf 'scentstation:tv1:prometheus:%s' "$$INTERNAL_SERVICE_KEY" | sha256sum | cut -d ' ' -f 1 | tr -d '\n' > /run/tv1-prometheus-secrets/tv1-prometheus-token;
+        chown 65534:65534 /run/tv1-prometheus-secrets/tv1-prometheus-token;
+        chmod 0400 /run/tv1-prometheus-secrets/tv1-prometheus-token
     volumes:
       - alertmanager-secrets:/run/scentstation-secrets
+      - tv1-prometheus-secrets:/run/tv1-prometheus-secrets
     restart: "no"
 
   alertmanager:
@@ -820,6 +837,7 @@ volumes:
   grafana-data:
   alertmanager-data:
   alertmanager-secrets:
+  tv1-prometheus-secrets:
 
 networks:
   default:

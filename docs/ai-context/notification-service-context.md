@@ -72,7 +72,7 @@ Observed patterns in live code:
   - `operation-service` -> `scentstation_operation`
   - `reporting-service` -> `scentstation_reporting`
   - `notification-service` -> `scentstation_notification`
-- `machine-service` owns the canonical machine schema in `services/machine-service/database/scentstation_machine.sql`.
+- `machine-service` owns its schema through JPA entity mappings with Hibernate `ddl-auto=update`; the MySQL database is provisioned by Compose.
 - `operation-service` uses Flyway migration `V1__initial_operation_schema.sql`.
 - `machine-service` alert tables include `machine_alerts` and `alert_handoff_outbox`.
 - Notification Service schema is managed by `services/notification-service/src/main/resources/db/migration/V1__create_notification_schema.sql`; Hibernate uses `ddl-auto: validate`.

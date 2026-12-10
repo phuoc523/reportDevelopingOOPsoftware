@@ -11,9 +11,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDate;
-import java.util.Locale;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 public class TransactionQueryService {
@@ -41,7 +40,7 @@ public class TransactionQueryService {
         }
         String status = refundsOnly ? "REFUNDED" :
                 (hasText(filter.status()) ? filter.status().trim().toUpperCase(Locale.ROOT) : null);
-        if (status != null && !java.util.Set.of("PENDING", "PAID", "FAILED", "EXPIRED", "REFUNDED").contains(status)) {
+        if (status != null && !TransactionSyncValidator.VALID_STATUSES.contains(status)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid transaction status");
         }
         if (status != null) {

@@ -1,6 +1,40 @@
 import { api, authToken, download, query } from './client.ts'
 import type { Account, AccountCreateInput, Alert, AuthResponse, Bottle, BottleInstallation, Campaign, CampaignInput, Dashboard, DeviceRegistration, InventoryBatch, JsonRecord, Location, Machine, MachineInput, MaintenanceHistory, MaintenanceTicket, NotificationItem, NotificationPage, OperationalReport, Order, PageResponse, Payment, PaymentReview, Permission, Principal, Product, PublicTenantSummary, RevenueBreakdown, Role, Slot, SlotInput, StaffRegisterResponse, Tenant, TenantInput, Transaction } from './types'
 
+type ReportExportFormat = 'xlsx' | 'csv'
+
+type TransactionQueryParams = {
+  reference?: string
+  orderId?: string
+  status?: string
+  startDate?: string
+  endDate?: string
+  minAmount?: number
+  maxAmount?: number
+  tenantId?: number
+  machineId?: number
+  machineIds?: number[]
+  locationId?: string
+  page?: number
+  size?: number
+}
+
+type OperationalReportParams = {
+  tenantId?: number
+  period?: string
+  startDate?: string
+  endDate?: string
+  machineId?: number
+  machineIds?: number[]
+  locationId?: string
+  productId?: number
+}
+
+const exportAcceptHeader = (format: ReportExportFormat) =>
+  format === 'csv'
+    ? 'text/csv'
+    : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
 export const backend = {
   async login(username: string, password: string) {
     const result = await api<AuthResponse>('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) })
@@ -28,6 +62,7 @@ export const backend = {
   updateTenant: (platform: boolean, id: number, data: Omit<TenantInput, 'code'>) => api<Tenant>(platform ? `/api/platform/tenants/${id}` : '/api/brand/tenant', { method: 'PATCH', body: JSON.stringify(data) }),
   updateTenantStatus: (id: number, status: Tenant['status']) => api<Tenant>(`/api/platform/tenants/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
   users: (platform: boolean, tenantId?: number) => api<Account[]>(`${platform ? '/api/platform/users' : '/api/brand/users'}${query({ tenantId: platform ? tenantId : undefined })}`),
+  technicians: (tenantId?: number) => api<Account[]>(`/api/brand/users/technicians${query({ tenantId })}`),
   user: (platform: boolean, id: number) => api<Account>(`${platform ? '/api/platform/users' : '/api/brand/users'}/${id}`),
   createUser: (platform: boolean, data: AccountCreateInput) => api<Account>(`${platform ? '/api/platform/users' : '/api/brand/users'}`, { method: 'POST', body: JSON.stringify(data) }),
   updateUserProfile: (platform: boolean, id: number, email: string, fullName: string, username?: string) => api<Account>(`${platform ? '/api/platform/users' : '/api/brand/users'}/${id}`, { method: 'PATCH', body: JSON.stringify({ email, fullName, username }) }),
@@ -79,7 +114,8 @@ export const backend = {
   createMaintenance: (data: { tenantId: number; machineId: number; locationId: number | null; slotId: number | null; bottleId: number | null; title: string; description: string; category: string; severity: string; priority: string; reportedByActorId: number; dueAt: string | null; critical: boolean }) => api<MaintenanceTicket>('/api/maintenance/tickets', { method: 'POST', body: JSON.stringify(data) }),
   updateMaintenance: (id: number, tenantId: number, data: { title: string; description: string; category: string; severity: string; priority: string; dueAt: string | null }) => api<MaintenanceTicket>(`/api/maintenance/tickets/${id}${query({ tenantId })}`, { method: 'PUT', body: JSON.stringify(data) }),
   approveMaintenance: (id: number, tenantId: number, approvedByActorId: number, note = '') => api<MaintenanceTicket>(`/api/maintenance/tickets/${id}/approve`, { method: 'POST', body: JSON.stringify({ tenantId, approvedByActorId, note }) }),
-  closeMaintenance: (id: number, tenantId: number, closedByActorId: number, closeNote: string) => api<MaintenanceTicket>(`/api/maintenance/tickets/${id}/close`, { method: 'POST', body: JSON.stringify({ tenantId, closedByActorId, closeNote }) }),
+  reportMaintenanceComplete: (id: number, tenantId: number, completedByActorId: number, note: string) => api<MaintenanceTicket>(`/api/maintenance/tickets/${id}/report-complete`, { method: 'POST', body: JSON.stringify({ tenantId, completedByActorId, note }) }),
+  closeMaintenance: (id: number, tenantId: number, closedByActorId: number, closeNote: string, quickComplete = false) => api<MaintenanceTicket>(`/api/maintenance/tickets/${id}/close`, { method: 'POST', body: JSON.stringify({ tenantId, closedByActorId, closeNote, quickComplete }) }),
   reopenMaintenance: (id: number, tenantId: number, reopenedByActorId: number, reason: string) => api<MaintenanceTicket>(`/api/maintenance/tickets/${id}/reopen`, { method: 'POST', body: JSON.stringify({ tenantId, reopenedByActorId, reason }) }),
   maintenanceHistory: (id: number, tenantId: number) => api<MaintenanceHistory>(`/api/maintenance/tickets/${id}/history${query({ tenantId })}`),
   assignMaintenance: (id: number, tenantId: number, technicianActorId: number, assignedByActorId: number) => api<JsonRecord>(`/api/maintenance/tickets/${id}/assignment`, { method: 'POST', body: JSON.stringify({ tenantId, technicianActorId, assignedByActorId }) }),
@@ -88,17 +124,25 @@ export const backend = {
   completeChecklistItem: (ticketId: number, itemId: number, tenantId: number, completedByActorId: number, resultNote: string) => api<JsonRecord>(`/api/maintenance/tickets/${ticketId}/checklist/${itemId}/complete`, { method: 'POST', body: JSON.stringify({ tenantId, completedByActorId, resultNote }) }),
   createRepairLog: (id: number, data: { tenantId: number; diagnosedByActorId: number; diagnosticResult: string; correctiveAction: string; replacedPart: string | null; cost: number | null; repairResult: string; note: string | null; evidenceUrl: string | null }) => api<JsonRecord>(`/api/maintenance/tickets/${id}/repair-logs`, { method: 'POST', body: JSON.stringify(data) }),
   requestPostMaintenanceTest: (id: number, tenantId: number, requestedByActorId: number) => api<JsonRecord>(`/api/maintenance/tickets/${id}/post-tests`, { method: 'POST', body: JSON.stringify({ tenantId, requestedByActorId }) }),
+  recordPostMaintenanceTestResult: (data: { tenantId: number; externalTestId: string; status: 'PASSED' | 'FAILED'; resultMessage?: string }) => api<JsonRecord>('/api/maintenance/post-tests/results', { method: 'POST', body: JSON.stringify(data) }),
   orders: () => api<Order[]>('/api/v1/orders'),
   payments: () => api<Payment[]>('/api/v1/payments'),
   reviews: () => api<PaymentReview[]>('/api/v1/payments/reviews'),
   resolveReview: (reference: string) => api<PaymentReview>(`/api/v1/payments/reviews/${encodeURIComponent(reference)}/resolve`, { method: 'POST' }),
-  transactions: (filters: { reference?: string; orderId?: string; status?: string; startDate?: string; endDate?: string; minAmount?: number; maxAmount?: number; tenantId?: number; machineId?: number; machineIds?: number[]; locationId?: string; page?: number; size?: number } = {}) => api<PageResponse<Transaction>>(`/api/reporting/transactions${query({ ...filters, size: filters.size ?? 100, direction: 'desc' })}`),
-  revenueBreakdown: (startDate: string, endDate: string, tenantId?: number, machineIds?: number[], locationId?: string) => api<RevenueBreakdown>(`/api/reporting/revenue/breakdown${query({ startDate, endDate, tenantId, machineIds, locationId })}`),
-  exportTransactions: (filters: { reference?: string; orderId?: string; status?: string; startDate?: string; endDate?: string; minAmount?: number; maxAmount?: number; tenantId?: number; machineId?: number; machineIds?: number[]; locationId?: string } = {}, format: 'xlsx' | 'csv' = 'xlsx') => download(`/api/reporting/export/transactions${query({ ...filters, format })}`, `transactions.${format}`, format === 'csv' ? 'text/csv' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
-  exportRevenue: (startDate: string, endDate: string, tenantId?: number, format: 'xlsx' | 'csv' = 'xlsx', machineIds?: number[], locationId?: string) => download(`/api/reporting/export/revenue${query({ startDate, endDate, tenantId, machineIds, locationId, format })}`, `revenue-report.${format}`, format === 'csv' ? 'text/csv' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
-  exportOperations: (filters: { tenantId?: number; period?: string; startDate?: string; endDate?: string; machineId?: number; machineIds?: number[]; locationId?: string; productId?: number }, format: 'xlsx' | 'csv' = 'xlsx') => download(`/api/reporting/export/operations${query({ ...filters, format })}`, `operations-report.${format}`, format === 'csv' ? 'text/csv' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
-  dashboard: (tenantId?: number, period = 'month') => api<Dashboard>(`/api/reporting/dashboard${query({ tenantId, period })}`),
-  operationalReport: (filters: { tenantId?: number; period?: string; startDate?: string; endDate?: string; machineId?: number; machineIds?: number[]; locationId?: string; productId?: number }) => api<OperationalReport>(`/api/reporting/operations${query(filters)}`),
+  transactions: (filters: TransactionQueryParams = {}) =>
+    api<PageResponse<Transaction>>(`/api/reporting/transactions${query({ ...filters, size: filters.size ?? 100, direction: 'desc' })}`),
+  revenueBreakdown: (startDate: string, endDate: string, tenantId?: number, machineIds?: number[], locationId?: string) =>
+    api<RevenueBreakdown>(`/api/reporting/revenue/breakdown${query({ startDate, endDate, tenantId, machineIds, locationId })}`),
+  exportTransactions: (filters: TransactionQueryParams = {}, format: ReportExportFormat = 'xlsx') =>
+    download(`/api/reporting/export/transactions${query({ ...filters, format })}`, `transactions.${format}`, exportAcceptHeader(format)),
+  exportRevenue: (startDate: string, endDate: string, tenantId?: number, format: ReportExportFormat = 'xlsx', machineIds?: number[], locationId?: string) =>
+    download(`/api/reporting/export/revenue${query({ startDate, endDate, tenantId, machineIds, locationId, format })}`, `revenue-report.${format}`, exportAcceptHeader(format)),
+  exportOperations: (filters: OperationalReportParams, format: ReportExportFormat = 'xlsx') =>
+    download(`/api/reporting/export/operations${query({ ...filters, format })}`, `operations-report.${format}`, exportAcceptHeader(format)),
+  dashboard: (tenantId?: number, period = 'month') =>
+    api<Dashboard>(`/api/reporting/dashboard${query({ tenantId, period })}`),
+  operationalReport: (filters: OperationalReportParams) =>
+    api<OperationalReport>(`/api/reporting/operations${query(filters)}`),
   audit: (tenantId?: number) => api<JsonRecord[]>(`/api/audit/recent${query({ tenantId })}`),
   notifications: (tenantId?: number, page = 0, size = 20) => api<NotificationPage>(`/api/notifications${query({ tenantId, page, size, sortDirection: 'DESC' })}`),
   createNotification: (data: { tenantId: string; title: string; content: string; notificationType: string; priority: string; source: string; sourceEventId: string; recipientIds: string[] }) => api<NotificationItem>('/api/notifications', { method: 'POST', body: JSON.stringify(data) }),

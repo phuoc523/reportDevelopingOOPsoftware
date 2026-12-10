@@ -48,12 +48,12 @@ public class MachineAlertController {
             @RequestParam(required = false) MachineAlertStatus status,
             @RequestParam(required = false) MachineAlertSeverity severity) {
         var actor = authorization.require(actors.principal(), MachineAuthorization.ALERT_READ);
-        authorization.requireTenant(actor, tenantId);
-        return alerts.list(tenantId, status, severity).stream()
+        String normalizedTenantId = authorization.requireTenant(actor, tenantId);
+        return alerts.list(normalizedTenantId, status, severity).stream()
             .filter(alert -> {
                 try {
                     authorization.requireAlert(actor, alert, MachineAuthorization.ALERT_READ);
-                    return true;
+                    return isVisibleForRole(actor, alert);
                 } catch (org.springframework.web.server.ResponseStatusException exception) {
                     return false;
                 }
@@ -61,11 +61,32 @@ public class MachineAlertController {
             .map(MachineAlertResponse::new).toList();
     }
 
+    private boolean isVisibleForRole(com.scentstation.integration.identity.dto.IdentityPrincipal actor,
+                                     MachineAlert alert) {
+        if (actor.roles().contains("PLATFORM_SUPER_ADMIN")
+                || actor.roles().contains("BRAND_ADMIN")
+                || actor.roles().contains("OPERATIONS_MANAGER")) {
+            return true;
+        }
+        String alertType = alert.getType() == null ? "" : alert.getType().name();
+        boolean isInventoryAlert = "LOW_STOCK".equals(alertType) || "SLOT_EMPTY".equals(alertType);
+        if (actor.roles().contains("TECHNICIAN") && actor.roles().contains("INVENTORY_STAFF")) {
+            return true;
+        }
+        if (actor.roles().contains("TECHNICIAN")) {
+            return !isInventoryAlert;
+        }
+        if (actor.roles().contains("INVENTORY_STAFF")) {
+            return isInventoryAlert;
+        }
+        return true;
+    }
+
     @GetMapping("/{alertId}")
     public MachineAlertResponse get(@PathVariable Long alertId, @RequestParam String tenantId) {
         var actor = authorization.require(actors.principal(), MachineAuthorization.ALERT_READ);
-        authorization.requireTenant(actor, tenantId);
-        MachineAlert alert = alerts.get(alertId, tenantId);
+        String normalizedTenantId = authorization.requireTenant(actor, tenantId);
+        MachineAlert alert = alerts.get(alertId, normalizedTenantId);
         authorization.requireAlert(actor, alert, MachineAuthorization.ALERT_READ);
         return new MachineAlertResponse(alert);
     }
@@ -74,10 +95,10 @@ public class MachineAlertController {
     public MachineAlertResponse acknowledge(@PathVariable Long alertId,
             @RequestParam String tenantId, @Valid @RequestBody AlertActionRequest request) {
         var actor = actors.principal();
-        authorization.requireTenant(actor, tenantId);
-        MachineAlert alert = alerts.get(alertId, tenantId);
+        String normalizedTenantId = authorization.requireTenant(actor, tenantId);
+        MachineAlert alert = alerts.get(alertId, normalizedTenantId);
         requireAlertAction(actor, alert, true);
-        return new MachineAlertResponse(alerts.acknowledge(alertId, tenantId, actor.id().toString()));
+        return new MachineAlertResponse(alerts.acknowledge(alertId, normalizedTenantId, actor.id().toString()));
     }
 
     @PostMapping("/{alertId}/assign")
@@ -85,19 +106,19 @@ public class MachineAlertController {
             @RequestParam String tenantId, @Valid @RequestBody AlertActionRequest request) {
         var actor = actors.principal();
         authorization.require(actor, MachineAuthorization.ALERT_MANAGE);
-        authorization.requireTenant(actor, tenantId);
-        authorization.requireAlert(actor, alerts.get(alertId, tenantId), MachineAuthorization.ALERT_MANAGE);
-        return new MachineAlertResponse(alerts.assign(alertId, tenantId, request.getAssigneeId()));
+        String normalizedTenantId = authorization.requireTenant(actor, tenantId);
+        authorization.requireAlert(actor, alerts.get(alertId, normalizedTenantId), MachineAuthorization.ALERT_MANAGE);
+        return new MachineAlertResponse(alerts.assign(alertId, normalizedTenantId, request.getAssigneeId()));
     }
 
     @PostMapping("/{alertId}/resolve")
     public MachineAlertResponse resolve(@PathVariable Long alertId,
             @RequestParam String tenantId, @Valid @RequestBody AlertActionRequest request) {
         var actor = actors.principal();
-        authorization.requireTenant(actor, tenantId);
-        MachineAlert alert = alerts.get(alertId, tenantId);
+        String normalizedTenantId = authorization.requireTenant(actor, tenantId);
+        MachineAlert alert = alerts.get(alertId, normalizedTenantId);
         requireAlertAction(actor, alert, true);
-        return new MachineAlertResponse(alerts.resolve(alertId, tenantId,
+        return new MachineAlertResponse(alerts.resolve(alertId, normalizedTenantId,
             actor.id().toString(), request.getNotes()));
     }
 
@@ -107,16 +128,26 @@ public class MachineAlertController {
             authorization.requireAlert(actor, alert, MachineAuthorization.ALERT_MANAGE);
             return;
         }
-        if (allowTechnician && actor.roles().contains("TECHNICIAN")
+        if (allowTechnician && (actor.roles().contains("TECHNICIAN") || actor.roles().contains("INVENTORY_STAFF"))
                 && actor.grants().contains(MachineAuthorization.ALERT_READ)) {
             authorization.requireAlert(actor, alert, MachineAuthorization.ALERT_READ);
-            boolean machineIssue = alert.getType() == null || !"LOW_STOCK".equalsIgnoreCase(alert.getType().name());
-            boolean assignedToSelf = actor.id() != null && actor.id().toString().equals(alert.getAssignedTo());
-            if (machineIssue || assignedToSelf) {
+            String currentAssignee = alert.getAssignedTo();
+            boolean assignedToSelf = actor.id() != null && actor.id().toString().equals(currentAssignee);
+            if (assignedToSelf) {
                 return;
             }
+            if (currentAssignee != null && !currentAssignee.isBlank()) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Cảnh báo này đang thuộc người khác hoặc cần bấm Nhận xử lý trước.");
+            }
+            if (actor.roles().contains("TECHNICIAN")) {
+                boolean machineIssue = alert.getType() == null || !"LOW_STOCK".equalsIgnoreCase(alert.getType().name());
+                if (machineIssue) {
+                    return;
+                }
+            }
             throw new org.springframework.web.server.ResponseStatusException(
-                HttpStatus.FORBIDDEN, "Technician can only handle machine issue alerts or assigned alerts");
+                HttpStatus.FORBIDDEN, "Bạn chỉ có thể xử lý cảnh báo đã nhận hoặc thuộc phạm vi được phân công.");
         }
         authorization.require(actor, MachineAuthorization.ALERT_MANAGE);
     }
@@ -126,9 +157,9 @@ public class MachineAlertController {
             @RequestParam String tenantId, @Valid @RequestBody AlertActionRequest request) {
         var actor = actors.principal();
         authorization.require(actor, MachineAuthorization.ALERT_MANAGE);
-        authorization.requireTenant(actor, tenantId);
-        authorization.requireAlert(actor, alerts.get(alertId, tenantId), MachineAuthorization.ALERT_MANAGE);
-        return new MachineAlertResponse(alerts.reopen(alertId, tenantId, request.getNotes()));
+        String normalizedTenantId = authorization.requireTenant(actor, tenantId);
+        authorization.requireAlert(actor, alerts.get(alertId, normalizedTenantId), MachineAuthorization.ALERT_MANAGE);
+        return new MachineAlertResponse(alerts.reopen(alertId, normalizedTenantId, request.getNotes()));
     }
 
     @PostMapping("/integration/low-stock")

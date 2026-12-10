@@ -82,7 +82,7 @@ async function load() {
       const checks = await Promise.allSettled([
         request('/actuator/health',{},false).then(r=>r.json()),
         request('/api/auth/health',{},false).then(r=>r.text()),
-        request('/actuator/prometheus',{},false).then(r=>r.text())
+        request('/actuator/prometheus').then(r=>r.text())
       ]);
       if (current !== epoch) return;
       const [gateway,identity,metrics] = checks;

@@ -41,7 +41,9 @@ public class OperationAuthorization {
                 ? tickets.findById(ticketId)
                 : tickets.findByIdAndTenantId(ticketId, actor.tenantId()))
                 .orElseThrow(() -> forbidden("Maintenance ticket access is not allowed"));
-        requireMachineScope(actor, ticket.getMachineId(), ticket.getLocationId());
+        if (!isAssignedTechnician(actor, ticket.getAssignedToActorId())) {
+            requireMachineScope(actor, ticket.getMachineId(), ticket.getLocationId());
+        }
         return ticket;
     }
 
@@ -49,19 +51,31 @@ public class OperationAuthorization {
         if (technician(actor) && actor.machineIds().isEmpty() && actor.locationIds().isEmpty()) {
             throw forbidden("Technician must be assigned to a machine or location");
         }
-        if (!actor.machineIds().isEmpty() && !actor.machineIds().contains(machineId)) {
+        boolean allowedByMachine = !actor.machineIds().isEmpty() && actor.machineIds().contains(machineId);
+        if (!actor.machineIds().isEmpty() && !allowedByMachine) {
             throw forbidden("Machine access is not allowed");
         }
-        if (!actor.locationIds().isEmpty()
-                && (locationId == null || !actor.locationIds().contains(locationId))) {
-            throw forbidden("Location access is not allowed");
+        if (!actor.locationIds().isEmpty()) {
+            if (locationId != null && !actor.locationIds().contains(locationId)) {
+                throw forbidden("Location access is not allowed");
+            }
+            if (locationId == null && !allowedByMachine) {
+                throw forbidden("Location access is not allowed");
+            }
         }
     }
 
     public List<MaintenanceTicketResponse> filterTickets(
             IdentityPrincipal actor, List<MaintenanceTicketResponse> values
     ) {
-        return values.stream().filter(ticket -> allowed(actor, ticket.getMachineId(), ticket.getLocationId())).toList();
+        return values.stream()
+                .filter(ticket -> isAssignedTechnician(actor, ticket.getAssignedToActorId())
+                        || allowed(actor, ticket.getMachineId(), ticket.getLocationId()))
+                .toList();
+    }
+
+    private boolean isAssignedTechnician(IdentityPrincipal actor, Long assignedToActorId) {
+        return technician(actor) && actor.id() != null && actor.id().equals(assignedToActorId);
     }
 
     private boolean allowed(IdentityPrincipal actor, Long machineId, Long locationId) {

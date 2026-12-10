@@ -19,7 +19,10 @@ public class FirebaseConfiguration {
     @Bean(destroyMethod = "delete")
     FirebaseApp firebaseApp(
             @Value("${notification.firebase.credentials-path:}") String credentialsPath,
-            @Value("${notification.firebase.project-id:}") String projectId
+            @Value("${notification.firebase.project-id:}") String projectId,
+            @Value("${notification.firebase.connect-timeout-ms:30000}") int connectTimeoutMs,
+            @Value("${notification.firebase.read-timeout-ms:30000}") int readTimeoutMs,
+            @Value("${notification.firebase.write-timeout-ms:30000}") int writeTimeoutMs
     ) throws IOException {
         GoogleCredentials credentials;
         if (credentialsPath == null || credentialsPath.isBlank()) {
@@ -30,7 +33,11 @@ public class FirebaseConfiguration {
             }
         }
 
-        FirebaseOptions.Builder options = FirebaseOptions.builder().setCredentials(credentials);
+        FirebaseOptions.Builder options = FirebaseOptions.builder()
+                .setCredentials(credentials)
+                .setConnectTimeout(connectTimeoutMs)
+                .setReadTimeout(readTimeoutMs)
+                .setWriteTimeout(writeTimeoutMs);
         if (projectId != null && !projectId.isBlank()) {
             options.setProjectId(projectId.trim());
         }

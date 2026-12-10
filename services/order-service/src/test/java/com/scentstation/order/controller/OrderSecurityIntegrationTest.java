@@ -58,6 +58,28 @@ class OrderSecurityIntegrationTest {
     }
 
     @Test
+    void validOrderReadBearerCanListOrders() throws Exception {
+        mockMvc.perform(get("/api/v1/orders").header("Authorization", "Bearer staff-read"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray());
+    }
+
+    @Test
+    void kioskCanListOwnOrdersWithoutGrantingKioskOrderToStaff() throws Exception {
+        createOrder("customer", 7, "1");
+
+        mockMvc.perform(get("/api/v1/orders").header("Authorization", "Bearer customer"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray());
+        mockMvc.perform(get("/api/v1/orders").header("Authorization", "Bearer staff-read"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray());
+        mockMvc.perform(get("/api/v1/orders").header("Authorization", "Bearer no-permissions"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Permission required: KIOSK_ORDER"));
+    }
+
+    @Test
     void identityFailuresFailClosed() throws Exception {
         mockMvc.perform(get("/api/v1/orders").header("Authorization", "Bearer unavailable"))
                 .andExpect(status().isServiceUnavailable());

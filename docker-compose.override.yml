@@ -21,7 +21,7 @@ services:
   identity-db:
     <<: *db-limits
     ports:
-      - "127.0.0.1:3306:3306"
+      - "127.0.0.1:3313:3306"
   catalog-db:
     <<: *db-limits
     ports:
@@ -68,14 +68,27 @@ services:
     <<: *java-limits
   identity-service:
     <<: *java-limits
+    ports:
+      - "127.0.0.1:8081:8081"
   catalog-service:
     <<: *java-limits
-  machine-service:
-    <<: *java-limits
-  operation-service:
-    <<: *java-limits
+    ports:
+      - "127.0.0.1:8082:8082"
   order-service:
     <<: *java-limits
+    ports:
+      - "127.0.0.1:8083:8083"
+  machine-service:
+    <<: *java-limits
+    environment:
+      SPRING_PROFILES_ACTIVE: "local"
+      MACHINE_LOCAL_SWAGGER_AUTH_ENABLED: "true"
+    ports:
+      - "127.0.0.1:8084:8084"
+  operation-service:
+    <<: *java-limits
+    ports:
+      - "127.0.0.1:8085:8085"
   reporting-service:
     <<: *java-limits
   notification-service:

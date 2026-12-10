@@ -200,8 +200,10 @@ tbody tr.row-clickable:hover { background: #f7f4ec; }
 .badge.active,.badge.online,.badge.paid,.badge.resolved,.badge.available,.badge.success,.badge.installed,.badge.delivered,.badge.dispensed,.badge.confirmed { background: #e2f1e7; color: #2f7147; }
 .badge.suspended,.badge.offline,.badge.failed,.badge.error,.badge.critical,.badge.empty,.badge.cancelled,.badge.expired,.badge.damaged { background: #f9e5e1; color: #a13f33; }
 .badge.pending,.badge.open,.badge.warning,.badge.maintenance,.badge.nearly_empty,.badge.acknowledged,.badge.assigned,.badge.unstable { background: #f8efd8; color: #89671e; }
-.actions { display: flex; gap: 6px; overflow: visible; max-width: none; }
-.actions button { font-size: 11px; padding: 6px 9px; white-space: nowrap; }
+.actions-head { text-align: center; width: 1%; white-space: nowrap; }
+.actions { text-align: center; overflow: visible; max-width: none; white-space: nowrap; }
+.actions-wrap { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: nowrap; }
+.actions button { font-size: 11px; padding: 6px 11px; white-space: nowrap; }
 .actions .danger { color: var(--danger); border-color: #e6bcb4; background: #fff7f5; }
 .empty:not(.badge) { min-height: 190px; display: flex; align-items: center; justify-content: center; color: #78817b; gap: 10px; }
 .metric-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 17px; margin-bottom: 19px; }

@@ -15,6 +15,10 @@ public class MachineHistory {
     @Column(name = "machine_id", nullable = false)
     private Long machineId;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "machine_id", insertable = false, updatable = false)
+    private Machine machine;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 40)
     private MachineHistoryAction action;
@@ -55,6 +59,7 @@ public class MachineHistory {
 
     public Long getId() { return id; }
     public Long getMachineId() { return machineId; }
+    public Machine getMachine() { return machine; }
     public MachineHistoryAction getAction() { return action; }
     public String getOldTenantId() { return oldTenantId; }
     public String getNewTenantId() { return newTenantId; }

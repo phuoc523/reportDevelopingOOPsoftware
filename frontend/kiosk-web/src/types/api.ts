@@ -23,6 +23,19 @@ export interface Principal {
   machineIds: number[]
 }
 
+export interface TenantSummary {
+  id: number
+  code: string
+  name: string
+}
+
+export interface LocationSummary {
+  locationId: string
+  tenantId: string
+  name: string
+  address: string | null
+}
+
 export interface Product {
   id: number
   tenantId: number

@@ -21,9 +21,11 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import java.time.LocalDateTime;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -54,10 +56,10 @@ class PaymentControllerTest {
 
     @BeforeEach
     void clearRepositories() {
+        transactionReviewRepository.deleteAll();
+        dispensingRepository.deleteAll();
         paymentRepository.deleteAll();
         orderRepository.deleteAll();
-        dispensingRepository.deleteAll();
-        transactionReviewRepository.deleteAll();
     }
 
     @Test
@@ -565,6 +567,11 @@ class PaymentControllerTest {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("ScentStation Order Service API"))
+                .andExpect(jsonPath("$.components.securitySchemes.BearerAuth.type").value("http"))
+                .andExpect(jsonPath("$.components.securitySchemes.BearerAuth.scheme").value("bearer"))
+                .andExpect(jsonPath("$.security[0].BearerAuth").exists())
+                .andExpect(jsonPath("$.servers[0].url").value("/"))
+                .andExpect(jsonPath("$.paths['/api/v1/orders'].get.security[0].BearerAuth").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/payments/reconciliation']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/payments/{reference}/simulate'].post.summary")
                         .value("Simulate successful payment"))
@@ -575,16 +582,26 @@ class PaymentControllerTest {
                 .andExpect(jsonPath(
                         "$.paths['/api/v1/orders'].post.requestBody.content['application/json']"
                                 + ".examples['Valid order'].value.customerId"
-                ).value(7))
+                ).value(9207))
                 .andExpect(jsonPath(
                         "$.components.schemas.OrderItemRequest.properties.quantity.example"
-                ).value(2))
+                ).value(1))
                 .andExpect(jsonPath("$.components.schemas.CreateOrderRequest.properties.customerId.example")
-                        .value(7))
+                        .value(9207))
+                .andExpect(jsonPath("$.components.schemas.CreateOrderRequest.properties.machineId.example")
+                        .value("9101"))
+                .andExpect(jsonPath("$.components.schemas.CreateOrderRequest.properties.slotId.example")
+                        .value("91001"))
+                .andExpect(jsonPath("$.components.schemas.OrderItemRequest.properties.productId.example")
+                        .value(91001))
                 .andExpect(jsonPath("$.components.schemas.CreateOrderRequest.properties.tenantId.example")
                         .value("1"))
                 .andExpect(jsonPath("$.paths['/api/v1/orders'].post.responses['201'].description")
                         .value("Order created; status is PENDING"))
+                .andExpect(jsonPath("$.paths['/api/v1/orders'].post.description")
+                        .value(containsString("KIOSK_ORDER")))
+                .andExpect(jsonPath("$.paths['/api/v1/orders'].get.description")
+                        .value(containsString("ORDER_READ")))
                 .andExpect(jsonPath("$.paths['/api/v1/orders'].post.responses['400'].description")
                         .value(org.hamcrest.Matchers.containsString("unitPrice")))
                 .andExpect(jsonPath(
@@ -603,7 +620,8 @@ class PaymentControllerTest {
                 .andExpect(jsonPath("$.paths['/api/v1/payments/callback'].post.responses['401']").exists());
 
         mockMvc.perform(get("/swagger-ui/index.html"))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("setTimeout(()=>c.abort(),30000)")));
     }
 
     private long createOrder() throws Exception {

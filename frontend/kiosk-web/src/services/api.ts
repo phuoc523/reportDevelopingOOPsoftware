@@ -2,12 +2,14 @@ import type {
   AuthResponse,
   DispensingResponse,
   EffectivePrice,
+  LocationSummary,
   Machine,
   OrderResponse,
   PaymentResponse,
   Principal,
   Product,
   Slot,
+  TenantSummary,
   TrialConfirmationResponse,
 } from '../types/api'
 
@@ -158,10 +160,13 @@ export const kioskApi = {
     }, false)
   },
   me: () => request<Principal>('/api/auth/me'),
+  tenants: () => request<TenantSummary[]>('/api/auth/tenants', {}, false),
   logout: async () => {
     try { await request<void>('/api/auth/logout', { method: 'POST' }) }
     finally { authToken.clear() }
   },
+  machines: (tenantId: number) => request<Machine[]>(`/api/machines?tenantId=${tenantId}`),
+  locations: (tenantId: number) => request<LocationSummary[]>(`/api/locations?tenantId=${tenantId}`),
   machine: (machineId: number) => request<Machine>(`/api/machines/${machineId}`),
   slots: (machineId: number) => request<Slot[]>(`/api/machines/${machineId}/slots`),
   products: (tenantId: number) => request<Product[]>(`/api/products?tenantId=${tenantId}`),

@@ -38,6 +38,7 @@ bộ tài khoản này cho staging hoặc production.
 - 3 tenant: ScentStation, Chanel và Dior.
 - 8 sản phẩm và 5 chiến dịch; riêng ScentStation đã hoàn thiện 4 sản phẩm để kiểm thử Kiosk.
 - 3 kiosk tại 3 địa điểm, mỗi kiosk thuộc một thương hiệu; ScentStation đã có đủ 4 đầu phun, Chanel và Dior đang là dữ liệu từng phần cho nhóm tiếp theo.
+- Tất cả kiosk được cấu hình phục vụ 24/7 (hai cột giờ hoạt động để `NULL`). Chạy lại seed để áp dụng cho dữ liệu đang có.
 - 5 chai tồn kho: 3 còn nhiều, 1 gần hết, 1 đã hết.
 - Cảnh báo tồn kho/kết nối, phiếu bảo trì, đơn hàng, thanh toán và giao dịch mẫu.
 

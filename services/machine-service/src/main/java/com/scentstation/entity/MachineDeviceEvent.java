@@ -2,10 +2,13 @@ package com.scentstation.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
@@ -21,6 +24,10 @@ public class MachineDeviceEvent {
 
     @Column(name = "machine_id", nullable = false)
     private Long machineId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "machine_id", insertable = false, updatable = false)
+    private Machine machine;
 
     @Column(name = "message_id", nullable = false, length = 64)
     private String messageId;
@@ -52,6 +59,7 @@ public class MachineDeviceEvent {
 
     public Long getId() { return id; }
     public Long getMachineId() { return machineId; }
+    public Machine getMachine() { return machine; }
     public String getMessageId() { return messageId; }
     public String getEventType() { return eventType; }
     public String getDetails() { return details; }

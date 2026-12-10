@@ -20,11 +20,11 @@ INSERT INTO machines
      post_maintenance_test_passed, created_at, updated_at)
 VALUES
     (9101, '1', '9101', 'Kiosk ScentStation Nguyễn Huệ', 'SS-DEMO-9101', 'device-ss-demo-9101',
-     'ACTIVE', 'ONLINE', CURRENT_TIMESTAMP(6), '08:00:00', '22:00:00', 1, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6)),
+     'ACTIVE', 'ONLINE', CURRENT_TIMESTAMP(6), NULL, NULL, 1, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6)),
     (9102, '9102', '9102', 'Kiosk Chanel Tràng Tiền', 'CH-DEMO-9102', 'device-ch-demo-9102',
-     'ACTIVE', 'ONLINE', CURRENT_TIMESTAMP(6), '09:00:00', '21:30:00', 1, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6)),
+     'ACTIVE', 'ONLINE', CURRENT_TIMESTAMP(6), NULL, NULL, 1, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6)),
     (9103, '9103', '9103', 'Kiosk Dior Đồng Khởi', 'DR-DEMO-9103', 'device-dr-demo-9103',
-     'ACTIVE', 'OFFLINE', CURRENT_TIMESTAMP(6) - INTERVAL 35 MINUTE, '09:00:00', '22:00:00', 1, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
+     'ACTIVE', 'OFFLINE', CURRENT_TIMESTAMP(6) - INTERVAL 35 MINUTE, NULL, NULL, 1, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
 ON DUPLICATE KEY UPDATE
     tenant_id = VALUES(tenant_id),
     location_id = VALUES(location_id),
@@ -37,6 +37,10 @@ ON DUPLICATE KEY UPDATE
     maintenance_checklist_complete = VALUES(maintenance_checklist_complete),
     post_maintenance_test_passed = VALUES(post_maintenance_test_passed),
     updated_at = CURRENT_TIMESTAMP(6);
+
+UPDATE machines
+SET operating_hours_start = NULL,
+    operating_hours_end = NULL;
 
 -- First completed brand: ScentStation has four physical nozzles, one product per nozzle.
 -- Chanel and Dior keep their current partial data until the next seed expansion.

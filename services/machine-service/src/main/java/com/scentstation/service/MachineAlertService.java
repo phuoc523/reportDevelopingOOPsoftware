@@ -26,6 +26,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -33,6 +35,11 @@ import java.util.Set;
 
 @Service
 public class MachineAlertService {
+    public static final String TEAM_TECHNICIAN = "TEAM:TECHNICIAN";
+    public static final String TEAM_INVENTORY = "TEAM:INVENTORY_STAFF";
+    public static final int MAX_DAILY_CLAIMS_PER_USER = 3;
+    private static final ZoneId CLAIM_DAY_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
     private static final Set<MachineAlertStatus> ACTIVE_STATUSES =
         EnumSet.of(MachineAlertStatus.OPEN, MachineAlertStatus.ACKNOWLEDGED,
             MachineAlertStatus.ASSIGNED, MachineAlertStatus.ESCALATED);
@@ -169,6 +176,46 @@ public class MachineAlertService {
             throw new InvalidOperationException("assigneeId is required");
         }
         alert.assign(assigneeId.trim(), Instant.now());
+        return saveAndPublish(alert);
+    }
+
+    @Transactional
+    public MachineAlert claim(Long alertId, String tenantId, String actorId, Set<String> actorRoles) {
+        String requiredTenantId = requireTenantId(tenantId);
+        String normalizedActorId = requireActorId(actorId);
+        MachineAlert alert = requireActiveAlert(alertId, requiredTenantId);
+
+        String currentAssignee = alert.getAssignedTo();
+        if (currentAssignee == null || !currentAssignee.startsWith("TEAM:")) {
+            if (normalizedActorId.equals(currentAssignee)) {
+                return alert;
+            }
+            if (currentAssignee != null && !currentAssignee.isBlank()) {
+                throw new InvalidOperationException("Cảnh báo này đã có nhân sự khác nhận xử lý.");
+            }
+            throw new InvalidOperationException("Cảnh báo chưa được điều phối cho đội Kỹ thuật hoặc Kho.");
+        }
+
+        boolean isTechTeam = TEAM_TECHNICIAN.equals(currentAssignee);
+        boolean isInvTeam = TEAM_INVENTORY.equals(currentAssignee);
+        if ((isTechTeam && !actorRoles.contains("TECHNICIAN"))
+                || (isInvTeam && !actorRoles.contains("INVENTORY_STAFF"))
+                || (!isTechTeam && !isInvTeam)) {
+            throw new InvalidOperationException("Cảnh báo này không được phân công cho bộ phận của bạn.");
+        }
+
+        Instant startOfToday = LocalDate.now(CLAIM_DAY_ZONE).atStartOfDay(CLAIM_DAY_ZONE).toInstant();
+        long claimedToday = alerts.countByTenantIdAndAssignedToAndAssignedAtGreaterThanEqual(
+            requiredTenantId, normalizedActorId, startOfToday);
+        if (claimedToday >= MAX_DAILY_CLAIMS_PER_USER) {
+            throw new InvalidOperationException(
+                "Bạn đã nhận tối đa " + MAX_DAILY_CLAIMS_PER_USER
+                    + " cảnh báo trong ngày hôm nay. Vui lòng để nhân sự khác nhận xử lý.");
+        }
+
+        Instant now = Instant.now();
+        alert.acknowledge(normalizedActorId, now);
+        alert.assign(normalizedActorId, now);
         return saveAndPublish(alert);
     }
 

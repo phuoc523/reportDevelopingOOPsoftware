@@ -10,8 +10,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class MachineIdentifiersTest {
     @Test
-    void tenantAndLocationUseExactPositiveDecimalText() {
+    void tenantAcceptsZeroPaddedNumbersButLocationScopesRemainExact() {
         assertEquals(1L, MachineIdentifiers.requestTenant("1"));
+        assertEquals(1L, MachineIdentifiers.requestTenant("001"));
         assertEquals(99L, MachineIdentifiers.exactNumericScope("99"));
         assertNull(MachineIdentifiers.exactNumericScope("099"));
         assertNull(MachineIdentifiers.exactNumericScope("location-a"));
@@ -19,7 +20,8 @@ class MachineIdentifiersTest {
 
     @Test
     void malformedRequestAndStoredTenantHaveDifferentFailureClasses() {
-        assertThrows(ResponseStatusException.class, () -> MachineIdentifiers.requestTenant("001"));
+        assertThrows(ResponseStatusException.class, () -> MachineIdentifiers.requestTenant("000"));
+        assertThrows(ResponseStatusException.class, () -> MachineIdentifiers.requestTenant("1x"));
         assertThrows(ResponseStatusException.class, () -> MachineIdentifiers.requestTenant("-1"));
         assertThrows(ResponseStatusException.class, () -> MachineIdentifiers.requirePositive(0L, "machineId"));
         assertThrows(IdentifierDataIntegrityException.class,

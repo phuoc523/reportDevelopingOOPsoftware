@@ -1,12 +1,21 @@
 package com.scentstation;
 
+import com.scentstation.entity.Location;
+import com.scentstation.entity.Machine;
+import com.scentstation.entity.MachineSlot;
+import com.scentstation.repository.LocationRepository;
+import com.scentstation.repository.MachineSlotRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Map;
 import java.util.LinkedHashMap;
@@ -14,8 +23,54 @@ import java.util.LinkedHashMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class MachineOperationsIntegrationTest extends MachineServiceIntegrationTestBase {
+    @Autowired
+    private EntityManager entityManager;
+
+    @Autowired
+    private LocationRepository locations;
+
+    @Autowired
+    private MachineSlotRepository slots;
+
+    @Test
+    @Transactional
+    void machineEntityLoadsLocationAndChildAssociations() {
+        String tenantId = uniqueId("tenant");
+        Location location = locations.save(new Location(
+            uniqueId("location"), tenantId, "Test location", "Test address"));
+
+        Machine machine = new Machine();
+        machine.setSerialNumber(uniqueId("serial"));
+        machine.setDeviceIdentity(uniqueId("device"));
+        machine.setTenantId(tenantId);
+        machine.setLocationId(location.getLocationId());
+        machine.setName("Test machine");
+        machine = machineRepository.save(machine);
+
+        MachineSlot slot = new MachineSlot();
+        slot.setMachineId(machine.getId());
+        slot.setSlotNumber(1);
+        slot.setSlotCode(uniqueId("slot"));
+        slots.save(slot);
+
+        entityManager.flush();
+        entityManager.clear();
+        Machine loaded = machineRepository.findById(machine.getId()).orElseThrow();
+
+        assertEquals(location.getLocationId(), loaded.getLocation().getLocationId());
+        assertEquals(1, loaded.getSlots().size());
+        assertEquals(loaded.getId(), loaded.getSlots().get(0).getMachine().getId());
+
+        MachineSlot orphan = new MachineSlot();
+        orphan.setMachineId(Long.MAX_VALUE);
+        orphan.setSlotNumber(2);
+        orphan.setSlotCode(uniqueId("orphan-slot"));
+        assertThrows(DataIntegrityViolationException.class, () -> slots.saveAndFlush(orphan));
+    }
+
     @Test
     void disabledMachineMustUseControlEndpointToReEnable() {
         Long machineId = createMachine("1");

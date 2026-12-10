@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import { backend } from '../api/scentStation'
 import type { Account, Permission, Principal, Role, Tenant, TenantInput } from '../api/types'
 import { brandAssignableRoles, delegablePermissionsForRoles, permissionLabel, roleLabel, roles } from '../config/rbac'
+import { saveAccount } from './accountSave'
 
 const errorText = (error: unknown) => error instanceof ApiError || error instanceof Error
   ? error.message : 'Không thể hoàn thành yêu cầu.'
@@ -72,6 +73,8 @@ export function UserForm({ account, principal, platform, tenants, selectedTenant
     locationIds: account?.locationIds.join(', ') ?? '', machineIds: account?.machineIds.join(', ') ?? '',
   })
   const [error, setError] = useState(''); const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
+  const safeClose = () => { if (!savingRef.current) close() }
   const platformAccount = form.roles.includes('PLATFORM_SUPER_ADMIN')
   const roleOptions = useMemo(() => account && !assignableRoles.some((role) => account.roles.includes(role))
     ? [...assignableRoles, ...account.roles] : assignableRoles, [account, assignableRoles])
@@ -86,39 +89,42 @@ export function UserForm({ account, principal, platform, tenants, selectedTenant
     return ids
   }
   async function submit(event: FormEvent) {
-    event.preventDefault(); setError('')
+    event.preventDefault()
+    if (savingRef.current) return
+    setError('')
     if (!form.roles.length) { setError('Phải chọn ít nhất một vai trò.'); return }
     if (!account && form.password.length < 12) { setError('Mật khẩu tạo bởi admin phải có ít nhất 12 ký tự.'); return }
+    if (account && form.password && form.password.length < 12) { setError('Mật khẩu mới phải có ít nhất 12 ký tự.'); return }
     if (!platformAccount && !form.tenantId) { setError('Tài khoản thương hiệu phải thuộc một tenant.'); return }
+    savingRef.current = true
     setSaving(true)
     try {
       const locationIds = parseIds(form.locationIds, 'Phạm vi địa điểm')
       const machineIds = parseIds(form.machineIds, 'Phạm vi máy')
       const explicitGrants = form.explicitGrants.filter((permission) => delegableGrants.includes(permission))
-      let result: Account
-      if (!account) {
-        result = await backend.createUser(platform, { username: form.username.trim(), email: form.email.trim(),
-          password: form.password, fullName: form.fullName.trim(), tenantId: platformAccount ? null : form.tenantId,
-          roles: form.roles, locationIds, machineIds })
-        if (explicitGrants.length) result = await backend.updateUserGrants(platform, result.id, explicitGrants)
-      } else {
-        result = await backend.updateUserProfile(platform, account.id, form.email.trim(), form.fullName.trim(), form.username.trim())
-        const rolesChanged = JSON.stringify([...account.roles].sort()) !== JSON.stringify([...form.roles].sort())
-        if (!editingSelf && rolesChanged) result = await backend.updateUserRoles(platform, account.id, form.roles)
-        const grantsChanged = JSON.stringify([...account.explicitGrants].sort()) !== JSON.stringify([...explicitGrants].sort())
-        if (!editingSelf && grantsChanged) result = await backend.updateUserGrants(platform, account.id, explicitGrants)
-        const scopesChanged = JSON.stringify([...account.locationIds].sort()) !== JSON.stringify([...locationIds].sort())
-          || JSON.stringify([...account.machineIds].sort()) !== JSON.stringify([...machineIds].sort())
-        if (!editingSelf && scopesChanged) result = await backend.updateUserScopes(platform, account.id, locationIds, machineIds)
-        if (form.active !== account.active || form.locked !== account.locked) {
-          result = await backend.updateUserStatus(platform, account.id, form.active, form.locked)
-        }
-        if (!isCustomerAccount && form.password) { if (form.password.length < 12) throw new Error('Mật khẩu mới phải có ít nhất 12 ký tự.'); await backend.resetUserPassword(platform, account.id, form.password) }
-      }
+      const result = await saveAccount(
+        backend,
+        platform,
+        {
+          username: form.username.trim(),
+          email: form.email.trim(),
+          password: form.password,
+          fullName: form.fullName.trim(),
+          tenantId: platformAccount ? null : form.tenantId,
+          roles: form.roles,
+          locationIds,
+          machineIds,
+          explicitGrants,
+          active: form.active,
+          locked: form.locked,
+        },
+        account,
+        editingSelf,
+      )
       saved(result); close()
-    } catch (reason) { setError(errorText(reason)) } finally { setSaving(false) }
+    } catch (reason) { setError(errorText(reason)) } finally { savingRef.current = false; setSaving(false) }
   }
-  return <Modal title={account ? `Quản lý: ${account.username}` : 'Tạo tài khoản'} close={close}>
+  return <Modal title={account ? `Quản lý: ${account.username}` : 'Tạo tài khoản'} close={safeClose}>
     <form onSubmit={submit} className="form-grid">
       <label>Tên đăng nhập<input required minLength={3} maxLength={80} placeholder="VD: ten@tenthuonghieu.vaitro" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></label>
       <label>Họ tên<input required maxLength={120} value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} /></label>
@@ -137,9 +143,9 @@ export function UserForm({ account, principal, platform, tenants, selectedTenant
         <label>Phạm vi máy (ID, cách nhau bằng dấu phẩy)<input disabled={editingSelf} value={form.machineIds} onChange={(e) => setForm({ ...form, machineIds: e.target.value })} placeholder="Ví dụ: 9101, 9102" /></label>
       </>}
       {delegableGrants.length > 0 && <fieldset className="full"><legend>Quyền nhạy cảm được ủy quyền</legend><div className="check-grid">{delegableGrants.map((permission) => <label key={permission}><input type="checkbox" disabled={editingSelf} checked={form.explicitGrants.includes(permission)} onChange={() => toggleGrant(permission)} />{permissionLabel[permission] ?? permission}</label>)}</div><small>Các quyền này được backend kiểm tra lại theo vai trò và tenant.</small></fieldset>}
-      {account && <><label className="switch"><input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />Tài khoản hoạt động</label><label className="switch"><input type="checkbox" checked={form.locked} onChange={(e) => setForm({ ...form, locked: e.target.checked })} />Khóa tài khoản</label></>}
+      {account && <><label className="switch"><input type="checkbox" disabled={editingSelf || saving} checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />Tài khoản hoạt động</label><label className="switch"><input type="checkbox" disabled={editingSelf || saving} checked={form.locked} onChange={(e) => setForm({ ...form, locked: e.target.checked })} />Khóa tài khoản</label></>}
       {error && <div className="error-box full">{error}</div>}
-      <div className="modal-actions full"><button type="button" onClick={close}>Hủy</button><button className="primary" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu tài khoản'}</button></div>
+      <div className="modal-actions full"><button type="button" disabled={saving} onClick={safeClose}>Hủy</button><button className="primary" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu tài khoản'}</button></div>
     </form>
   </Modal>
 }

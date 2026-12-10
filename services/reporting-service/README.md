@@ -26,8 +26,9 @@ the script, or pass `-SyncApiKey` to the script. Use `-GatewayUrl` and
 
 - Dashboard via Gateway: `GET http://localhost:8080/api/reporting/dashboard?tenantId=1&period=day`.
 - Reporting stores its own copy of payments by payment reference. Apache NiFi
-  synchronizes `order_db.reporting_payment_projection` to
-  `scentstation_reporting.transactions` using `updated_at` and UPSERT by `reference`.
+  reads `order_db.payments`, `orders`, and `order_items` with a direct SQL join
+  and synchronizes the projection to `scentstation_reporting.transactions`
+  using the `payments.updated_at`-based watermark and UPSERT by `reference`.
   The reproducible flow is provisioned by
   `infra/nifi/provision-payment-reporting.ps1`; Reporting does not consume Payment Kafka events.
 - Replay a payment using

@@ -17,10 +17,10 @@ public final class MachineIdentifiers {
     }
 
     public static long requestTenant(String value) {
-        Long parsed = parseCanonical(value);
+        Long parsed = parsePositiveDecimal(value);
         if (parsed == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "tenantId must be a canonical positive numeric ID");
+                    "tenantId must be a positive numeric ID");
         }
         return parsed;
     }
@@ -35,7 +35,7 @@ public final class MachineIdentifiers {
     }
 
     public static Long exactNumericScope(String value) {
-        return parseCanonical(value);
+        return parsePositiveDecimal(value);
     }
 
     public static void requirePositive(Long value, String field) {
@@ -52,6 +52,23 @@ public final class MachineIdentifiers {
         try {
             long parsed = Long.parseLong(value);
             return parsed > 0 && value.equals(Long.toString(parsed)) ? parsed : null;
+        } catch (NumberFormatException exception) {
+            return null;
+        }
+    }
+
+    private static Long parsePositiveDecimal(String value) {
+        if (value == null || value.isEmpty()) {
+            return null;
+        }
+        for (int index = 0; index < value.length(); index++) {
+            if (value.charAt(index) < '0' || value.charAt(index) > '9') {
+                return null;
+            }
+        }
+        try {
+            long parsed = Long.parseLong(value);
+            return parsed > 0 ? parsed : null;
         } catch (NumberFormatException exception) {
             return null;
         }

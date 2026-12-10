@@ -1,0 +1,262 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" compressed="false">
+  <diagram id="TV1-CLASS-DIAGRAM" name="TV1 | Class diagram">
+    <mxGraphModel grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1290" pageHeight="1080" dx="1290" dy="1080">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="TV1 | Class diagram" vertex="1" parent="1" style="text;html=0;align=left;fontSize=36;fontStyle=1;fontColor=#16263d;">
+          <mxGeometry x="42" y="23" width="1206" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="Identity and Gateway   /   account state, JWT validation, request security and audit" vertex="1" parent="1" style="text;html=0;align=left;fontSize=17;fontColor=#405675;">
+          <mxGeometry x="44" y="78" width="1202" height="35" as="geometry" />
+        </mxCell>
+        <mxCell id="auth" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="40" y="146" width="300" height="119" as="geometry" />
+        </mxCell>
+        <mxCell id="auth-header" value="AuthController" vertex="1" parent="auth" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#214d75;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="300" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="auth-r0" value="login / register / logout" vertex="1" parent="auth" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="276" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="auth-r1" value="Delegates account workflows" vertex="1" parent="auth" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="276" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="authsvc" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="379" y="146" width="302" height="119" as="geometry" />
+        </mxCell>
+        <mxCell id="authsvc-header" value="AuthService" vertex="1" parent="authsvc" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#214d75;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="302" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="authsvc-r0" value="Authentication and account workflow" vertex="1" parent="authsvc" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="278" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="authsvc-r1" value="Issues JWT and revokes sessions" vertex="1" parent="authsvc" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="278" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="jwt" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="920" y="146" width="320" height="119" as="geometry" />
+        </mxCell>
+        <mxCell id="jwt-header" value="JwtService" vertex="1" parent="jwt" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#665382;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="320" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="jwt-r0" value="Issues and verifies signed tokens" vertex="1" parent="jwt" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="296" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="jwt-r1" value="Session identity, version and expiration" vertex="1" parent="jwt" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="296" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="filter" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="920" y="326" width="320" height="119" as="geometry" />
+        </mxCell>
+        <mxCell id="filter-header" value="JwtAuthenticationFilter" vertex="1" parent="filter" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#665382;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="320" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="filter-r0" value="Revalidates account and token version" vertex="1" parent="filter" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="296" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="filter-r1" value="Builds AccountPrincipal" vertex="1" parent="filter" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="296" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="user" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="379" y="326" width="302" height="119" as="geometry" />
+        </mxCell>
+        <mxCell id="user-header" value="User" vertex="1" parent="user" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#214d75;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="302" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="user-r0" value="Account state and role assignments" vertex="1" parent="user" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="278" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="user-r1" value="revokeSessions()" vertex="1" parent="user" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="278" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="tenant" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="40" y="326" width="300" height="119" as="geometry" />
+        </mxCell>
+        <mxCell id="tenant-header" value="Tenant" vertex="1" parent="tenant" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#214d75;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="300" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="tenant-r0" value="Brand profile and lifecycle" vertex="1" parent="tenant" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="276" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="tenant-r1" value="Optional association from User" vertex="1" parent="tenant" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="276" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="status" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="40" y="493" width="300" height="119" as="geometry" />
+        </mxCell>
+        <mxCell id="status-header" value="AccountStatus" vertex="1" parent="status" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#214d75;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="300" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="status-r0" value="ACTIVE / UNASSIGNED" vertex="1" parent="status" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="276" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="status-r1" value="PENDING_APPROVAL" vertex="1" parent="status" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="276" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="status-r2" value="LOCKED / DISABLED" vertex="1" parent="status" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="94" width="276" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="audit" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="379" y="493" width="302" height="119" as="geometry" />
+        </mxCell>
+        <mxCell id="audit-header" value="AuditService" vertex="1" parent="audit" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#214d75;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="302" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="audit-r0" value="Records account and auth events" vertex="1" parent="audit" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="278" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="audit-r1" value="Writes with AuditRepository" vertex="1" parent="audit" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="278" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="event" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="920" y="493" width="320" height="119" as="geometry" />
+        </mxCell>
+        <mxCell id="event-header" value="AuditEvent" vertex="1" parent="event" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#214d75;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="320" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="event-r0" value="Persisted audit fields" vertex="1" parent="event" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="296" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="event-r1" value="Historical actor and tenant identifiers" vertex="1" parent="event" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="296" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="role" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="40" y="628" width="300" height="93" as="geometry" />
+        </mxCell>
+        <mxCell id="role-header" value="Role" vertex="1" parent="role" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#665382;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="300" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="role-r0" value="Six effective business roles" vertex="1" parent="role" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="276" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="roleperm" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="379" y="628" width="302" height="93" as="geometry" />
+        </mxCell>
+        <mxCell id="roleperm-header" value="RolePermissions" vertex="1" parent="roleperm" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#665382;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="302" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="roleperm-r0" value="Builds effective permission sets" vertex="1" parent="roleperm" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="278" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="policy" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="920" y="628" width="320" height="93" as="geometry" />
+        </mxCell>
+        <mxCell id="policy-header" value="AccessPolicy" vertex="1" parent="policy" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#665382;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="320" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="policy-r0" value="Checks permission and resource scope" vertex="1" parent="policy" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="296" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="boundary" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="40" y="765" width="300" height="119" as="geometry" />
+        </mxCell>
+        <mxCell id="boundary-header" value="GatewayTrustBoundaryFilter" vertex="1" parent="boundary" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#316762;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="300" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="boundary-r0" value="Trusted request ID" vertex="1" parent="boundary" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="276" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="boundary-r1" value="Sanitizes inbound identity headers" vertex="1" parent="boundary" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="276" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="limit" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="379" y="765" width="302" height="119" as="geometry" />
+        </mxCell>
+        <mxCell id="limit-header" value="GatewayRateLimitFilter" vertex="1" parent="limit" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#316762;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="302" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="limit-r0" value="Resolves identity and checks rate limit" vertex="1" parent="limit" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="278" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="limit-r1" value="Constructor-injected dependencies" vertex="1" parent="limit" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="278" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="resolver" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="920" y="735" width="320" height="107" as="geometry" />
+        </mxCell>
+        <mxCell id="resolver-header" value="RateLimitIdentityResolver" vertex="1" parent="resolver" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#316762;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="320" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="resolver-r0" value="TrustedRateLimitIdentityResolver" vertex="1" parent="resolver" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="296" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="resolver-r1" value="Request-local Introspection sharing" vertex="1" parent="resolver" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="296" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="store" value="" vertex="1" parent="1" style="rounded=1;arcSize=9;fillColor=#ffffff;strokeColor=#c9d5e6;container=1;collapsible=0;">
+          <mxGeometry x="920" y="874" width="320" height="107" as="geometry" />
+        </mxCell>
+        <mxCell id="store-header" value="GatewayRateLimitStore" vertex="1" parent="store" style="rounded=1;align=left;spacingLeft=12;verticalAlign=middle;fontStyle=1;fontSize=19;fontColor=#ffffff;fillColor=#316762;strokeColor=none;">
+          <mxGeometry x="0" y="0" width="320" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="store-r0" value="RedisGatewayRateLimitStore" vertex="1" parent="store" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="48" width="296" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="store-r1" value="Atomic Redis counter and TTL" vertex="1" parent="store" style="text;html=0;align=left;verticalAlign=middle;fontSize=15;fontColor=#16263d;">
+          <mxGeometry x="12" y="71" width="296" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="edge0" value="" edge="1" parent="1" source="auth" target="authsvc" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeWidth=2;fontSize=13;labelBackgroundColor=#f3f6fb;strokeColor=#466b91;dashed=0;exitX=1.0;exitY=0.5042016806722689;entryX=0.0;entryY=0.5042016806722689;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge1" value="uses" edge="1" parent="1" source="authsvc" target="jwt" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeWidth=2;fontSize=13;labelBackgroundColor=#f3f6fb;strokeColor=#466b91;dashed=0;exitX=1.0;exitY=0.5042016806722689;entryX=0.0;entryY=0.5042016806722689;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge2" value="verifies" edge="1" parent="1" source="filter" target="jwt" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeWidth=2;fontSize=13;labelBackgroundColor=#f3f6fb;strokeColor=#466b91;dashed=0;exitX=0.5;exitY=0.0;entryX=0.5;entryY=1.0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge3" value="loads via UserRepository" edge="1" parent="1" source="filter" target="user" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeWidth=2;fontSize=13;labelBackgroundColor=#f3f6fb;strokeColor=#466b91;dashed=0;exitX=0.0;exitY=0.47058823529411764;entryX=1.0;entryY=0.47058823529411764;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge4" value="" edge="1" parent="1" source="user" target="tenant" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeWidth=2;fontSize=13;labelBackgroundColor=#f3f6fb;strokeColor=#466b91;dashed=0;exitX=0.0;exitY=0.46218487394957986;entryX=1.0;entryY=0.46218487394957986;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge5" value="" edge="1" parent="1" source="user" target="status" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeWidth=2;fontSize=13;labelBackgroundColor=#f3f6fb;strokeColor=#466b91;dashed=0;exitX=0.0;exitY=0.7058823529411765;entryX=1.0;entryY=0.5042016806722689;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="353" y="410" />
+              <mxPoint x="353" y="553" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge6" value="records auth events" edge="1" parent="1" source="authsvc" target="audit" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeWidth=2;fontSize=13;labelBackgroundColor=#f3f6fb;strokeColor=#466b91;dashed=0;exitX=0.8774834437086093;exitY=1.0;entryX=0.9172185430463576;entryY=0.0;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="644" y="290" />
+              <mxPoint x="750" y="290" />
+              <mxPoint x="750" y="482" />
+              <mxPoint x="656" y="482" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge7" value="writes via AuditRepository" edge="1" parent="1" source="audit" target="event" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeWidth=2;fontSize=13;labelBackgroundColor=#f3f6fb;strokeColor=#466b91;dashed=0;exitX=1.0;exitY=0.4957983193277311;entryX=0.0;entryY=0.4957983193277311;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge8" value="" edge="1" parent="1" source="roleperm" target="role" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeWidth=2;fontSize=13;labelBackgroundColor=#f3f6fb;strokeColor=#466b91;dashed=0;exitX=0.0;exitY=0.4946236559139785;entryX=1.0;entryY=0.4946236559139785;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge9" value="checks permissions" edge="1" parent="1" source="policy" target="roleperm" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeWidth=2;fontSize=13;labelBackgroundColor=#f3f6fb;strokeColor=#466b91;dashed=0;exitX=0.0;exitY=0.4946236559139785;entryX=1.0;entryY=0.4946236559139785;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge10" value="uses" edge="1" parent="1" source="limit" target="resolver" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeWidth=2;fontSize=13;labelBackgroundColor=#f3f6fb;strokeColor=#466b91;dashed=0;exitX=1.0;exitY=0.21008403361344538;entryX=0.0;entryY=0.514018691588785;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge11" value="uses" edge="1" parent="1" source="limit" target="store" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;strokeWidth=2;fontSize=13;labelBackgroundColor=#f3f6fb;strokeColor=#466b91;dashed=0;exitX=1.0;exitY=0.7563025210084033;entryX=0.0;entryY=0.4953271028037383;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="788" y="855" />
+              <mxPoint x="788" y="927" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="foot0" value="Selected classes show the verified dependency paths. The package report inventories all 69 production Java sources." vertex="1" parent="1" style="text;html=0;align=left;fontSize=16;fontColor=#405675;">
+          <mxGeometry x="44" y="1003" width="1202" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="foot1" value="The two Gateway filters run in the configured filter order. Each filter has its own responsibility." vertex="1" parent="1" style="text;html=0;align=left;fontSize=16;fontColor=#405675;">
+          <mxGeometry x="44" y="1027" width="1202" height="24" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

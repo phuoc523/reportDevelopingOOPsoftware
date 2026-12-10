@@ -90,7 +90,7 @@ public class ExcelExportService {
     }
 
     public byte[] exportRevenueForMachines(LocalDate start, LocalDate end,
-                                String tenantId, java.util.List<String> machineIds, Long productId) {
+                                String tenantId, List<String> machineIds, Long productId) {
         List<RevenueDetailResponse> rows = reportService.revenueDetailsForMachines(start, end, tenantId, machineIds, productId);
         return revenueWorkbook(rows);
     }
@@ -116,7 +116,7 @@ public class ExcelExportService {
     }
 
     public byte[] exportRevenueCsvForMachines(LocalDate start, LocalDate end,
-                                   String tenantId, java.util.List<String> machineIds, Long productId) {
+                                   String tenantId, List<String> machineIds, Long productId) {
         List<RevenueDetailResponse> rows = reportService.revenueDetailsForMachines(start, end, tenantId, machineIds, productId);
         return revenueCsv(rows);
     }

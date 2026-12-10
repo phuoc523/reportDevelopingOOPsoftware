@@ -4,13 +4,20 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.time.Instant;
+import org.hibernate.annotations.Check;
 
 @Entity
 @Table(name = "machine_alerts", indexes = {
@@ -18,6 +25,10 @@ import java.time.Instant;
     @Index(name = "idx_alert_machine_status", columnList = "machine_id, status"),
     @Index(name = "idx_alert_dedupe_key", columnList = "dedupe_key, status")
 })
+@Check(constraints = "severity IN ('LOW', 'MEDIUM', 'HIGH', 'CRITICAL')")
+@Check(constraints = "status IN ('OPEN', 'ACKNOWLEDGED', 'ASSIGNED', 'ESCALATED', 'RESOLVED')")
+@Check(constraints = "alert_source IN ('DEVICE', 'MONITOR', 'INVENTORY')")
+@Check(constraints = "reopen_count >= 0")
 public class MachineAlert {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -48,11 +59,19 @@ public class MachineAlert {
     @Column(name = "machine_id", nullable = false)
     private Long machineId;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "machine_id", insertable = false, updatable = false)
+    private Machine machine;
+
     @Column(name = "location_id", nullable = false, length = 100)
     private String locationId;
 
     @Column(name = "slot_id")
     private Long slotId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "slot_id", insertable = false, updatable = false)
+    private MachineSlot slot;
 
     @Column(nullable = false, length = 500)
     private String summary;
@@ -89,6 +108,9 @@ public class MachineAlert {
 
     @Column(name = "reopen_count", nullable = false)
     private int reopenCount;
+
+    @OneToMany(mappedBy = "alert", fetch = FetchType.LAZY)
+    private List<AlertHandoffOutbox> handoffOutbox = new ArrayList<>();
 
     protected MachineAlert() {
     }
@@ -190,8 +212,10 @@ public class MachineAlert {
     public MachineAlertSource getSource() { return source; }
     public String getTenantId() { return tenantId; }
     public Long getMachineId() { return machineId; }
+    public Machine getMachine() { return machine; }
     public String getLocationId() { return locationId; }
     public Long getSlotId() { return slotId; }
+    public MachineSlot getSlot() { return slot; }
     public String getSummary() { return summary; }
     public Instant getFirstSeenAt() { return firstSeenAt; }
     public Instant getLastSeenAt() { return lastSeenAt; }
@@ -204,4 +228,5 @@ public class MachineAlert {
     public String getResolutionNotes() { return resolutionNotes; }
     public Instant getEscalatedAt() { return escalatedAt; }
     public int getReopenCount() { return reopenCount; }
+    public List<AlertHandoffOutbox> getHandoffOutbox() { return handoffOutbox; }
 }

@@ -12,9 +12,14 @@ import java.util.Optional;
 public class TransactionReviewJpaAdapter implements TransactionReviewRepository {
 
     private final SpringDataTransactionReviewRepository repository;
+    private final SpringDataPaymentRepository payments;
 
-    public TransactionReviewJpaAdapter(SpringDataTransactionReviewRepository repository) {
+    public TransactionReviewJpaAdapter(
+            SpringDataTransactionReviewRepository repository,
+            SpringDataPaymentRepository payments
+    ) {
         this.repository = repository;
+        this.payments = payments;
     }
 
     @Override
@@ -23,6 +28,7 @@ public class TransactionReviewJpaAdapter implements TransactionReviewRepository 
         Optional<TransactionReview> existing = repository.findById(reference);
         TransactionReview review = existing.orElseGet(() -> new TransactionReview(reference, orderId, reason));
         existing.ifPresent(value -> value.updateReason(reason));
+        payments.findById(reference).ifPresent(review::associateWithPayment);
         return repository.save(review);
     }
 

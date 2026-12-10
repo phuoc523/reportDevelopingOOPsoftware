@@ -42,6 +42,23 @@ function notificationContent(content: string) {
   return content
 }
 
+function isNotificationRelevantForRole(item: NotificationItem, principal: Principal): boolean {
+  const isAdminOrOps = principal.roles.some((role) =>
+    role === 'PLATFORM_SUPER_ADMIN' || role === 'BRAND_ADMIN' || role === 'OPERATIONS_MANAGER',
+  )
+  if (isAdminOrOps) return true
+  const isTech = principal.roles.includes('TECHNICIAN')
+  const isInv = principal.roles.includes('INVENTORY_STAFF')
+  const type = (item.notificationType ?? '').toUpperCase()
+  const isInventoryNotif = type === 'INVENTORY_ALERT'
+    || type === 'INVENTORY_BATCH_RECEIVED'
+    || /low stock|sắp hết|tồn kho|lô hàng|chai nước hoa/i.test(`${item.title} ${item.content}`)
+  if (isTech && isInv) return true
+  if (isTech) return !isInventoryNotif
+  if (isInv) return isInventoryNotif
+  return true
+}
+
 export function NotificationCenter({ principal, tenantId, tenantIds = [] }: { principal: Principal; tenantId?: number; tenantIds?: number[] }) {
   const platform = principal.roles.includes('PLATFORM_SUPER_ADMIN')
   const activeTenantId = tenantId ?? principal.tenantId ?? undefined
@@ -79,11 +96,18 @@ export function NotificationCenter({ principal, tenantId, tenantIds = [] }: { pr
         ])
         return { page, count }
       }))
-      setItems(groups.flatMap(({ page }) => page.items).sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt)))
-      setUnread(groups.reduce((total, { count }) => total + count.unreadCount, 0))
+      const allItems = groups
+        .flatMap(({ page }) => page.items)
+        .filter((item) => isNotificationRelevantForRole(item, principal))
+        .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+      setItems(allItems)
+      const isAdminOrOps = principal.roles.some((role) =>
+        role === 'PLATFORM_SUPER_ADMIN' || role === 'BRAND_ADMIN' || role === 'OPERATIONS_MANAGER',
+      )
+      setUnread(isAdminOrOps ? groups.reduce((total, { count }) => total + count.unreadCount, 0) : allItems.filter((item) => !item.readAt).length)
       setError('')
     } catch (reason) { setError(errorText(reason)) } finally { if (!quiet) setLoading(false) }
-  }, [scopeTenantIds])
+  }, [principal, scopeTenantIds])
 
   useEffect(() => {
     void refresh()

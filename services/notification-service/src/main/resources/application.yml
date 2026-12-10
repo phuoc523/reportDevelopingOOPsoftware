@@ -2,6 +2,11 @@ server:
   port: ${NOTIFICATION_SERVICE_PORT:8087}
   shutdown: graceful
 
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    disable-swagger-default-url: true
+
 spring:
   application:
     name: notification-service
@@ -46,6 +51,8 @@ spring:
       key-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
       value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
       properties:
+        request.timeout.ms: 10000
+        default.api.timeout.ms: 10000
         spring.deserializer.key.delegate.class: org.apache.kafka.common.serialization.StringDeserializer
         spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
         spring.json.trusted.packages: com.scentstation.notification.event
@@ -57,6 +64,10 @@ spring:
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
       properties:
         enable.idempotence: true
+        request.timeout.ms: 10000
+        delivery.timeout.ms: 10000
+        max.block.ms: 10000
+        linger.ms: 0
 
 management:
   metrics:
@@ -83,6 +94,9 @@ notification:
     enabled: ${NOTIFICATION_FIREBASE_ENABLED:false}
     credentials-path: ${NOTIFICATION_FIREBASE_CREDENTIALS_PATH:}
     project-id: ${NOTIFICATION_FIREBASE_PROJECT_ID:}
+    connect-timeout-ms: ${NOTIFICATION_FIREBASE_CONNECT_TIMEOUT_MS:30000}
+    read-timeout-ms: ${NOTIFICATION_FIREBASE_READ_TIMEOUT_MS:30000}
+    write-timeout-ms: ${NOTIFICATION_FIREBASE_WRITE_TIMEOUT_MS:30000}
     delivery:
       poll-interval: ${NOTIFICATION_FIREBASE_POLL_INTERVAL:5s}
       batch-size: ${NOTIFICATION_FIREBASE_BATCH_SIZE:20}
@@ -105,5 +119,5 @@ notification:
     machine-alert-topic: ${NOTIFICATION_KAFKA_MACHINE_ALERT_TOPIC:machine-alert.v1}
     group-id: ${NOTIFICATION_KAFKA_GROUP_ID:notification-service-v1}
     retry-attempts: ${NOTIFICATION_KAFKA_RETRY_ATTEMPTS:3}
-    retry-backoff-ms: ${NOTIFICATION_KAFKA_RETRY_BACKOFF_MS:1000}
+    retry-backoff-ms: ${NOTIFICATION_KAFKA_RETRY_BACKOFF_MS:10000}
     dead-letter-topic: ${NOTIFICATION_KAFKA_DEAD_LETTER_TOPIC:machine-alert.v1.DLT}

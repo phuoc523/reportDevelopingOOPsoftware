@@ -19,7 +19,7 @@ public class MachineAlertKafkaConfig {
             KafkaTemplate<Object, Object> kafka,
             @Value("${notification.kafka.dead-letter-topic:machine-alert.v1.DLT}") String deadLetterTopic,
             @Value("${notification.kafka.retry-attempts:3}") long retryAttempts,
-            @Value("${notification.kafka.retry-backoff-ms:1000}") long retryBackoffMs
+            @Value("${notification.kafka.retry-backoff-ms:10000}") long retryBackoffMs
     ) {
         DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(
             kafka, (record, exception) -> new TopicPartition(deadLetterTopic, record.partition()));

@@ -1,16 +1,20 @@
 package com.scentstation.identity.service;
 
-import com.scentstation.identity.dto.AuthResponse;
-import com.scentstation.identity.dto.LoginRequest;
-import com.scentstation.identity.dto.RegisterRequest;
-import com.scentstation.identity.dto.StaffRoleRequest;
+import com.scentstation.identity.security.LoginAttemptSecurity;
+import com.scentstation.identity.security.jwt.JwtService;
+
+import com.scentstation.identity.dto.response.AuthResponse;
+import com.scentstation.identity.dto.request.LoginRequest;
+import com.scentstation.identity.dto.request.RegisterRequest;
+import com.scentstation.identity.dto.request.StaffRoleRequest;
+import com.scentstation.identity.entity.AccountStatus;
 import com.scentstation.identity.entity.Role;
 import com.scentstation.identity.entity.User;
 import com.scentstation.identity.repository.UserRepository;
-import com.scentstation.identity.audit.AuditService;
-import com.scentstation.identity.rbac.AccessPolicy;
-import com.scentstation.identity.rbac.AccountPrincipal;
-import com.scentstation.identity.tenant.TenantRepository;
+import com.scentstation.identity.service.AuditService;
+import com.scentstation.identity.security.rbac.AccessPolicy;
+import com.scentstation.identity.security.rbac.AccountPrincipal;
+import com.scentstation.identity.repository.TenantRepository;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,6 +61,9 @@ class AuthServiceTest {
         assertEquals("Bearer", response.tokenType());
         assertEquals("alice", response.username());
         assertEquals("CUSTOMER", response.role());
+        assertEquals(Set.of(Role.CUSTOMER), response.roles());
+        assertEquals(AccountStatus.ACTIVE, response.status());
+        assertNull(response.tenantId());
     }
 
     @Test
@@ -112,12 +119,15 @@ class AuthServiceTest {
 
         assertEquals("test-token", response.token());
         assertEquals("CUSTOMER", response.role());
+        assertEquals(Set.of(Role.CUSTOMER), response.roles());
+        assertEquals(AccountStatus.ACTIVE, response.status());
+        assertNull(response.tenantId());
 
         verify(users).save(argThat(user ->
                 user.getUsername().equals("alice")
                 && user.getEmail().equals("alice@example.com")
                 && user.getPassword().equals("hashed-password")
-                && user.getRole() == Role.CUSTOMER));
+                && user.getRoles().equals(Set.of(Role.CUSTOMER))));
     }
 
     @Test

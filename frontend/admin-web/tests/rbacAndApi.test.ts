@@ -116,15 +116,35 @@ describe('P5.8 — Authentication, 401 session expiry/lockout, and 403 permissio
     const profile = await backend.me()
     assert.equal(profile.tenantId, 12)
     assert.equal(env.calls[1].headers.get('Authorization'), 'Bearer jwt-abc')
+    await backend.orders()
+    assert.equal(env.calls[2].url, '/api/v1/orders')
+    assert.equal(env.calls[2].headers.get('Authorization'), 'Bearer jwt-abc')
     await backend.logout()
-    assert.equal(env.calls[2].url, '/api/auth/logout')
+    assert.equal(env.calls[3].url, '/api/auth/logout')
+  })
+
+  it('uses a token restored from session storage before requesting protected orders', async () => {
+    env.storage.set('scentstation.admin.jwt', 'restored-jwt')
+    await backend.orders()
+    assert.equal(env.calls.length, 1)
+    assert.equal(env.calls[0].headers.get('Authorization'), 'Bearer restored-jwt')
+  })
+
+  it('does not send protected order requests without a token and reports 401', async () => {
+    authToken.clear()
+    await assert.rejects(() => backend.orders(), (err: unknown) => err instanceof ApiError && err.status === 401)
+    assert.equal(env.calls.length, 0)
+    assert.equal(authToken.get(), null)
+    assert.equal(env.events.length, 1)
+    assert.equal(env.events[0].type, 'scentstation:unauthorized')
   })
 
   it('clears token and dispatches scentstation:unauthorized on 401 (expired/locked account)', async () => {
-    authToken.set('revoked-jwt')
     env = installBrowserMocks(() => ({ status: 401, body: { message: 'Account locked' } }))
-    await assert.rejects(() => backend.me(), (err: unknown) => err instanceof ApiError && err.status === 401)
+    authToken.set('revoked-jwt')
+    await assert.rejects(() => backend.orders(), (err: unknown) => err instanceof ApiError && err.status === 401)
     assert.equal(authToken.get(), null)
+    assert.equal(env.calls[0].headers.get('Authorization'), 'Bearer revoked-jwt')
     assert.equal(env.events.length, 1)
     assert.equal(env.events[0].type, 'scentstation:unauthorized')
   })

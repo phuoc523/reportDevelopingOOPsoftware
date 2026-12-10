@@ -37,7 +37,7 @@ public class MachineController {
     public MachineResponse register(@Valid @RequestBody CreateMachineRequest request) {
         IdentityPrincipal actor = authorization.require(actors.principal(), MachineAuthorization.MACHINE_CONFIGURE);
         authorization.requireMachineCreation(actor);
-        authorization.requireTenant(actor, request.getTenantId());
+        request.setTenantId(authorization.requireTenant(actor, request.getTenantId()));
         authorization.requireLocation(actor, request.getLocationId());
         return machineService.register(request);
     }
@@ -61,7 +61,7 @@ public class MachineController {
                                   @Valid @RequestBody UpdateMachineRequest request) {
         IdentityPrincipal actor = actors.principal();
         authorization.requireMachine(actor, machineId, MachineAuthorization.MACHINE_CONFIGURE);
-        authorization.requireTenant(actor, request.getTenantId());
+        request.setTenantId(authorization.requireTenant(actor, request.getTenantId()));
         authorization.requireLocation(actor, request.getLocationId());
         return machineService.update(machineId, request, actor.id().toString());
     }

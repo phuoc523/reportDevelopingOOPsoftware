@@ -2,15 +2,21 @@ package com.scentstation.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Index;
 
 import java.time.Instant;
 
 @Entity
-@Table(name = "alert_handoff_outbox")
+@Table(name = "alert_handoff_outbox", indexes = {
+    @Index(name = "idx_alert_handoff_next_attempt", columnList = "next_attempt_at")
+})
 public class AlertHandoffOutbox {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -25,11 +31,19 @@ public class AlertHandoffOutbox {
     @Column(name = "alert_id", nullable = false)
     private Long alertId;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "alert_id", insertable = false, updatable = false)
+    private MachineAlert alert;
+
     @Column(name = "tenant_id", nullable = false, length = 100)
     private String tenantId;
 
     @Column(name = "machine_id", nullable = false)
     private Long machineId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "machine_id", insertable = false, updatable = false)
+    private Machine machine;
 
     @Column(name = "location_id", nullable = false, length = 100)
     private String locationId;
@@ -84,8 +98,10 @@ public class AlertHandoffOutbox {
     public String getTargetService() { return targetService; }
     public String getEventId() { return eventId; }
     public Long getAlertId() { return alertId; }
+    public MachineAlert getAlert() { return alert; }
     public String getTenantId() { return tenantId; }
     public Long getMachineId() { return machineId; }
+    public Machine getMachine() { return machine; }
     public String getLocationId() { return locationId; }
     public String getAlertType() { return alertType; }
     public String getSeverity() { return severity; }

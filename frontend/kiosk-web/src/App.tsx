@@ -4,11 +4,13 @@ import { QRCodeSVG } from 'qrcode.react'
 import './App.css'
 import { WifiSetupModal } from './components/WifiSetupModal'
 import { ApiError, authToken, clearKioskCache, kioskApi } from './services/api'
-import type { DispensingResponse, KioskItem, Machine, OrderResponse, PaymentResponse, Principal, TrialConfirmationResponse } from './types/api'
+import type { DispensingResponse, KioskItem, LocationSummary, Machine, OrderResponse, PaymentResponse, Principal, TenantSummary, TrialConfirmationResponse } from './types/api'
 import { availabilityText, dispensingStatusText, formatCountdown } from './utils/kioskHelpers.ts'
 
 type Screen = 'catalog' | 'confirm' | 'payment' | 'dispensing' | 'result'
 const configuredMachineId = Number(import.meta.env.VITE_KIOSK_MACHINE_ID || '9101')
+const SAVED_TENANT_KEY = 'scentstation.kiosk.tenant-id'
+const SAVED_MACHINE_KEY = 'scentstation.kiosk.machine-id'
 const money = (value: number, currency = 'VND') => new Intl.NumberFormat('vi-VN', { style: 'currency', currency, maximumFractionDigits: 0 }).format(value)
 const readableError = (error: unknown) => error instanceof Error ? error.message : 'Không thể hoàn thành yêu cầu. Vui lòng thử lại.'
 
@@ -49,6 +51,17 @@ function isPaymentQrData(qrPayload: string, reference: string) {
 
 function App() {
   const [principal, setPrincipal] = useState<Principal | null>(null)
+  const [tenants, setTenants] = useState<TenantSummary[]>([])
+  const [selectedTenantId, setSelectedTenantId] = useState<number | null>(() => {
+    const saved = Number(sessionStorage.getItem(SAVED_TENANT_KEY) || '')
+    return Number.isInteger(saved) && saved > 0 ? saved : null
+  })
+  const [availableMachines, setAvailableMachines] = useState<Machine[]>([])
+  const [locations, setLocations] = useState<LocationSummary[]>([])
+  const [activeMachineId, setActiveMachineId] = useState<number | null>(() => {
+    const saved = Number(sessionStorage.getItem(SAVED_MACHINE_KEY) || '')
+    return Number.isInteger(saved) && saved > 0 ? saved : null
+  })
   const [machine, setMachine] = useState<Machine | null>(null)
   const [items, setItems] = useState<KioskItem[]>([])
   const [selected, setSelected] = useState<KioskItem | null>(null)
@@ -87,11 +100,84 @@ function App() {
     && machine.maintenanceChecklistComplete
     && machine.postMaintenanceTestPassed)
 
-  const loadCatalog = useCallback(async (actor: Principal) => {
-    if (!Number.isInteger(configuredMachineId) || configuredMachineId <= 0) throw new Error('VITE_KIOSK_MACHINE_ID phải là mã máy hợp lệ.')
+  const loadCatalog = useCallback(async (actor: Principal, preferredTenantId?: number | null, preferredMachineId?: number | null) => {
     if (!actor.grants.includes('KIOSK_ORDER')) throw new Error('Tài khoản chưa có quyền tạo đơn tại Kiosk.')
+
+    const isGlobalCustomer = actor.roles.includes('CUSTOMER') && actor.tenantId === null
+    const allTenants = await kioskApi.tenants().catch(() => [] as TenantSummary[])
+    const scopedTenants = isGlobalCustomer
+      ? allTenants
+      : actor.tenantId
+        ? allTenants.filter((t) => t.id === actor.tenantId)
+        : allTenants
+    setTenants(scopedTenants)
+
+    let targetTenantId = preferredTenantId
+      ?? (actor.tenantId && !isGlobalCustomer ? actor.tenantId : null)
+      ?? selectedTenantId
+      ?? scopedTenants[0]?.id
+      ?? null
+
+    if (targetTenantId && scopedTenants.length > 0 && !scopedTenants.some((t) => t.id === targetTenantId)) {
+      targetTenantId = scopedTenants[0].id
+    }
+
+    let machineList: Machine[] = []
+    let locationList: LocationSummary[] = []
+
+    if (targetTenantId) {
+      const [mList, lList] = await Promise.all([
+        kioskApi.machines(targetTenantId).catch(() => [] as Machine[]),
+        kioskApi.locations(targetTenantId).catch(() => [] as LocationSummary[]),
+      ])
+      machineList = mList
+      locationList = lList
+
+      // Nếu người dùng chưa chủ động chọn thương hiệu khác mà thương hiệu đầu tiên chưa có máy, tự chọn thương hiệu có máy
+      if (!preferredTenantId && machineList.length === 0 && isGlobalCustomer && scopedTenants.length > 1) {
+        for (const candidate of scopedTenants) {
+          if (candidate.id === targetTenantId) continue
+          const candidateMachines = await kioskApi.machines(candidate.id).catch(() => [] as Machine[])
+          if (candidateMachines.length > 0) {
+            targetTenantId = candidate.id
+            machineList = candidateMachines
+            locationList = await kioskApi.locations(candidate.id).catch(() => [] as LocationSummary[])
+            break
+          }
+        }
+      }
+    }
+
+    setSelectedTenantId(targetTenantId)
+    if (targetTenantId) sessionStorage.setItem(SAVED_TENANT_KEY, String(targetTenantId))
+    setAvailableMachines(machineList)
+    setLocations(locationList)
+
+    let targetMachine: Machine | null = null
+    const requestedMachineId = preferredMachineId ?? activeMachineId
+    if (requestedMachineId && machineList.some((m) => m.id === requestedMachineId)) {
+      targetMachine = machineList.find((m) => m.id === requestedMachineId) ?? null
+    } else if (machineList.some((m) => m.id === configuredMachineId)) {
+      targetMachine = machineList.find((m) => m.id === configuredMachineId) ?? null
+    } else if (machineList.length > 0) {
+      targetMachine = machineList.find((m) => m.operationalStatus === 'ONLINE') ?? machineList[0]
+    }
+
+    if (!targetMachine) {
+      setActiveMachineId(null)
+      setMachine(null)
+      setItems([])
+      setSelected(null)
+      setBackendOffline(false)
+      return
+    }
+
+    setActiveMachineId(targetMachine.id)
+    sessionStorage.setItem(SAVED_MACHINE_KEY, String(targetMachine.id))
+
     const [machineData, slotData] = await Promise.all([
-      kioskApi.machine(configuredMachineId), kioskApi.slots(configuredMachineId),
+      kioskApi.machine(targetMachine.id),
+      kioskApi.slots(targetMachine.id),
     ])
     const machineTenantId = Number(machineData.tenantId)
     if (!Number.isInteger(machineTenantId) || machineTenantId <= 0) throw new Error('Máy Kiosk chưa có mã thương hiệu hợp lệ.')
@@ -109,7 +195,31 @@ function App() {
     })))
     setMachine(machineData); setItems(kioskItems); setBackendOffline(false)
     setSelected((current) => kioskItems.find((item) => item.slot.id === current?.slot.id) || null)
-  }, [])
+  }, [activeMachineId, selectedTenantId])
+
+  async function switchTenant(nextTenantId: number) {
+    if (!principal || busy || screen !== 'catalog') return
+    setBusy(true); setError(''); clearKioskCache()
+    try {
+      await loadCatalog(principal, nextTenantId, null)
+    } catch (reason) {
+      setError(readableError(reason))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function switchMachine(nextMachineId: number) {
+    if (!principal || busy || screen !== 'catalog') return
+    setBusy(true); setError(''); clearKioskCache()
+    try {
+      await loadCatalog(principal, selectedTenantId, nextMachineId)
+    } catch (reason) {
+      setError(readableError(reason))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   useEffect(() => {
     const onUnauthorized = (event: Event) => {
@@ -502,15 +612,47 @@ function App() {
           {authMode === 'register' && registerStep === 2 && <button type="button" className="secondary" onClick={() => { setRegisterStep(1); setError('') }}>← Quay lại</button>}
           <button className="primary" style={{ flex: 1 }} disabled={busy}>{busy ? 'Đang xử lý…' : authMode === 'login' ? 'Đăng nhập' : registerStep === 1 ? 'Tiếp tục →' : 'Hoàn tất đăng ký'}</button>
         </div>
-      </form><small>Máy cấu hình: #{configuredMachineId}</small>
+      </form><small>1 tài khoản dùng chung cho mọi thương hiệu &amp; trạm Kiosk ScentStation</small>
     </section>
     <WifiSetupModal open={wifiModalOpen} onClose={() => setWifiModalOpen(false)} />
   </main>
 
+  const locationNameOf = (locId: string) => locations.find((loc) => loc.locationId === locId)?.name ?? `Khu vực ${locId}`
+  const activeTenantName = tenants.find((t) => t.id === selectedTenantId)?.name ?? ''
+  const canSwitchBrand = principal.roles.includes('CUSTOMER') && principal.tenantId === null && tenants.length > 1
+
   return <main className="kiosk-shell">
     <header className="topbar">
-      <div className="brand-lockup"><span>S</span><div><strong>SCENTSTATION</strong><small>HƯƠNG THƠM CỦA RIÊNG BẠN</small></div></div>
-      <div className={`machine-pill ${machineReady ? 'online' : 'offline'}`}><i />{machine?.name || `Máy #${configuredMachineId}`} · {machineReady ? 'Sẵn sàng' : 'Ngoại tuyến'}</div>
+      <div className="brand-lockup"><span>S</span><div><strong>SCENTSTATION</strong><small>{activeTenantName ? activeTenantName.toUpperCase() : 'HƯƠNG THƠM CỦA RIÊNG BẠN'}</small></div></div>
+      <div className="kiosk-switchers" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        {canSwitchBrand && (
+          <select
+            aria-label="Chọn thương hiệu"
+            disabled={busy || screen !== 'catalog'}
+            value={selectedTenantId ?? ''}
+            onChange={(event) => { const next = Number(event.target.value); if (next > 0) void switchTenant(next) }}
+            style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid #d7d2c7', background: '#fff', fontSize: 13, fontWeight: 600 }}
+          >
+            {tenants.map((tenant) => <option key={tenant.id} value={tenant.id}>{tenant.name}</option>)}
+          </select>
+        )}
+        {availableMachines.length > 0 && (
+          <select
+            aria-label="Chọn máy Kiosk và địa điểm"
+            disabled={busy || screen !== 'catalog'}
+            value={activeMachineId ?? ''}
+            onChange={(event) => { const next = Number(event.target.value); if (next > 0) void switchMachine(next) }}
+            style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid #d7d2c7', background: '#fff', fontSize: 13 }}
+          >
+            {availableMachines.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name} · {locationNameOf(item.locationId)} ({item.operationalStatus === 'ONLINE' ? 'Trực tuyến' : item.operationalStatus})
+              </option>
+            ))}
+          </select>
+        )}
+        <div className={`machine-pill ${machineReady ? 'online' : 'offline'}`}><i />{machine ? `${machine.name} · ${machineReady ? 'Sẵn sàng' : 'Chưa sẵn sàng'}` : 'Chưa chọn máy'}</div>
+      </div>
       <div className="topbar-actions">
         <button className="logout-button" type="button" onClick={() => void logout()} disabled={busy}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 17l5-5-5-5m5 5H3m9-7h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6" /></svg><span>Đăng xuất</span></button>
         <button
@@ -526,8 +668,8 @@ function App() {
       </div>
     </header>
 
-    {screen === 'catalog' && <><section className="hero"><div><p className="eyebrow">BỘ SƯU TẬP TẠI MÁY #{configuredMachineId}</p><h1>Khám phá dấu ấn hương thơm của riêng bạn</h1><p className="hero-intro">Những tầng hương được tuyển chọn để bạn chạm, cảm nhận và lưu giữ khoảnh khắc đáng nhớ.</p></div><div className="hero-service"><span>TRẢI NGHIỆM 3 BƯỚC</span><ol><li>Chọn mùi hương</li><li>Thanh toán QR</li><li>Nhận lượt xịt</li></ol></div></section>
-      {error && <div className="error-banner" role="alert">{error}</div>}{!machineReady && <div className="warning-banner">Máy hiện không sẵn sàng. Không thể tạo đơn hoặc thanh toán cho đến khi máy trực tuyến và hoàn tất kiểm tra kỹ thuật.</div>}
+    {screen === 'catalog' && <><section className="hero"><div><p className="eyebrow">{machine ? `BỘ SƯU TẬP TẠI ${machine.name.toUpperCase()} · ${locationNameOf(machine.locationId).toUpperCase()}` : 'CHỌN THƯƠNG HIỆU & MÁY KIOSK'}</p><h1>Khám phá dấu ấn hương thơm của riêng bạn</h1><p className="hero-intro">Những tầng hương được tuyển chọn để bạn chạm, cảm nhận và lưu giữ khoảnh khắc đáng nhớ.</p></div><div className="hero-service"><span>TRẢI NGHIỆM 3 BƯỚC</span><ol><li>Chọn mùi hương</li><li>Thanh toán QR</li><li>Nhận lượt xịt</li></ol></div></section>
+      {error && <div className="error-banner" role="alert">{error}</div>}{!machine && !error && <div className="warning-banner">Thương hiệu này hiện chưa có máy Kiosk nào. Hãy chọn thương hiệu khác ở thanh phía trên.</div>}{machine && !machineReady && <div className="warning-banner">Máy hiện không sẵn sàng. Không thể tạo đơn hoặc thanh toán cho đến khi máy trực tuyến và hoàn tất kiểm tra kỹ thuật.</div>}
       <section className="catalog-layout">
         <aside className="catalog-sidebar" aria-label="Bộ lọc bộ sưu tập">
           <div className="catalog-sidebar-heading"><p className="eyebrow">TRẢI NGHIỆM TẠI TRẠM</p><h2>Thử hương đúng cách</h2><p>Khám phá các mùi hương đang có tại trạm và chọn trải nghiệm phù hợp với bạn.</p></div>

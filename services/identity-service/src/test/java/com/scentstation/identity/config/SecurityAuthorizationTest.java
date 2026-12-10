@@ -1,11 +1,13 @@
 package com.scentstation.identity.config;
 
+import com.scentstation.identity.security.jwt.JwtAuthenticationFilter;
+
 import com.scentstation.identity.entity.Role;
 import com.scentstation.identity.entity.User;
 import com.scentstation.identity.repository.UserRepository;
-import com.scentstation.identity.service.JwtService;
-import com.scentstation.identity.tenant.Tenant;
-import com.scentstation.identity.tenant.TenantRepository;
+import com.scentstation.identity.security.jwt.JwtService;
+import com.scentstation.identity.entity.Tenant;
+import com.scentstation.identity.repository.TenantRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,8 +34,8 @@ class SecurityAuthorizationTest {
 
     @BeforeEach
     void setup() {
-        token("admin-token", "admin", Role.ADMIN);
-        token("staff-token", "staff", Role.STAFF);
+        token("admin-token", "admin", null);
+        token("staff-token", "staff", null);
         token("customer-token", "customer", Role.CUSTOMER);
         token("platform-token", "platform", Role.PLATFORM_SUPER_ADMIN);
         token("brand-token", "brand", Role.BRAND_ADMIN);
@@ -76,6 +78,21 @@ class SecurityAuthorizationTest {
         mockMvc.perform(get("/api/staff/probe").header("Authorization", "Bearer suspended-brand-token"))
             .andExpect(status().isUnauthorized());
     }
+    @Test void storedPermissionsDoNotAuthorizeUnassignedAccounts() throws Exception {
+        var unassigned = new User("unassigned", "unassigned@example.com", "hash", "Unassigned", null);
+        unassigned.setPermissionGrants(java.util.Set.of(com.scentstation.identity.security.rbac.Permission.BRAND_USER_MANAGE));
+        ReflectionTestUtils.setField(unassigned, "id", 12L);
+        when(jwtService.readSession("unassigned-token")).thenReturn(
+            new JwtService.Session("unassigned", 12L, unassigned.getTokenVersion()));
+        when(users.findByUsername("unassigned")).thenReturn(Optional.of(unassigned));
+
+        for (String path : java.util.List.of("/api/admin/probe", "/api/staff/probe",
+                "/api/customer/probe", "/api/platform/users")) {
+            mockMvc.perform(get(path).header("Authorization", "Bearer unassigned-token"))
+                .andExpect(status().isForbidden());
+        }
+    }
+
     @Test void customerCannotAccessStaffEndpoint() throws Exception {
         mockMvc.perform(get("/api/staff/probe").header("Authorization", "Bearer customer-token"))
             .andExpect(status().isForbidden());
@@ -102,5 +119,38 @@ class SecurityAuthorizationTest {
     @Test void brandCanAccessBrandAdminEndpoint() throws Exception {
         mockMvc.perform(get("/api/admin/probe").header("Authorization", "Bearer brand-token"))
             .andExpect(status().isOk());
+    }
+
+    @Test void fullSixRoleEndpointMatrixEnforcesSecurityConfig() throws Exception {
+        token("tech-token", "tech", Role.TECHNICIAN);
+        token("inventory-token", "inventory", Role.INVENTORY_STAFF);
+
+        var matrix = java.util.Map.of(
+            "platform-token", java.util.Map.of(
+                "/api/platform/probe", 200, "/api/brand/probe", 200,
+                "/api/admin/probe", 200, "/api/staff/probe", 200, "/api/customer/probe", 200),
+            "brand-token", java.util.Map.of(
+                "/api/platform/probe", 403, "/api/brand/probe", 200,
+                "/api/admin/probe", 200, "/api/staff/probe", 200, "/api/customer/probe", 403),
+            "operator-token", java.util.Map.of(
+                "/api/platform/probe", 403, "/api/brand/probe", 200,
+                "/api/admin/probe", 403, "/api/staff/probe", 200, "/api/customer/probe", 403),
+            "tech-token", java.util.Map.of(
+                "/api/platform/probe", 403, "/api/brand/probe", 200,
+                "/api/admin/probe", 403, "/api/staff/probe", 200, "/api/customer/probe", 403),
+            "inventory-token", java.util.Map.of(
+                "/api/platform/probe", 403, "/api/brand/probe", 200,
+                "/api/admin/probe", 403, "/api/staff/probe", 200, "/api/customer/probe", 403),
+            "customer-token", java.util.Map.of(
+                "/api/platform/probe", 403, "/api/brand/probe", 200,
+                "/api/admin/probe", 403, "/api/staff/probe", 403, "/api/customer/probe", 200)
+        );
+        for (var entry : matrix.entrySet()) {
+            String bearer = "Bearer " + entry.getKey();
+            for (var route : entry.getValue().entrySet()) {
+                mockMvc.perform(get(route.getKey()).header("Authorization", bearer))
+                    .andExpect(status().is(route.getValue()));
+            }
+        }
     }
 }

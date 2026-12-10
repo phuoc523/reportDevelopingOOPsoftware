@@ -13,7 +13,7 @@ public class MachineMqttProperties {
     private String password = "";
     private String clientId = "machine-service";
     @Min(1)
-    private int connectionTimeoutSeconds = 10;
+    private int connectionTimeoutSeconds = 180;
     @Min(1)
     private int keepAliveIntervalSeconds = 30;
     @Min(1)

@@ -1,5 +1,9 @@
 package com.scentstation.gateway;
 
+import com.scentstation.gateway.filter.GatewayRateLimitFilter;
+import com.scentstation.gateway.security.RateLimitIdentityResolver;
+import com.scentstation.gateway.store.GatewayRateLimitStore;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;

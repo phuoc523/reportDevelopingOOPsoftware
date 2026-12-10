@@ -10,7 +10,10 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.sql.Date;
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -51,7 +54,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
             GROUP BY DATE(paid_at)
             ORDER BY DATE(paid_at)
             """, nativeQuery = true)
-    java.util.List<RevenueDailyProjection> findDailyRevenue(
+    List<RevenueDailyProjection> findDailyRevenue(
             @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate);
 
@@ -65,7 +68,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
               AND (:productId IS NULL OR product_id = :productId)
             GROUP BY DATE(paid_at) ORDER BY DATE(paid_at)
             """, nativeQuery = true)
-    java.util.List<RevenueDailyProjection> findDailyRevenueScoped(
+    List<RevenueDailyProjection> findDailyRevenueScoped(
             @Param("startDate") LocalDateTime startDate, @Param("endDate") LocalDateTime endDate,
             @Param("tenantId") String tenantId, @Param("machineId") String machineId,
             @Param("productId") Long productId);
@@ -79,9 +82,9 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
               AND (:productId IS NULL OR product_id = :productId)
             GROUP BY DATE(paid_at) ORDER BY DATE(paid_at)
             """, nativeQuery = true)
-    java.util.List<RevenueDailyProjection> findDailyRevenueInMachines(
+    List<RevenueDailyProjection> findDailyRevenueInMachines(
             @Param("startDate") LocalDateTime startDate, @Param("endDate") LocalDateTime endDate,
-            @Param("tenantId") String tenantId, @Param("machineIds") java.util.Collection<String> machineIds,
+            @Param("tenantId") String tenantId, @Param("machineIds") Collection<String> machineIds,
             @Param("productId") Long productId);
 
     long countByStatusAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
@@ -109,7 +112,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
             """)
     long countInMachines(@Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate, @Param("status") String status,
-            @Param("tenantId") String tenantId, @Param("machineIds") java.util.Collection<String> machineIds,
+            @Param("tenantId") String tenantId, @Param("machineIds") Collection<String> machineIds,
             @Param("productId") Long productId);
 
     @Query("""
@@ -131,7 +134,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
             """)
     BigDecimal sumPaidAmountInMachines(@Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate, @Param("tenantId") String tenantId,
-            @Param("machineIds") java.util.Collection<String> machineIds, @Param("productId") Long productId);
+            @Param("machineIds") Collection<String> machineIds, @Param("productId") Long productId);
 
     @Query("""
             SELECT t.orderId FROM Transaction t
@@ -140,7 +143,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
               AND (:machineId IS NULL OR t.machineId = :machineId)
               AND (:productId IS NULL OR t.productId = :productId)
             """)
-    java.util.List<String> findPaidOrderIds(@Param("startDate") LocalDateTime startDate,
+    List<String> findPaidOrderIds(@Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate, @Param("tenantId") String tenantId,
             @Param("machineId") String machineId, @Param("productId") Long productId);
 
@@ -151,19 +154,19 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
               AND t.machineId IN :machineIds
               AND (:productId IS NULL OR t.productId = :productId)
             """)
-    java.util.List<String> findPaidOrderIdsInMachines(@Param("startDate") LocalDateTime startDate,
+    List<String> findPaidOrderIdsInMachines(@Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate, @Param("tenantId") String tenantId,
-            @Param("machineIds") java.util.Collection<String> machineIds,
+            @Param("machineIds") Collection<String> machineIds,
             @Param("productId") Long productId);
 
-        @Query("""
+    @Query("""
             SELECT COALESCE(SUM(t.amount), 0)
             FROM Transaction t
             WHERE t.status = 'REFUNDED'
               AND t.createdAt >= :startDate
               AND t.createdAt < :endDate
             """)
-        BigDecimal sumRefundAmountBetween(
+    BigDecimal sumRefundAmountBetween(
             @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate);
 
@@ -186,10 +189,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
             """)
     BigDecimal sumRefundAmountInMachines(@Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate, @Param("tenantId") String tenantId,
-            @Param("machineIds") java.util.Collection<String> machineIds, @Param("productId") Long productId);
+            @Param("machineIds") Collection<String> machineIds, @Param("productId") Long productId);
 
     interface RevenueDailyProjection {
-        java.sql.Date getReportDate();
+        Date getReportDate();
         Long getTransactionCount();
         BigDecimal getRevenue();
     }
@@ -206,7 +209,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
             GROUP BY COALESCE(tenant_id, 'UNASSIGNED')
             ORDER BY revenue DESC
             """, nativeQuery = true)
-    java.util.List<RevenueDimensionProjection> findRevenueByTenant(
+    List<RevenueDimensionProjection> findRevenueByTenant(
             @Param("startDate") LocalDateTime startDate, @Param("endDate") LocalDateTime endDate,
             @Param("tenantId") String tenantId, @Param("machineId") String machineId,
             @Param("productId") Long productId);
@@ -220,9 +223,9 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
               AND (:productId IS NULL OR product_id = :productId)
             GROUP BY COALESCE(tenant_id, 'UNASSIGNED') ORDER BY revenue DESC
             """, nativeQuery = true)
-    java.util.List<RevenueDimensionProjection> findRevenueByTenantInMachines(
+    List<RevenueDimensionProjection> findRevenueByTenantInMachines(
             @Param("startDate") LocalDateTime startDate, @Param("endDate") LocalDateTime endDate,
-            @Param("tenantId") String tenantId, @Param("machineIds") java.util.Collection<String> machineIds,
+            @Param("tenantId") String tenantId, @Param("machineIds") Collection<String> machineIds,
             @Param("productId") Long productId);
 
     @Query(value = """
@@ -237,7 +240,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
             GROUP BY COALESCE(machine_id, 'UNASSIGNED')
             ORDER BY revenue DESC
             """, nativeQuery = true)
-    java.util.List<RevenueDimensionProjection> findRevenueByMachine(
+    List<RevenueDimensionProjection> findRevenueByMachine(
             @Param("startDate") LocalDateTime startDate, @Param("endDate") LocalDateTime endDate,
             @Param("tenantId") String tenantId, @Param("machineId") String machineId,
             @Param("productId") Long productId);
@@ -251,9 +254,9 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
               AND (:productId IS NULL OR product_id = :productId)
             GROUP BY COALESCE(machine_id, 'UNASSIGNED') ORDER BY revenue DESC
             """, nativeQuery = true)
-    java.util.List<RevenueDimensionProjection> findRevenueByMachineInMachines(
+    List<RevenueDimensionProjection> findRevenueByMachineInMachines(
             @Param("startDate") LocalDateTime startDate, @Param("endDate") LocalDateTime endDate,
-            @Param("tenantId") String tenantId, @Param("machineIds") java.util.Collection<String> machineIds,
+            @Param("tenantId") String tenantId, @Param("machineIds") Collection<String> machineIds,
             @Param("productId") Long productId);
 
     @Query(value = """
@@ -268,7 +271,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
             GROUP BY COALESCE(CAST(product_id AS CHAR), 'UNASSIGNED')
             ORDER BY revenue DESC
             """, nativeQuery = true)
-    java.util.List<RevenueDimensionProjection> findRevenueByProduct(
+    List<RevenueDimensionProjection> findRevenueByProduct(
             @Param("startDate") LocalDateTime startDate, @Param("endDate") LocalDateTime endDate,
             @Param("tenantId") String tenantId, @Param("machineId") String machineId,
             @Param("productId") Long productId);
@@ -282,9 +285,9 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
               AND (:productId IS NULL OR product_id = :productId)
             GROUP BY COALESCE(CAST(product_id AS CHAR), 'UNASSIGNED') ORDER BY revenue DESC
             """, nativeQuery = true)
-    java.util.List<RevenueDimensionProjection> findRevenueByProductInMachines(
+    List<RevenueDimensionProjection> findRevenueByProductInMachines(
             @Param("startDate") LocalDateTime startDate, @Param("endDate") LocalDateTime endDate,
-            @Param("tenantId") String tenantId, @Param("machineIds") java.util.Collection<String> machineIds,
+            @Param("tenantId") String tenantId, @Param("machineIds") Collection<String> machineIds,
             @Param("productId") Long productId);
 
     interface RevenueDimensionProjection {

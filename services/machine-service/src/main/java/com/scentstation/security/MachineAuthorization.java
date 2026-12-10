@@ -45,11 +45,14 @@ public class MachineAuthorization {
         return MachineIdentifiers.actorTenant(actor.tenantId());
     }
 
-    public void requireTenant(IdentityPrincipal actor, String tenantId) {
+    public String requireTenant(IdentityPrincipal actor, String tenantId) {
         long requestedTenant = MachineIdentifiers.requestTenant(tenantId);
-        if (!platform(actor) && (actor.tenantId() == null || actor.tenantId() != requestedTenant)) {
+        boolean globalCustomerBrowse = globalCustomer(actor) && actor.tenantId() == null;
+        if (!platform(actor) && !globalCustomerBrowse
+                && (actor.tenantId() == null || actor.tenantId() != requestedTenant)) {
             throw forbidden("Tenant access is not allowed");
         }
+        return Long.toString(requestedTenant);
     }
 
     public void requireMachineCreation(IdentityPrincipal actor) {
@@ -96,9 +99,9 @@ public class MachineAuthorization {
     public List<Machine> listMachines(IdentityPrincipal actor, String permission, String requestedTenantId) {
         require(actor, permission);
         String targetTenant;
-        if (platform(actor)) {
+        if (platform(actor) || (globalCustomer(actor) && actor.tenantId() == null)) {
             if (requestedTenantId == null || requestedTenantId.isBlank()) {
-                throw forbidden("Platform actor must provide an explicit target tenant");
+                throw forbidden("Target tenant is required");
             }
             targetTenant = Long.toString(MachineIdentifiers.requestTenant(requestedTenantId));
         } else {

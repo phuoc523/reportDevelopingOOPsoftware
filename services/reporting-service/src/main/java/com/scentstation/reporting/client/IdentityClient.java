@@ -3,13 +3,11 @@ package com.scentstation.reporting.client;
 import com.scentstation.reporting.dto.integration.IdentityActor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.*;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.net.http.HttpClient;
-import java.time.Duration;
+import java.util.Objects;
 import java.util.Set;
 
 @Component
@@ -17,9 +15,10 @@ public class IdentityClient {
     private final RestClient client;
 
     public IdentityClient(RestClient.Builder builder, @Value("${integration.identity.base-url}") String baseUrl) {
-        var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
-        factory.setReadTimeout(Duration.ofSeconds(5));
-        client = builder.clone().baseUrl(baseUrl).requestFactory(factory).build();
+        client = builder.clone()
+                .baseUrl(baseUrl)
+                .requestFactory(ClientHttpFactory.defaultRequestFactory())
+                .build();
     }
 
     public IdentityActor verify(String token) {
@@ -48,5 +47,7 @@ public class IdentityClient {
         }
     }
 
-    private boolean valid(Set<?> values) { return values != null && values.stream().noneMatch(java.util.Objects::isNull); }
+    private boolean valid(Set<?> values) {
+        return values != null && values.stream().noneMatch(Objects::isNull);
+    }
 }

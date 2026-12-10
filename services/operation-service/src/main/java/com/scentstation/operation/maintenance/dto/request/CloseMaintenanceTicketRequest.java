@@ -18,4 +18,6 @@ public class CloseMaintenanceTicketRequest {
     private Long closedByActorId;
 
     private String closeNote;
+
+    private Boolean quickComplete;
 }

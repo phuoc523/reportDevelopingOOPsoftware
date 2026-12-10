@@ -25,7 +25,11 @@ import static org.assertj.core.api.Assertions.assertThat;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
                 "management.endpoints.web.exposure.include=health,info",
-                "gateway.rate-limit.enabled=false"
+                "gateway.rate-limit.enabled=false",
+                "tv1.docs.username=",
+                "tv1.docs.password-hash=",
+                "CORS_ALLOWED_ORIGIN_5=https://legacy-frontend.example",
+                "GATEWAY_RESPONSE_TIMEOUT=1s"
         }
 )
 @AutoConfigureWebTestClient
@@ -38,6 +42,16 @@ class ApiGatewayApplicationTest {
     static {
         try {
             backend = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            backend.createContext("/api/auth/slow", exchange -> {
+                try {
+                    Thread.sleep(1500);
+                    exchange.sendResponseHeaders(204, -1);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    exchange.close();
+                }
+            });
             backend.createContext("/", exchange -> {
                 String authorization =
                         exchange.getRequestHeaders().getFirst("Authorization");
@@ -84,6 +98,10 @@ class ApiGatewayApplicationTest {
                 "NOTIFICATION_SERVICE_URL",
                 () -> "http://127.0.0.1:" + backend.getAddress().getPort()
         );
+        registry.add(
+                "ORDER_SERVICE_URL",
+                () -> "http://127.0.0.1:" + backend.getAddress().getPort()
+        );
     }
 
     @AfterAll
@@ -91,6 +109,11 @@ class ApiGatewayApplicationTest {
         if (backend != null) {
             backend.stop(0);
         }
+    }
+
+    @Test
+    void disabledDocsCredentialsDenySwaggerWithoutStoppingGateway() {
+        webTestClient.get().uri("/swagger-ui.html").exchange().expectStatus().isUnauthorized();
     }
 
     @Test
@@ -146,6 +169,49 @@ class ApiGatewayApplicationTest {
     }
 
     @Test
+    void orderRouteUsesConfiguredUriAndForwardsAuthorizationHeader() {
+        List<RouteDefinition> routes =
+                routeDefinitionLocator.getRouteDefinitions().collectList().block();
+
+        assertThat(routes).isNotNull();
+        RouteDefinition orderRoute = routes.stream()
+                .filter(route -> "order-service".equals(route.getId()))
+                .findFirst()
+                .orElseThrow();
+        RouteDefinition orderOpenApiRoute = routes.stream()
+                .filter(route -> "order-openapi".equals(route.getId()))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(orderRoute.getUri().toString())
+                .startsWith("http://127.0.0.1:");
+        assertThat(orderRoute.getPredicates().toString())
+                .contains("/api/v1/orders/**");
+        assertThat(orderOpenApiRoute.getUri().toString())
+                .startsWith("http://127.0.0.1:");
+        assertThat(orderOpenApiRoute.getPredicates().toString())
+                .contains("/api-docs/order");
+
+        webTestClient.get()
+                .uri("/api-docs/order")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .value(body -> assertThat(body).contains("path=/v3/api-docs"));
+
+        webTestClient.get()
+                .uri("/api/v1/orders")
+                .header("Authorization", "Bearer order-test-token")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .value(body -> {
+                    assertThat(body).contains("path=/api/v1/orders");
+                    assertThat(body).contains("authorization=Bearer order-test-token");
+                });
+    }
+
+    @Test
     void forwardsNotificationPathAndAuthorizationHeader() {
         webTestClient.get()
                 .uri("/api/notifications?tenantId=7")
@@ -195,6 +261,27 @@ class ApiGatewayApplicationTest {
                     assertThat(value).containsIgnoringCase("Content-Type");
                     assertThat(value).doesNotContainIgnoringCase("X-Internal-Service-Key");
                 });
+    }
+
+    @Test
+    void allowsConfiguredLegacyCorsOriginAndRejectsUnknownOrigin() {
+        webTestClient.options().uri("/api/auth/health")
+                .header("Origin", "https://legacy-frontend.example")
+                .header("Access-Control-Request-Method", "GET")
+                .exchange().expectStatus().isOk()
+                .expectHeader().valueEquals("Access-Control-Allow-Origin", "https://legacy-frontend.example");
+        webTestClient.options().uri("/api/auth/health")
+                .header("Origin", "https://unconfigured.example")
+                .header("Access-Control-Request-Method", "GET")
+                .exchange().expectStatus().isForbidden();
+    }
+
+    @Test
+    void returnsGatewayTimeoutForSlowUpstream() {
+        webTestClient.get().uri("/api/auth/slow").exchange().expectStatus().isEqualTo(504)
+                .expectHeader().exists("X-Request-Id")
+                .expectBody().jsonPath("$.code").isEqualTo("GATEWAY_TIMEOUT")
+                .jsonPath("$.requestId").exists();
     }
 
     @Test

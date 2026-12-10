@@ -1,108 +1,29 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import './Admin.css'
 import { ApiError, authToken, clearApiCache } from './api/client'
 import { backend } from './api/scentStation'
-import type { Account, Alert, Bottle, BottleInstallation, Campaign, InventoryBatch, Location, Machine, MaintenanceTicket, Order, Payment, PaymentReview, Permission, Principal, Product, PublicTenantSummary, Role, Slot, Tenant } from './api/types'
+import type { Account, Alert, Bottle, BottleInstallation, Campaign, InventoryBatch, Location, Machine, MaintenanceTicket, PaymentReview, Permission, Principal, Product, PublicTenantSummary, Role, Slot, Tenant } from './api/types'
 import { CampaignForm, ProductPriceForm } from './components/CatalogForms'
-import { AccountSettingsModal, TenantForm, UserForm } from './components/IdentityForms'
+import { AccountSettingsModal, Modal, TenantForm, UserForm } from './components/IdentityForms'
+import { canManageAccount } from './config/rbac'
 import { LocationForm, MachineForm, SlotForm } from './components/MachineForms'
 import { InventoryDisposeForm, InventoryForm, InventoryWorkflowForm, MaintenanceForm, MaintenanceWorkflowForm } from './components/OperationForms'
 import type { InventoryDisposeTarget, InventoryWorkflowPrefill } from './components/OperationForms'
 import { NotificationCenter } from './components/NotificationCenter'
 import { ReportingTools } from './components/ReportingTools'
 import type { TransactionFilters } from './components/ReportingTools'
+import {
+  aggregateOperationalReports,
+  periodRange,
+  transactionSummaryForTenant,
+} from './utils/reportingHelpers'
+import type { DashboardPeriod, ReportRow as Row } from './utils/reportingHelpers'
 
 type Page = 'dashboard' | 'tenants' | 'users' | 'products' | 'campaigns' | 'machines' | 'inventory' | 'alerts' | 'maintenance' | 'orders' | 'transactions' | 'audit'
 type OrderKind = 'ALL' | 'ORDER' | 'PAYMENT' | 'REVIEW'
 type InventoryKind = 'ALL' | 'BATCH' | 'BOTTLE' | 'MOVEMENT'
 type NavigationKind = OrderKind | InventoryKind
-type Row = Record<string, unknown>
-
-type DashboardPeriod = 'day' | 'week' | 'month'
-
-function periodRange(period: DashboardPeriod) {
-  const now = new Date()
-  const y = now.getFullYear(); const m = now.getMonth(); const d = now.getDate()
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const fmt = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-  if (period === 'day') {
-    const start = new Date(y, m, d, 0, 0, 0, 0); const end = new Date(y, m, d, 23, 59, 59, 999)
-    return { start, end, startDate: fmt(start), endDate: fmt(end) }
-  }
-  if (period === 'week') {
-    const offset = (now.getDay() + 6) % 7
-    const start = new Date(y, m, d - offset, 0, 0, 0, 0)
-    const end = new Date(y, m, d - offset + 6, 23, 59, 59, 999)
-    return { start, end, startDate: fmt(start), endDate: fmt(end) }
-  }
-  const start = new Date(y, m, 1, 0, 0, 0, 0); const end = new Date(y, m + 1, 0, 23, 59, 59, 999)
-  return { start, end, startDate: fmt(start), endDate: fmt(end) }
-}
-
-function transactionSummaryForTenant(payments: Payment[], orders: Order[], tenantId: number | undefined, period: DashboardPeriod) {
-  const { start, end } = periodRange(period)
-  const tenantOrderIds = new Set(orders.filter((order) => tenantId === undefined || String(order.tenantId) === String(tenantId)).map((order) => order.id))
-  const scoped = payments.filter((payment) => {
-    const createdAt = new Date(payment.createdAt)
-    return tenantOrderIds.has(payment.orderId) && createdAt >= start && createdAt <= end
-  })
-  const hasStatus = (payment: Payment, status: string) => payment.status.toUpperCase() === status
-  return {
-    totalTransactions: scoped.length,
-    successfulTransactions: scoped.filter((payment) => hasStatus(payment, 'PAID')).length,
-    pendingTransactions: scoped.filter((payment) => hasStatus(payment, 'PENDING')).length,
-    failedTransactions: scoped.filter((payment) => hasStatus(payment, 'FAILED')).length,
-    expiredTransactions: scoped.filter((payment) => hasStatus(payment, 'EXPIRED')).length,
-    refundedTransactions: scoped.filter((payment) => hasStatus(payment, 'REFUNDED')).length,
-  }
-}
-
-function aggregateOperationalReports(reports: Row[], startDate: string, endDate: string): Row | null {
-  if (!reports.length) return null
-  if (reports.length === 1) return reports[0]
-  const num = (obj: Row | null | undefined, key: string) => Number(obj?.[key] ?? 0)
-  const arr = (obj: Row | null | undefined, key: string) => (Array.isArray(obj?.[key]) ? (obj![key] as unknown[]) : [])
-  let totalSprays = 0; let customerOk = 0; let diagOk = 0; let failedSprays = 0; let unconfirmed = 0; let paidNoSpray = 0
-  const unpaidIds: string[] = []
-  let totalRemaining = 0; let refills = 0; let replacements = 0; let adjustments = 0
-  const refillCandidates: unknown[] = []; const abnormalConsumptions: unknown[] = []
-  let overdueTickets = 0; let ackSum = 0; let ackCount = 0; let resSum = 0; let resCount = 0; let downtime = 0; let alertDowntime = 0
-  for (const report of reports) {
-    const s = (report.sprays ?? {}) as Row
-    totalSprays += num(s, 'total'); customerOk += num(s, 'customerSuccessful'); diagOk += num(s, 'diagnosticSuccessful')
-    failedSprays += num(s, 'failed'); unconfirmed += num(s, 'unconfirmed'); paidNoSpray += num(s, 'paidWithoutSprayConfirmation')
-    unpaidIds.push(...(arr(s, 'paidOrderIdsWithoutSprayConfirmation') as string[]))
-    const inv = (report.inventory ?? {}) as Row
-    totalRemaining += num(inv, 'totalRemaining'); refills += num(inv, 'refills'); replacements += num(inv, 'replacements'); adjustments += num(inv, 'adjustments')
-    refillCandidates.push(...arr(inv, 'refillCandidates')); abnormalConsumptions.push(...arr(inv, 'abnormalConsumptions'))
-    const inc = (report.incidents ?? {}) as Row
-    overdueTickets += num(inc, 'overdueMaintenanceTickets'); downtime += num(inc, 'downtimeHours'); alertDowntime += num(inc, 'alertDowntimeHours')
-    const ack = num(inc, 'averageAcknowledgeHours'); if (ack > 0) { ackSum += ack; ackCount += 1 }
-    const res = num(inc, 'averageAlertResolutionHours'); if (res > 0) { resSum += res; resCount += 1 }
-  }
-  const okTotal = customerOk + diagOk
-  return {
-    startDate, endDate,
-    sprays: {
-      total: totalSprays, customerSuccessful: customerOk, diagnosticSuccessful: diagOk,
-      failed: failedSprays, unconfirmed, paidWithoutSprayConfirmation: paidNoSpray,
-      paidOrderIdsWithoutSprayConfirmation: unpaidIds,
-      successRate: totalSprays > 0 ? Math.round((okTotal * 1000) / totalSprays) / 10 : 0,
-    },
-    inventory: {
-      totalRemaining: Math.round(totalRemaining * 100) / 100, refills, replacements, adjustments,
-      refillCandidates, abnormalConsumptions,
-    },
-    incidents: {
-      overdueMaintenanceTickets: overdueTickets,
-      averageAcknowledgeHours: ackCount ? Math.round((ackSum / ackCount) * 10) / 10 : 0,
-      averageAlertResolutionHours: resCount ? Math.round((resSum / resCount) * 10) / 10 : 0,
-      downtimeHours: Math.round(downtime * 10) / 10,
-      alertDowntimeHours: Math.round(alertDowntime * 10) / 10,
-    },
-  }
-}
 
 const pages: Array<{ id: Page; label: string; icon: string; section: 'overview' | 'ops' | 'biz' | 'admin'; permissions?: Permission[] }> = [
   { id: 'dashboard', label: 'Tổng quan', icon: 'space_dashboard', section: 'overview', permissions: ['REPORT_READ', 'PLATFORM_REPORT_READ'] },
@@ -237,7 +158,7 @@ const labels: Record<string, string> = {
   contactPhone: 'Điện thoại', machineCount: 'Số máy', onlineMachineCount: 'Máy online', adminCount: 'Quản trị viên', assignedTo: 'Người xử lý', assignedToActorId: 'Kỹ thuật viên', dispensingStatus: 'Kết quả phun',
   dueAt: 'Hạn xử lý', receivedAt: 'Ngày nhập', expiryDate: 'Hạn sử dụng', slotId: 'Đầu phun (ID)', movementType: 'Loại biến động', reason: 'Lý do', reconciliationFlag: 'Đối soát phun', manualReviewRequired: 'Cần đối soát thủ công', manualReviewReason: 'Lý do đối soát', resolvedAt: 'Xử lý lúc', resolvedBy: 'Người xử lý', paidAt: 'Thanh toán lúc', contactEmail: 'Email liên hệ', approved: 'Duyệt phiếu',
   discountType: 'Loại giảm giá', discountValue: 'Giá trị giảm', startAt: 'Bắt đầu', endAt: 'Kết thúc', actorId: 'Người thực hiện', targetType: 'Loại đối tượng', targetId: 'ID đối tượng', description: 'Mô tả', receivedQuantity: 'Số lượng nhập', cancelReason: 'Lý do hủy', cancelledAt: 'Hủy lúc', bottleId: 'ID chai', batchId: 'ID lô hàng',
-  bottleCount: 'Số chai', totalRemainingMl: 'Tổng dung tích trong kho', availableBottles: 'Chai sẵn sàng', installedBottles: 'Chai đã lắp', nearlyEmptyBottles: 'Chai sắp hết', batchCount: 'Số lô hàng', totalInitialMl: 'Tổng dung tích ban đầu',
+  bottleCount: 'Số chai', totalRemainingMl: 'Tổng dung tích trong kho', availableBottles: 'Chai sẵn sàng', installedBottles: 'Chai đã lắp', nearlyEmptyBottles: 'Chai sắp hết', batchCount: 'Số lô hàng', totalInitialMl: 'Tổng dung tích ban đầu', batchProducts: 'Sản phẩm / chai trong lô',
   commandId: 'Mã lệnh phun', expiresAt: 'Hết hạn lúc', customerId: 'Mã khách hàng', paymentMethod: 'Phương thức thanh toán', qrCodeUrl: 'Đường dẫn QR', qrPayload: 'Dữ liệu QR', providerReference: 'Mã đối tác thanh toán', dispensedAt: 'Phun lúc', failureCode: 'Mã lỗi', failureReason: 'Lý do lỗi', resolutionNotes: 'Ghi chú xử lý', acknowledgedAt: 'Xác nhận lúc', acknowledgedBy: 'Người xác nhận', assignedAt: 'Phân công lúc', escalatedAt: 'Chuyển cấp lúc', firstSeenAt: 'Phát hiện lần đầu', reopenCount: 'Số lần mở lại', source: 'Nguồn', dedupeKey: 'Khóa định danh', beforeValue: 'Giá trị trước', afterValue: 'Giá trị sau', referenceId: 'Mã tham chiếu', paymentStatus: 'Trạng thái thanh toán', orderStatus: 'Trạng thái đơn',
 }
 
@@ -255,7 +176,7 @@ const valueLabels: Record<string, string> = {
   ACTIVE: 'Đang hoạt động', SUSPENDED: 'Tạm ngưng', ONLINE: 'Trực tuyến', OFFLINE: 'Ngoại tuyến', UNSTABLE: 'Không ổn định', DISABLED: 'Đã tắt', ERROR: 'Lỗi', MAINTENANCE: 'Đang bảo trì',
   AVAILABLE: 'Sẵn sàng', INSTALLED: 'Đã lắp', NEARLY_EMPTY: 'Sắp hết', EMPTY: 'Đã hết', DAMAGED: 'Hư hỏng', EXPIRED: 'Hết hạn',
   INSTALL: 'Lắp vào máy', REMOVE: 'Tháo khỏi máy', REPLACE: 'Thay chai', REFILL: 'Nạp thêm dung dịch', BATCH_RECEIVE: 'Nhập lô hàng', BATCH_CANCEL: 'Hủy lô hàng', CUSTOMER_CONSUMPTION: 'Khách phun', DIAGNOSTIC_CONSUMPTION: 'Phun kiểm tra', DISPOSE: 'Hủy / thanh lý', ADJUSTMENT: 'Điều chỉnh',
-  OPEN: 'Đang mở', ACKNOWLEDGED: 'Đã xác nhận', ASSIGNED: 'Đã phân công', ESCALATED: 'Đã chuyển cấp', RESOLVED: 'Đã xử lý',
+  OPEN: 'Đang mở', ACKNOWLEDGED: 'Đã xác nhận', ASSIGNED: 'Đã phân công', IN_PROGRESS: 'Đang thực hiện', WAITING_FOR_PARTS: 'Chờ linh kiện', READY_FOR_TEST: 'Đã hoàn thành (Chờ đóng phiếu)', ESCALATED: 'Đã chuyển cấp', RESOLVED: 'Đã xử lý',
   PENDING: 'Đang chờ', PAID: 'Đã thanh toán', FAILED: 'Thất bại', CONFIRMED: 'Đã xác nhận', ACCEPTED: 'Đã tiếp nhận lệnh', DISPENSING: 'Đang phun', DISPENSED: 'Đã phun', COMPLETED: 'Hoàn tất', PROCESSING: 'Đang xử lý', SHIPPED: 'Đang giao', DELIVERED: 'Hoàn tất', CANCELLED: 'Đã hủy', REFUNDED: 'Đã hoàn tiền',
   LOW_STOCK: 'Sắp hết nước hoa', MACHINE_OFFLINE: 'Máy mất kết nối', DEVICE: 'Thiết bị', INVENTORY: 'Kho hàng', MONITOR: 'Giám sát', MANUAL: 'Thủ công', QR: 'Thanh toán QR', MOCK_QR: 'QR giả lập',
   LOW: 'Thấp', MEDIUM: 'Trung bình', HIGH: 'Cao', CRITICAL: 'Nghiêm trọng', URGENT: 'Khẩn cấp',
@@ -441,7 +362,7 @@ function Table({ rows, columns, action, onSelect }: { rows: Row[]; columns: stri
   }
 
   return <>
-    <div className="table-wrap"><table><thead><tr>{columns.map((column) => <th key={column}>{labels[column] ?? column}</th>)}{hasActions && <th>Thao tác</th>}</tr></thead><tbody>{pageRows.map((row, index) => <tr key={`${String(row.kind ?? 'ROW')}:${String(row.id ?? row.reference ?? row.code ?? 'unknown')}:${startIndex + index}`} className={onSelect ? 'row-clickable' : undefined} onClick={(event) => { if (!onSelect) return; if ((event.target as HTMLElement).closest('button, a, input, select, label')) return; onSelect(row) }}>{columns.map((column) => <td key={column} title={column === 'imageUrl' ? undefined : display(row[column], column)}>{column === 'imageUrl' ? (typeof row[column] === 'string' && row[column].trim() ? <img className="product-thumb" src={String(row[column])} alt="Ảnh sản phẩm" onError={(event) => { event.currentTarget.style.display = 'none' }} /> : <span className="product-thumb product-thumb--placeholder" aria-hidden="true">{String(row.name ?? 'SP').trim().slice(0, 2).toUpperCase()}</span>) : column === 'status' || column.endsWith('Status') ? <span className={`badge ${String(row[column]).toLowerCase()}`}>{display(row[column], column)}</span> : display(row[column], column)}</td>)}{hasActions && <td className="actions">{renderedActions[index]}</td>}</tr>)}</tbody></table></div>
+    <div className="table-wrap"><table><thead><tr>{columns.map((column) => <th key={column}>{labels[column] ?? column}</th>)}{hasActions && <th className="actions-head">Thao tác</th>}</tr></thead><tbody>{pageRows.map((row, index) => <tr key={`${String(row.kind ?? 'ROW')}:${String(row.id ?? row.reference ?? row.code ?? 'unknown')}:${startIndex + index}`} className={onSelect ? 'row-clickable' : undefined} onClick={(event) => { if (!onSelect) return; if ((event.target as HTMLElement).closest('button, a, input, select, label')) return; onSelect(row) }}>{columns.map((column) => <td key={column} title={column === 'imageUrl' ? undefined : display(row[column], column)}>{column === 'imageUrl' ? (typeof row[column] === 'string' && row[column].trim() ? <img className="product-thumb" src={String(row[column])} alt="Ảnh sản phẩm" onError={(event) => { event.currentTarget.style.display = 'none' }} /> : <span className="product-thumb product-thumb--placeholder" aria-hidden="true">{String(row.name ?? 'SP').trim().slice(0, 2).toUpperCase()}</span>) : column === 'status' || column.endsWith('Status') ? <span className={`badge ${String(row[column]).toLowerCase()}`}>{display(row[column], column)}</span> : display(row[column], column)}</td>)}{hasActions && <td className="actions"><div className="actions-wrap">{renderedActions[index]}</div></td>}</tr>)}</tbody></table></div>
     <div className="pagination-bar" aria-label="Phân trang dữ liệu">
       <div className="pagination-info">
         <span>Hiển thị <strong>{startIndex + 1}–{Math.min(startIndex + pageSize, rows.length)}</strong> / {rows.length} bản ghi</span>
@@ -597,8 +518,8 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
   const isOpsManager = principal.roles.includes('OPERATIONS_MANAGER')
   const isTechnician = principal.roles.includes('TECHNICIAN')
   const menu = useMemo(
-    () => pages.filter((item) => can(principal, item.permissions) && (platform || item.id !== 'tenants' || hasBrandProfile)),
-    [principal, platform, hasBrandProfile],
+    () => pages.filter((item) => (can(principal, item.permissions) || (item.id === 'products' && isOpsManager)) && (platform || item.id !== 'tenants' || hasBrandProfile)),
+    [principal, platform, hasBrandProfile, isOpsManager],
   )
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const canAccessPage = useCallback(
@@ -612,6 +533,8 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
   const [loading, setLoading] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [search, setSearch] = useState('')
   const [orderKind, setOrderKind] = useState<OrderKind>('ALL'); const [orderStatusFilter, setOrderStatusFilter] = useState('')
   const [inventoryKind, setInventoryKind] = useState<InventoryKind>('ALL')
+  const [selectedBottleProduct, setSelectedBottleProduct] = useState<{ productId: number; productName: string; tenantName: string } | null>(null)
+  const [bottleBatchFilter, setBottleBatchFilter] = useState('')
   const [alertSeverityFilter, setAlertSeverityFilter] = useState(''); const [alertStatusFilter, setAlertStatusFilter] = useState('')
   const [onlyMyTickets, setOnlyMyTickets] = useState(false)
   const [maintenancePrefill, setMaintenancePrefill] = useState<{ machineId?: number; title?: string; description?: string; category?: string; severity?: string } | undefined>(undefined)
@@ -623,6 +546,10 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
   const [locations, setLocations] = useState<Location[]>([]); const [machineEditor, setMachineEditor] = useState<Machine | 'new' | null>(null); const [slotEditor, setSlotEditor] = useState<Slot | 'new' | null>(null); const [showLocation, setShowLocation] = useState(false)
   const [inventoryBatches, setInventoryBatches] = useState<InventoryBatch[]>([]); const [inventoryBottles, setInventoryBottles] = useState<Bottle[]>([]); const [showInventoryForm, setShowInventoryForm] = useState(false); const [inventoryInitialProductId, setInventoryInitialProductId] = useState<number | undefined>(undefined); const [showInventoryWorkflow, setShowInventoryWorkflow] = useState(false); const [inventoryWorkflowPrefill, setInventoryWorkflowPrefill] = useState<InventoryWorkflowPrefill | undefined>(undefined); const [inventoryDisposeTarget, setInventoryDisposeTarget] = useState<InventoryDisposeTarget | null>(null); const [maintenanceEditor, setMaintenanceEditor] = useState<MaintenanceTicket | 'new' | null>(null); const [maintenanceWorkflow, setMaintenanceWorkflow] = useState<MaintenanceTicket | null>(null)
   const [showAccountSettings, setShowAccountSettings] = useState(false)
+  const [maintenanceActionModal, setMaintenanceActionModal] = useState<{ mode: 'CLOSE' | 'REPORT_COMPLETE'; ticket: MaintenanceTicket; tenantId: number } | null>(null)
+  const [maintenanceActionNote, setMaintenanceActionNote] = useState('')
+  const [maintenanceActionBusy, setMaintenanceActionBusy] = useState(false)
+  const [maintenanceActionError, setMaintenanceActionError] = useState('')
   const [selectedDetailRow, setSelectedDetailRow] = useState<Row | null>(null)
   const [pendingStaffCount, setPendingStaffCount] = useState(0)
   const [transactionFilters, setTransactionFilters] = useState<TransactionFilters>(() => ({
@@ -762,7 +689,40 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
           data = products.map((product) => ({ ...product, tenantName: tenantNameOf(product.tenantId) })) as unknown as Row[]
           break
         }
-        case 'campaigns': { const groups = await Promise.all(targetTenantIds.map(async (id) => { const [campaigns, products] = await Promise.all([backend.campaigns(id), backend.products(id)]); return { campaigns, products } })); const products = groups.flatMap((group) => group.products); setCatalogProducts(products); const productMap = new Map(products.map((p) => [p.id, p.name])); data = groups.flatMap((group) => group.campaigns).map((campaign) => ({ ...campaign, tenantName: tenantNameOf(campaign.tenantId), productName: productMap.get(campaign.productId) ?? `#${campaign.productId}` })) as unknown as Row[]; break }
+        case 'campaigns': {
+          const groups = await Promise.all(targetTenantIds.map(async (id) => {
+            const [campaigns, products] = await Promise.all([backend.campaigns(id), backend.products(id)])
+            return { campaigns, products }
+          }))
+          const products = groups.flatMap((group) => group.products)
+          setCatalogProducts(products)
+          const productMap = new Map(products.map((p) => [p.id, p.name]))
+          const mergedMap = new Map<string, Row & { _groupedIds: number[]; _productNames: string[] }>()
+          for (const campaign of groups.flatMap((group) => group.campaigns)) {
+            const key = `${campaign.tenantId}|${campaign.name}|${campaign.discountType}|${campaign.discountValue}|${campaign.startAt}|${campaign.endAt}|${campaign.active}`
+            const pName = productMap.get(campaign.productId) ?? `Sản phẩm #${campaign.productId}`
+            const existing = mergedMap.get(key)
+            if (existing) {
+              existing._groupedIds.push(campaign.id)
+              if (!existing._productNames.includes(pName)) existing._productNames.push(pName)
+            } else {
+              mergedMap.set(key, {
+                ...(campaign as unknown as Row),
+                tenantName: tenantNameOf(campaign.tenantId),
+                productName: pName,
+                _groupedIds: [campaign.id],
+                _productNames: [pName],
+              })
+            }
+          }
+          data = Array.from(mergedMap.values()).map((entry) => ({
+            ...entry,
+            productName: entry._productNames.length > 1
+              ? `${entry._productNames.length} sản phẩm: ${entry._productNames.join(', ')}`
+              : entry._productNames[0],
+          }))
+          break
+        }
         case 'machines': { const groups = await Promise.all(targetTenantIds.map(async (id) => { const [machines, machineLocations] = await Promise.all([backend.machines(id), backend.locations(id)]); return { machines, machineLocations } })); const machineLocations = groups.flatMap((group) => group.machineLocations); setLocations(machineLocations); const locMap = new Map(machineLocations.map((l) => [l.locationId, l.name])); data = groups.flatMap((group) => group.machines).map((machine) => ({ ...machine, kind: 'MACHINE', tenantName: tenantNameOf(machine.tenantId), locationName: locMap.get(machine.locationId) ?? machine.locationId })) as unknown as Row[]; break }
         case 'inventory': {
           const groups = await Promise.all(targetTenantIds.map(async (id) => {
@@ -859,7 +819,25 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
             })
             return [
               ...productSummaries,
-              ...group.batches.map((item) => ({ kind: 'BATCH', tenantName, ...item, status: item.status ?? 'ACTIVE', reason: item.cancelReason ?? undefined, productName: productName(item.productId), updatedAt: item.cancelledAt ?? item.updatedAt ?? item.createdAt ?? item.receivedAt })),
+              ...group.batches.map((item) => {
+                const batchBottles = group.bottles.filter((b) => b.batchId === item.id)
+                const totalMl = Math.round(batchBottles.reduce((sum, b) => sum + Number(b.currentQuantity ?? 0), 0) * 10) / 10
+                const bottleSummary = batchBottles.length
+                  ? batchBottles.map((b) => `${b.bottleCode} (${productName(b.productId)} · ${b.currentQuantity}/${b.initialQuantity} ml · ${b.status})`).join('; ')
+                  : 'Chưa có chai được tạo trong lô này'
+                return {
+                  kind: 'BATCH',
+                  tenantName,
+                  ...item,
+                  status: item.status ?? 'ACTIVE',
+                  reason: item.cancelReason ?? undefined,
+                  productName: productName(item.productId),
+                  bottleCount: `${batchBottles.length} chai`,
+                  totalRemainingMl: `${totalMl} ml`,
+                  batchProducts: bottleSummary,
+                  updatedAt: item.cancelledAt ?? item.updatedAt ?? item.createdAt ?? item.receivedAt,
+                }
+              }),
               ...visibleBottles.map((item) => ({ kind: 'BOTTLE', tenantName, ...item, batchCode: batchCodeMap.get(item.batchId) ?? `Lô #${item.batchId}`, productName: productName(item.productId), bottleVolumeMl: item.initialQuantity })),
               ...batchMovements,
               ...group.movements.map((item) => ({ kind: 'MOVEMENT', tenantName, ...item, batchCode: bottleBatchCodeMap.get(Number(item.bottleId)) ?? '—', updatedAt: item.createdAt ?? item.updatedAt, productName: productName(bottleMap.get(Number(item.bottleId))) })),
@@ -976,13 +954,39 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
   }, [])
 
   const isViewingMachineSlots = page === 'machines' && selectedMachine !== null
+  const isViewingBottleGroups = page === 'inventory' && inventoryKind === 'BOTTLE' && selectedBottleProduct === null
+  const isViewingProductBottles = page === 'inventory' && inventoryKind === 'BOTTLE' && selectedBottleProduct !== null
+  const bottleBatchOptions = useMemo(() => {
+    if (!isViewingProductBottles || !selectedBottleProduct) return []
+    const codes = new Set<string>()
+    for (const item of rows) {
+      if (item.kind !== 'BOTTLE') continue
+      if (Number(item.productId) !== selectedBottleProduct.productId) continue
+      if (platform && String(item.tenantName ?? '') !== selectedBottleProduct.tenantName) continue
+      const code = String(item.batchCode ?? '').trim()
+      if (code) codes.add(code)
+    }
+    return Array.from(codes).sort()
+  }, [isViewingProductBottles, selectedBottleProduct, rows, platform])
   const activeRows = isViewingMachineSlots ? machineSlots : rows
   const activeLoading = isViewingMachineSlots ? slotsLoading : loading
   const filtered = activeRows.filter((item) => {
     if (page === 'orders' && orderKind !== 'ALL' && item.kind !== orderKind) return false
     if (page === 'orders' && orderStatusFilter && String(item.status ?? '').toUpperCase() !== orderStatusFilter) return false
     if (page === 'inventory' && inventoryKind === 'ALL' && item.kind !== 'SUMMARY') return false
-    if (page === 'inventory' && inventoryKind !== 'ALL' && item.kind !== inventoryKind) return false
+    if (isViewingBottleGroups && item.kind !== 'SUMMARY') return false
+    if (isViewingProductBottles && selectedBottleProduct) {
+      if (item.kind !== 'BOTTLE') return false
+      if (Number(item.productId) !== selectedBottleProduct.productId) return false
+      if (platform && String(item.tenantName ?? '') !== selectedBottleProduct.tenantName) return false
+      if (bottleBatchFilter && String(item.batchCode ?? '') !== bottleBatchFilter) return false
+    } else if (page === 'inventory' && inventoryKind !== 'ALL' && inventoryKind !== 'BOTTLE' && item.kind !== inventoryKind) return false
+    if (page === 'alerts' && !isAdminRole && !isOpsManager) {
+      const alertType = String(item.type ?? '').toUpperCase()
+      const isInvAlert = alertType === 'LOW_STOCK' || alertType === 'SLOT_EMPTY'
+      if (isTechnician && !principal.roles.includes('INVENTORY_STAFF') && isInvAlert) return false
+      if (principal.roles.includes('INVENTORY_STAFF') && !isTechnician && !isInvAlert) return false
+    }
     if (page === 'alerts' && alertSeverityFilter && String(item.severity ?? '').toUpperCase() !== alertSeverityFilter) return false
     if (page === 'alerts' && alertStatusFilter && String(item.status ?? '').toUpperCase() !== alertStatusFilter) return false
     if (page === 'maintenance' && onlyMyTickets && Number(item.assignedToActorId) !== principal.id) return false
@@ -1036,6 +1040,10 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
     const stripTenantForBrand = (cols: string[]) => platform ? cols : cols.filter((col) => col !== 'tenantName' && col !== 'tenantId')
     const present = (keys: string[]) => keys.filter((key) => activeRows.some((item) => key in item))
     if (isViewingMachineSlots) return ['slotNumber', 'productName', 'installedBottleCode', 'remainingMl', 'price', 'status', 'available']
+    if (isViewingBottleGroups) return stripTenantForBrand(['tenantName', 'productName', 'bottleCount', 'availableBottles', 'installedBottles', 'totalRemainingMl', 'batchCount', 'status'])
+    if (isViewingProductBottles) return ['id', 'bottleCode', 'batchCode', 'currentQuantity', 'initialQuantity', 'status', 'updatedAt']
+    if (page === 'inventory' && inventoryKind === 'BATCH') return stripTenantForBrand(['tenantName', 'id', 'batchCode', 'productName', 'bottleCount', 'totalRemainingMl', 'expiryDate'])
+    if (page === 'inventory' && inventoryKind === 'MOVEMENT') return stripTenantForBrand(['tenantName', 'productName', 'batchCode', 'movementType', 'reason', 'updatedAt'])
     if (page === 'inventory') return stripTenantForBrand(['tenantName', 'kind', 'id', 'batchCode'])
     if (page === 'orders' && orderKind === 'ALL') return stripTenantForBrand(present(['tenantName', 'kind', 'id', 'reference', 'status', 'createdAt']))
     if (page === 'orders' && orderKind === 'ORDER') return stripTenantForBrand(present(['tenantName', 'id', 'items', 'totalAmount', 'status', 'dispensingStatus', 'createdAt']))
@@ -1043,7 +1051,7 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
     if (page === 'orders' && orderKind === 'REVIEW') return stripTenantForBrand(present(['tenantName', 'reference', 'orderId', 'status', 'reconciliationFlag', 'createdAt']))
     if (page === 'alerts') return stripTenantForBrand(present(['tenantName', 'id', 'type', 'severity', 'status', 'machineId', 'lastSeenAt']))
     return stripTenantForBrand(columns)
-  }, [isViewingMachineSlots, page, orderKind, columns, activeRows, platform])
+  }, [isViewingMachineSlots, isViewingBottleGroups, isViewingProductBottles, page, inventoryKind, orderKind, columns, activeRows, platform])
   async function mutate(job: () => Promise<unknown>, message: string) { try { setError(''); await job(); setNotice(message); await load() } catch (reason) { setError(errorText(reason)) } }
   function action(row: Row) {
     if (page === 'tenants') { const tenant = row as unknown as Tenant; const editable = platform || can(principal, ['BRAND_PROFILE_EDIT']); if (!editable) return null; return <><button onClick={() => setTenantEditor(tenant)}>Chỉnh sửa</button>{platform && <button className={tenant.status === 'ACTIVE' ? 'danger' : ''} onClick={() => { if (tenant.status === 'ACTIVE' && !window.confirm(`Thương hiệu ${tenant.name} đang hoạt động. Tạm ngưng sẽ chặn các nghiệp vụ thuộc thương hiệu này. Bạn chắc chắn muốn tiếp tục?`)) return; void mutate(() => backend.updateTenantStatus(tenant.id, tenant.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE'), tenant.status === 'ACTIVE' ? 'Đã tạm ngưng thương hiệu.' : 'Đã kích hoạt thương hiệu.') }}>{tenant.status === 'ACTIVE' ? 'Tạm ngưng' : 'Kích hoạt'}</button>}</> }
@@ -1055,54 +1063,65 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
           <button className="danger" onClick={() => { if (!window.confirm(`Từ chối yêu cầu đăng ký nhân viên của ${account.username}?`)) return; void mutate(() => backend.rejectUser(platform, account.id), `Đã từ chối yêu cầu của ${account.username}.`) }}>Từ chối</button>
         </>
       }
+      if (!canManageAccount(principal, account)) return null
       return <><button onClick={() => setUserEditor(account)}>Quản lý</button><button className={account.locked ? '' : 'danger'} onClick={() => { if (!account.locked && !window.confirm(`Bạn có chắc chắn muốn khóa tài khoản ${account.username}? Phiên đăng nhập hiện tại của tài khoản này sẽ bị vô hiệu hóa.`)) return; void mutate(() => backend.updateUserStatus(platform, account.id, account.active, !account.locked), account.locked ? 'Đã mở khóa tài khoản.' : 'Đã khóa tài khoản.') }}>{account.locked ? 'Mở khóa' : 'Khóa'}</button></>
     }
     if (page === 'products' && tenantId && !platform && can(principal, ['CATALOG_MANAGE'])) { const product = row as unknown as Product; return <><button onClick={() => setProductEditor(product)}>Chỉnh sửa</button><button onClick={() => setProductPriceEditor(product)}>Cập nhật nhanh giá</button><button onClick={() => void mutate(() => backend.setProductAvailability(product.id, !product.available), 'Đã cập nhật sản phẩm.')}>{product.available ? 'Tạm ngưng' : 'Mở bán'}</button></> }
-    if (page === 'campaigns' && tenantId && can(principal, ['CAMPAIGN_MANAGE'])) { const campaign = row as unknown as Campaign; return <><button onClick={() => setCampaignEditor(campaign)}>Chỉnh sửa</button><button className="danger" onClick={() => { if (!window.confirm(`Bạn có chắc chắn muốn xóa chiến dịch "${campaign.name}"?`)) return; void mutate(() => backend.deleteCampaign(campaign.id, tenantId), 'Đã xóa chiến dịch.') }}>Xóa</button></> }
-    if (page === 'inventory' && row.kind === 'SUMMARY') {
+    if (page === 'campaigns' && tenantId && can(principal, ['CAMPAIGN_MANAGE'])) {
+      const campaign = row as unknown as Campaign
+      const groupedIds = Array.isArray(row._groupedIds) ? (row._groupedIds as number[]) : [campaign.id]
       return <>
-        <button onClick={() => { setInventoryKind('BOTTLE'); setSearch(String(row.productName ?? '')); setSelectedDetailRow(null) }}>Xem chai</button>
-        {!platform && can(principal, ['INVENTORY_MANAGE']) && <button className="primary" onClick={() => { setInventoryInitialProductId(Number(row.productId)); setShowInventoryForm(true); setSelectedDetailRow(null) }}>Nhập lô</button>}
+        <button onClick={() => setCampaignEditor(campaign)}>Chỉnh sửa</button>
+        <button className="danger" onClick={() => {
+          if (!window.confirm(`Bạn có chắc chắn muốn xóa chiến dịch "${campaign.name}" (${groupedIds.length} sản phẩm)?`)) return
+          void mutate(() => Promise.all(groupedIds.map((id) => backend.deleteCampaign(id, tenantId))), 'Đã xóa chiến dịch.')
+        }}>Xóa</button>
+      </>
+    }
+    if (page === 'inventory' && row.kind === 'SUMMARY') {
+      const openProductBottles = () => {
+        setInventoryKind('BOTTLE')
+        setSelectedBottleProduct({
+          productId: Number(row.productId),
+          productName: String(row.productName ?? `Sản phẩm #${row.productId}`),
+          tenantName: String(row.tenantName ?? ''),
+        })
+        setBottleBatchFilter('')
+        setSearch('')
+        setSelectedDetailRow(null)
+      }
+      return <>
+        <button className={isViewingBottleGroups ? 'primary' : ''} onClick={openProductBottles}>Danh sách chai</button>
+        {!isViewingBottleGroups && !platform && can(principal, ['INVENTORY_MANAGE']) && <button className="primary" onClick={() => { setInventoryInitialProductId(Number(row.productId)); setShowInventoryForm(true); setSelectedDetailRow(null) }}>Nhập lô</button>}
       </>
     }
     if (page === 'inventory' && !platform && can(principal, ['INVENTORY_MANAGE'])) {
       if (row.kind === 'BATCH') {
         const batch = row as unknown as InventoryBatch
         const isCancelled = String(batch.status ?? 'ACTIVE').toUpperCase() === 'CANCELLED'
-        if (isCancelled) {
-          return <button onClick={() => { setInventoryInitialProductId(batch.productId); setShowInventoryForm(true) }}>Nhập lô mới</button>
-        }
-        return <>
-          <button onClick={() => {
-            const defaultVol = Number((row as Row).bottleVolumeMl ?? 100) || 100
-            const volInput = window.prompt(`Nhập dung tích (ml) cho chai mới xuất từ lô ${batch.batchCode}:`, String(defaultVol))
-            if (!volInput) return
-            const qty = Number(volInput)
-            if (!Number.isFinite(qty) || qty <= 0) { setError('Dung tích phải lớn hơn 0.'); return }
-            const code = `BOT-${batch.batchCode}-${Date.now().toString().slice(-4)}`
-            void mutate(() => backend.createBottle({ tenantId: batch.tenantId, productId: batch.productId, batchId: batch.id, bottleCode: code, initialQuantity: qty }), `Đã cấp chai mới "${code}" (${qty} ml) từ lô ${batch.batchCode}.`)
-          }}>Cấp chai từ lô</button>
-          <button className="danger" onClick={() => setInventoryDisposeTarget({ kind: 'BATCH', item: batch })}>Hủy lô</button>
-        </>
+        if (isCancelled) return null
+        return <button className="danger" onClick={() => setInventoryDisposeTarget({ kind: 'BATCH', item: batch })}>Hủy lô</button>
       }
       if (row.kind === 'BOTTLE') {
         const bottle = row as unknown as Bottle
         const isDisposed = ['DAMAGED', 'EXPIRED'].includes(String(bottle.status ?? '').toUpperCase())
-        if (!isDisposed) {
-          return <>{tenantId && <button onClick={() => { setInventoryWorkflowPrefill(undefined); setShowInventoryWorkflow(true) }}>Nạp thêm / lắp / thay chai</button>}<button className="danger" onClick={() => setInventoryDisposeTarget({ kind: 'BOTTLE', item: bottle })}>Hủy / báo hư</button></>
-        }
         const parentBatch = inventoryBatches.find((b) => b.id === bottle.batchId)
-        if (parentBatch && String(parentBatch.status ?? 'ACTIVE').toUpperCase() !== 'CANCELLED') {
-          return <button onClick={() => {
+        const batchActive = Boolean(parentBatch && String(parentBatch.status ?? 'ACTIVE').toUpperCase() !== 'CANCELLED')
+        const issueFromBatchBtn = parentBatch && batchActive ? (
+          <button onClick={() => {
             const defaultVol = Number((row as Row).bottleVolumeMl ?? bottle.initialQuantity ?? 100) || 100
-            const volInput = window.prompt(`Lô ${parentBatch.batchCode} vẫn đang hoạt động. Nhập dung tích (ml) cho chai thay thế:`, String(defaultVol))
+            const volInput = window.prompt(`Nhập dung tích (ml) cho chai mới cấp từ lô ${parentBatch.batchCode} (${String(row.productName ?? '')}):`, String(defaultVol))
             if (!volInput) return
             const qty = Number(volInput)
             if (!Number.isFinite(qty) || qty <= 0) { setError('Dung tích phải lớn hơn 0.'); return }
             const code = `BOT-${parentBatch.batchCode}-${Date.now().toString().slice(-4)}`
-            void mutate(() => backend.createBottle({ tenantId: parentBatch.tenantId, productId: parentBatch.productId, batchId: parentBatch.id, bottleCode: code, initialQuantity: qty }), `Đã cấp chai thay thế "${code}" (${qty} ml) từ lô ${parentBatch.batchCode}.`)
-          }}>Cấp chai thay thế</button>
+            void mutate(() => backend.createBottle({ tenantId: parentBatch.tenantId, productId: parentBatch.productId, batchId: parentBatch.id, bottleCode: code, initialQuantity: qty }), `Đã cấp chai mới "${code}" (${qty} ml) từ lô ${parentBatch.batchCode}.`)
+          }}>{isDisposed ? 'Cấp chai thay thế' : 'Cấp thêm chai'}</button>
+        ) : null
+        if (!isDisposed) {
+          return <>{tenantId && <button onClick={() => { setInventoryWorkflowPrefill(undefined); setShowInventoryWorkflow(true) }}>Nạp thêm / lắp / thay chai</button>}{issueFromBatchBtn}<button className="danger" onClick={() => setInventoryDisposeTarget({ kind: 'BOTTLE', item: bottle })}>Hủy / báo hư</button></>
         }
+        if (issueFromBatchBtn) return issueFromBatchBtn
         return <button onClick={() => { setInventoryInitialProductId(bottle.productId); setShowInventoryForm(true) }}>Nhập lô mới</button>
       }
       return null
@@ -1129,54 +1148,60 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
       if (isAdminRole) return null
       const alert = row as unknown as Alert
       const alertTenantId = Number(alert.tenantId)
-      const isMachineIssue = String(alert.type ?? '').toUpperCase() !== 'LOW_STOCK'
-      const assignedToSelf = String(alert.assignedTo ?? '') === String(principal.id)
+      const alertType = String(alert.type ?? '').toUpperCase()
+      const isInvAlert = alertType === 'LOW_STOCK' || alertType === 'SLOT_EMPTY'
+
       if (isOpsManager && can(principal, ['ALERT_MANAGE'])) {
         return <>
           {alert.status === 'OPEN' && <button onClick={() => void mutate(() => backend.alertAction(alertTenantId, alert.id, 'acknowledge'), 'Đã xác nhận cảnh báo.')}>Xác nhận</button>}
-          {alert.status !== 'RESOLVED' && <button onClick={() => { const assignee = window.prompt('Nhập ID nhân viên (Kỹ thuật / Kho / Vận hành — không phân công cho Admin):', alert.assignedTo ?? ''); if (assignee?.trim()) { if (['4', '5', '9201', '9202'].includes(assignee.trim())) { setError('Không được phân công cảnh báo cho tài khoản Quản trị viên (Admin).'); return } void mutate(() => backend.assignAlert(alertTenantId, alert.id, assignee.trim(), 'Phân công từ quản lý vận hành'), 'Đã phân công cảnh báo cho nhân viên.') } }}>Phân công</button>}
-          {alert.status !== 'RESOLVED' && can(principal, ['MAINTENANCE_MANAGE']) && <button onClick={() => { setMaintenancePrefill({ machineId: alert.machineId, title: `[Cảnh báo #${alert.id}] ${alert.type}`, description: alert.summary || `Tạo từ cảnh báo #${alert.id}`, category: alert.type, severity: alert.severity === 'CRITICAL' ? 'CRITICAL' : alert.severity === 'HIGH' ? 'MAJOR' : 'MODERATE' }); setMaintenanceEditor('new') }}>Tạo phiếu bảo trì</button>}
-          {alert.status !== 'RESOLVED' && <button onClick={() => void mutate(() => backend.alertAction(alertTenantId, alert.id, 'resolve', 'Đã xử lý bởi quản lý vận hành'), 'Đã xử lý cảnh báo.')}>Xử lý</button>}
+          {alert.status !== 'RESOLVED' && !isInvAlert && can(principal, ['MAINTENANCE_MANAGE']) && <button onClick={() => { setMaintenancePrefill({ machineId: alert.machineId, title: `[Cảnh báo #${alert.id}] ${alert.type}`, description: alert.summary || `Tạo từ cảnh báo #${alert.id}`, category: alert.type, severity: alert.severity === 'CRITICAL' ? 'CRITICAL' : alert.severity === 'HIGH' ? 'MAJOR' : 'MODERATE' }); setMaintenanceEditor('new') }}>Tạo phiếu bảo trì</button>}
+          {alert.status !== 'RESOLVED' && <button onClick={() => void mutate(() => backend.alertAction(alertTenantId, alert.id, 'resolve', 'Đã xử lý bởi quản lý vận hành'), 'Đã đóng cảnh báo.')}>Đóng cảnh báo</button>}
           {alert.status === 'RESOLVED' && <button onClick={() => void mutate(() => backend.alertAction(alertTenantId, alert.id, 'reopen', 'Mở lại từ quản lý vận hành'), 'Đã mở lại cảnh báo.')}>Mở lại</button>}
         </>
       }
-      if (isTechnician && (isMachineIssue || assignedToSelf)) {
-        return <>
-          {alert.status === 'OPEN' && <button onClick={() => void mutate(() => backend.alertAction(alertTenantId, alert.id, 'acknowledge'), 'Đã xác nhận tiếp nhận sự cố máy.')}>Xác nhận</button>}
-          {alert.status !== 'RESOLVED' && <button className="primary" onClick={() => void mutate(() => backend.alertAction(alertTenantId, alert.id, 'resolve', 'Đã xử lý sự cố máy bởi kỹ thuật viên'), 'Đã xử lý cảnh báo sự cố máy.')}>Xử lý</button>}
-          {alert.status !== 'RESOLVED' && can(principal, ['MAINTENANCE_MANAGE']) && <button onClick={() => { setMaintenancePrefill({ machineId: alert.machineId, title: `[Sự cố máy #${alert.id}] ${alert.type}`, description: alert.summary || `Tạo từ cảnh báo sự cố #${alert.id}`, category: alert.type, severity: alert.severity === 'CRITICAL' ? 'CRITICAL' : alert.severity === 'HIGH' ? 'MAJOR' : 'MODERATE' }); setMaintenanceEditor('new') }}>Tạo phiếu bảo trì</button>}
-        </>
+      if (isTechnician && !isInvAlert && alert.status !== 'RESOLVED' && can(principal, ['MAINTENANCE_MANAGE'])) {
+        return <button className="primary" onClick={() => { setMaintenancePrefill({ machineId: alert.machineId, title: `[Sự cố máy #${alert.id}] ${alert.type}`, description: alert.summary || `Tạo từ cảnh báo sự cố #${alert.id}`, category: alert.type, severity: alert.severity === 'CRITICAL' ? 'CRITICAL' : alert.severity === 'HIGH' ? 'MAJOR' : 'MODERATE' }); setMaintenanceEditor('new') }}>Tạo phiếu bảo trì</button>
       }
       return null
     }
     if (page === 'maintenance' && can(principal, ['MAINTENANCE_READ'])) {
       const ticket = row as unknown as MaintenanceTicket
       const ticketTenantId = ticket.tenantId || tenantId || principal.tenantId || 1
-      if (isAdminRole) {
+      if (ticket.status === 'COMPLETED' || ticket.status === 'CANCELLED') {
+        return <button onClick={() => setMaintenanceWorkflow(ticket)}>Chi tiết</button>
+      }
+      if (ticket.status === 'READY_FOR_TEST') {
+        if (isAdminRole || isOpsManager) {
+          return <>
+            <button onClick={() => setMaintenanceWorkflow(ticket)}>Chi tiết</button>
+            <button className="primary" onClick={() => { setMaintenanceActionModal({ mode: 'CLOSE', ticket, tenantId: ticketTenantId }); setMaintenanceActionNote('Đã kiểm tra và đóng phiếu bảo trì'); setMaintenanceActionError('') }}>Đóng phiếu</button>
+          </>
+        }
         return <>
-          <button onClick={() => setMaintenanceWorkflow(ticket)}>Theo dõi</button>
-          {!ticket.approved && ticket.status !== 'COMPLETED' && ticket.status !== 'CANCELLED' && (
-            <button className="primary" onClick={() => void mutate(() => backend.approveMaintenance(ticket.id, ticketTenantId, principal.id, 'Đã chấp nhận phiếu bảo trì'), 'Đã chấp nhận phiếu bảo trì.')}>Chấp nhận phiếu</button>
-          )}
+          <button onClick={() => setMaintenanceWorkflow(ticket)}>Chi tiết</button>
+          <span className="badge active">Đã báo hoàn thành</span>
         </>
       }
+      if (isAdminRole) {
+        return <button onClick={() => setMaintenanceWorkflow(ticket)}>Chi tiết</button>
+      }
       if (isOpsManager) {
+        const needsOpsApproval = !ticket.approved && ticket.reportedByActorId !== principal.id
         return <>
-          {!ticket.approved && ticket.status !== 'COMPLETED' && ticket.status !== 'CANCELLED' && (
+          {needsOpsApproval && (
             <button className="primary" onClick={() => void mutate(() => backend.approveMaintenance(ticket.id, ticketTenantId, principal.id, 'Đã chấp nhận phiếu bảo trì'), 'Đã chấp nhận phiếu bảo trì.')}>Chấp nhận phiếu</button>
           )}
-          <button onClick={() => setMaintenanceWorkflow(ticket)}>Phân công & quy trình</button>
+          <button onClick={() => setMaintenanceWorkflow(ticket)}>Chi tiết & phân công</button>
           {can(principal, ['MAINTENANCE_MANAGE']) && <button onClick={() => setMaintenanceEditor(ticket)}>Chỉnh sửa</button>}
-          {can(principal, ['MAINTENANCE_MANAGE']) && (ticket.status === 'COMPLETED' ? <button onClick={() => void mutate(() => backend.reopenMaintenance(ticket.id, ticketTenantId, principal.id, 'Mở lại từ quản lý vận hành'), 'Đã mở lại phiếu.')}>Mở lại</button> : <button onClick={() => { const note = window.prompt('Ghi chú đóng phiếu:'); if (note?.trim()) void mutate(() => backend.closeMaintenance(ticket.id, ticketTenantId, principal.id, note.trim()), 'Đã đóng phiếu.') }}>Đóng phiếu</button>)}
         </>
       }
       if (isTechnician) {
         return <>
-          <button className="primary" onClick={() => setMaintenanceWorkflow(ticket)}>Thực hiện bảo trì</button>
-          {ticket.status !== 'COMPLETED' && ticket.status !== 'CANCELLED' && <button onClick={() => { const note = window.prompt('Ghi chú đóng phiếu:'); if (note?.trim()) void mutate(() => backend.closeMaintenance(ticket.id, ticketTenantId, principal.id, note.trim()), 'Đã đóng phiếu.') }}>Đóng phiếu</button>}
+          <button onClick={() => setMaintenanceWorkflow(ticket)}>Chi tiết & xử lý</button>
+          <button className="primary" onClick={() => { setMaintenanceActionModal({ mode: 'REPORT_COMPLETE', ticket, tenantId: ticketTenantId }); setMaintenanceActionNote('Đã hoàn thành bảo trì'); setMaintenanceActionError('') }}>Hoàn thành bảo trì</button>
         </>
       }
-      return <button onClick={() => setMaintenanceWorkflow(ticket)}>Theo dõi</button>
+      return <button onClick={() => setMaintenanceWorkflow(ticket)}>Chi tiết</button>
     }
     if (page === 'orders' && row.kind === 'REVIEW' && row.status !== 'RESOLVED' && can(principal, ['ORDER_REVIEW'])) { const review = row as unknown as PaymentReview; return <button onClick={() => void mutate(() => backend.resolveReview(review.reference), 'Đã hoàn tất đối soát.')}>Hoàn tất đối soát</button> }
     return null
@@ -1202,7 +1227,7 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
       <div className="sidebar-brand">
         <div className="sidebar-brand__logo"><strong>S.</strong><span>ScentStation</span></div>
       </div>
-      <AdminNavigation menu={menu} page={page} platform={platform} orderKind={orderKind} inventoryKind={inventoryKind} orderCounts={orderCounts} inventoryCounts={inventoryCounts} pendingStaffCount={pendingStaffCount} navigate={(target, kind) => { clearApiCache(); closeMachineSlots(); setSearch(''); setOrderStatusFilter(''); setMobileNavOpen(false); if (target === 'orders' && kind) setOrderKind(kind as OrderKind); if (target === 'inventory' && kind) setInventoryKind(kind as InventoryKind); setPage(target) }} />
+      <AdminNavigation menu={menu} page={page} platform={platform} orderKind={orderKind} inventoryKind={inventoryKind} orderCounts={orderCounts} inventoryCounts={inventoryCounts} pendingStaffCount={pendingStaffCount} navigate={(target, kind) => { clearApiCache(); closeMachineSlots(); setSelectedBottleProduct(null); setBottleBatchFilter(''); if (target !== page) { setRows([]); setSelectedDetailRow(null) } setSearch(''); setOrderStatusFilter(''); setMobileNavOpen(false); if (target === 'orders' && kind) setOrderKind(kind as OrderKind); if (target === 'inventory' && kind) setInventoryKind(kind as InventoryKind); setPage(target) }} />
     </aside>
     <main className="workspace">
       <header className="topbar">
@@ -1222,7 +1247,7 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
           <button type="button" className="icon-btn" aria-label="Đăng xuất" title="Đăng xuất" onClick={() => void logout()}><span className="material-symbols-outlined" aria-hidden="true">logout</span></button>
         </div>
       </header>
-      <div className="content"><div className="page-heading"><div><p className="eyebrow">SCENTSTATION · QUẢN TRỊ VẬN HÀNH</p><h1>{isViewingMachineSlots ? `Đầu phun: ${selectedMachine.name}` : (!platform && page === 'tenants' ? 'Hồ sơ thương hiệu' : page === 'orders' ? orderHeading.title : page === 'inventory' ? inventoryHeading.title : titles[page][0])}</h1><p>{isViewingMachineSlots ? `Máy #${selectedMachine.id} (${selectedMachine.serialNumber})` : (page === 'alerts' && isAdminRole ? 'Theo dõi sự cố thiết bị (Nhân viên vận hành và kỹ thuật viên phụ trách xử lý)' : page === 'maintenance' && isAdminRole ? 'Theo dõi tiến độ và chấp nhận phiếu bảo trì' : page === 'inventory' ? inventoryHeading.description : page === 'orders' ? orderHeading.description : titles[page][1])}</p></div><div className="heading-actions">{isViewingMachineSlots && <button onClick={closeMachineSlots}>← Danh sách máy</button>}{page === 'tenants' && platform && <button className="primary" onClick={() => setTenantEditor('new')}>＋ Tạo thương hiệu</button>}{page === 'tenants' && !platform && activeBrand && can(principal, ['BRAND_PROFILE_EDIT']) && <button className="primary" onClick={() => setTenantEditor(activeBrand)}>✎ Chỉnh sửa hồ sơ</button>}{page === 'users' && <button className="primary" onClick={() => setUserEditor('new')}>＋ Tạo tài khoản</button>}{page === 'products' && !platform && tenantId && can(principal, ['CATALOG_MANAGE']) && <button className="primary" onClick={() => setShowProduct(true)}>＋ Thêm sản phẩm</button>}{page === 'campaigns' && !platform && tenantId && can(principal, ['CAMPAIGN_MANAGE']) && <button className="primary" onClick={() => setCampaignEditor('new')}>＋ Tạo chiến dịch</button>}{page === 'machines' && !platform && tenantId && principal.tenantId && can(principal, ['MACHINE_CONFIGURE']) && <>{!isViewingMachineSlots && <button onClick={() => setShowLocation(true)}>＋ Địa điểm</button>}<button className="primary" onClick={() => isViewingMachineSlots ? setSlotEditor('new') : setMachineEditor('new')}>＋ {isViewingMachineSlots ? 'Tạo đầu phun' : 'Đăng ký máy'}</button></>}{page === 'inventory' && inventoryKind === 'BATCH' && !platform && tenantId && can(principal, ['INVENTORY_MANAGE', 'INVENTORY_ADJUST']) && <button className="primary" onClick={() => setShowInventoryForm(true)}>＋ Nhập lô hàng</button>}{page === 'maintenance' && (isOpsManager || isTechnician) && tenantId && can(principal, ['MAINTENANCE_MANAGE']) && <button className="primary" onClick={() => setMaintenanceEditor('new')}>＋ Tạo phiếu</button>}</div></div>{error && <div className="error-box"><span>{error}</span><button onClick={() => { if (isViewingMachineSlots && selectedMachine) void loadMachineSlots(selectedMachine); else void load() }}>Thử lại</button></div>}{notice && <div className="notice">✓ {notice}</div>}{page === 'users' && pendingStaffCount > 0 && <div className="notice" style={{ background: '#fff8e7', color: '#7a5c18', borderColor: '#e4cd8f' }}><span>🔔 Có <strong>{pendingStaffCount}</strong> yêu cầu đăng ký tài khoản nhân viên đang chờ Quản trị thương hiệu phê duyệt vai trò bên dưới.</span></div>}{page === 'dashboard' ? <Dashboard data={dashboard} operational={operationalReport} period={dashboardPeriod} setPeriod={setDashboardPeriod} principal={principal} canNavigate={canAccessPage} navigate={(target) => { clearApiCache(); closeMachineSlots(); setSearch(''); setPage(target) }} /> : page === 'tenants' && !platform ? <section className="panel">{activeLoading ? <div className="empty"><span className="spinner" /> Đang tải hồ sơ thương hiệu…</div> : activeBrand ? <div className="brand-profile-card"><div className="brand-profile-head"><div className="brand-profile-identity">{activeBrand.logoUrl ? <img className="brand-profile-logo" src={activeBrand.logoUrl} alt={activeBrand.name} /> : <div className="brand-profile-logo">{activeBrand.name.slice(0, 1).toUpperCase()}</div>}<div><h2>{activeBrand.name}</h2><span className={`badge ${activeBrand.status.toLowerCase()}`}>{display(activeBrand.status, 'status')}</span></div></div>{can(principal, ['BRAND_PROFILE_EDIT']) && <button className="primary" onClick={() => setTenantEditor(activeBrand)}>Chỉnh sửa thông tin thương hiệu</button>}</div><div className="brand-profile-grid"><div className="brand-profile-item"><span>Mã thương hiệu</span><strong>{activeBrand.code}</strong></div><div className="brand-profile-item"><span>ID hệ thống</span><strong>#{activeBrand.id}</strong></div><div className="brand-profile-item"><span>Email liên hệ</span><strong>{activeBrand.contactEmail || '—'}</strong></div><div className="brand-profile-item"><span>Số điện thoại</span><strong>{activeBrand.contactPhone || '—'}</strong></div><div className="brand-profile-item full"><span>Mô tả thương hiệu</span><strong>{activeBrand.description || 'Chưa cập nhật mô tả.'}</strong></div><div className="brand-profile-item full"><span>Nội dung hiển thị trên Kiosk</span><strong>{activeBrand.kioskContent || 'Chưa cập nhật nội dung Kiosk.'}</strong></div></div></div> : <div className="empty">Không tìm thấy hồ sơ thương hiệu.</div>}</section> : <>{page === 'transactions' && <ReportingTools filters={transactionFilters} apply={setTransactionFilters} canExport={can(principal, ['REPORT_EXPORT'])} tenantId={tenantId} />}{page === 'inventory' && lowStockBottleCount > 0 && <div className="inventory-alert">⚠ {lowStockBottleCount} chai đang gần hết, đã hết hoặc hết hạn</div>}{page === 'inventory' && inventoryKind === 'ALL' && (activeLoading ? <section className="panel"><div className="empty"><span className="spinner" /> Đang tải dữ liệu tồn kho…</div></section> : <section className="panel inventory-summary-panel"><div className="inventory-summary-head"><div><h3>Tổng hợp tồn kho theo loại nước hoa</h3><small>Cộng gộp số chai và dung tích từ mọi lô đang hoạt động</small></div><span className="inventory-summary-pill">{productStockSummary.length} loại sản phẩm</span></div>{productStockSummary.length > 0 ? <div className="table-wrap"><table className="inventory-summary-table"><thead><tr><th>Thương hiệu</th><th>Sản phẩm</th><th className="num">Chai trong kho</th><th className="num">Dung tích kho</th><th className="num">Chai trên máy</th><th className="num">Dung tích máy</th><th className="num">Tổng số chai</th><th className="num">Tổng dung tích</th></tr></thead><tbody>{productStockSummary.map((item) => <tr key={item.key}><td>{item.tenantName || '—'}</td><td><strong>{item.productName}</strong></td><td className="num">{item.warehouseBottles} chai</td><td className="num">{item.warehouseMl} ml</td><td className="num">{item.installedBottles} chai</td><td className="num">{item.installedMl} ml</td><td className="num inventory-summary-total">{item.totalBottles} chai</td><td className="num inventory-summary-total">{item.totalMl} ml</td></tr>)}</tbody></table></div> : <div className="empty">Chưa có dữ liệu tồn kho.</div>}</section>)}{!(page === 'inventory' && inventoryKind === 'ALL') && <section className="panel"><div className="toolbar"><label className="search">⌕<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm trong dữ liệu đã tải…" /></label><div className="toolbar-filters">{page === 'orders' && <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span>Trạng thái:</span><select aria-label="Lọc trạng thái" value={orderStatusFilter} onChange={(event) => setOrderStatusFilter(event.target.value)}>{orderKind === 'REVIEW' ? <><option value="">Mọi trạng thái đối soát</option><option value="OPEN">Đang mở</option><option value="RESOLVED">Đã xử lý</option></> : orderKind === 'PAYMENT' ? <><option value="">Mọi trạng thái thanh toán</option><option value="PENDING">Đang chờ</option><option value="PAID">Đã thanh toán</option><option value="FAILED">Thất bại</option><option value="EXPIRED">Hết hạn</option><option value="REFUNDED">Đã hoàn tiền</option></> : <><option value="">{orderKind === 'ORDER' ? 'Mọi trạng thái đơn' : 'Mọi trạng thái'}</option><option value="PENDING">Đang chờ</option><option value="PAID">Đã thanh toán</option><option value="FAILED">Thất bại</option><option value="EXPIRED">Hết hạn</option><option value="CANCELLED">Đã hủy</option><option value="REFUNDED">Đã hoàn tiền</option></>}</select></label>}{page === 'alerts' && <><select aria-label="Lọc mức độ cảnh báo" value={alertSeverityFilter} onChange={(event) => setAlertSeverityFilter(event.target.value)}><option value="">Mọi mức độ</option><option value="LOW">Thấp</option><option value="MEDIUM">Trung bình</option><option value="HIGH">Cao</option><option value="CRITICAL">Nghiêm trọng</option></select><select aria-label="Lọc trạng thái cảnh báo" value={alertStatusFilter} onChange={(event) => setAlertStatusFilter(event.target.value)}><option value="">Mọi trạng thái</option><option value="OPEN">Đang mở</option><option value="ACKNOWLEDGED">Đã xác nhận</option><option value="ASSIGNED">Đã phân công</option><option value="ESCALATED">Đã chuyển cấp</option><option value="RESOLVED">Đã xử lý</option></select></>}{page === 'maintenance' && <label className="switch"><input type="checkbox" checked={onlyMyTickets} onChange={(event) => setOnlyMyTickets(event.target.checked)} />Chỉ phiếu được giao cho tôi</label>}<span>{filtered.length} bản ghi{page !== 'audit' ? ' · Nhấn vào dòng để xem chi tiết' : ''}</span></div></div>{activeLoading ? <div className="empty"><span className="spinner" /> Đang tải dữ liệu thực…</div> : <Table rows={filtered} columns={visibleColumns} action={action} onSelect={page === 'audit' ? undefined : setSelectedDetailRow} />}</section>}</>}</div></main>
+      <div className="content"><div className="page-heading"><div><p className="eyebrow">SCENTSTATION · QUẢN TRỊ VẬN HÀNH</p><h1>{isViewingMachineSlots ? `Đầu phun: ${selectedMachine.name}` : isViewingProductBottles && selectedBottleProduct ? `Chai nước hoa: ${selectedBottleProduct.productName}` : (!platform && page === 'tenants' ? 'Hồ sơ thương hiệu' : page === 'orders' ? orderHeading.title : page === 'inventory' ? inventoryHeading.title : titles[page][0])}</h1><p>{isViewingMachineSlots ? `Máy #${selectedMachine.id} (${selectedMachine.serialNumber})` : isViewingProductBottles ? 'Danh sách từng chai chi tiết theo ID chai và mã lô nhập' : isViewingBottleGroups ? 'Gom nhóm theo từng sản phẩm — nhấn vào một sản phẩm để xem danh sách chai chi tiết theo ID & số lô' : (page === 'alerts' && isAdminRole ? 'Theo dõi sự cố thiết bị (Nhân viên vận hành và kỹ thuật viên phụ trách xử lý)' : page === 'maintenance' && isAdminRole ? 'Theo dõi tiến độ và kết quả phiếu bảo trì' : page === 'inventory' ? inventoryHeading.description : page === 'orders' ? orderHeading.description : titles[page][1])}</p></div><div className="heading-actions">{isViewingMachineSlots && <button onClick={closeMachineSlots}>← Danh sách máy</button>}{isViewingProductBottles && <button onClick={() => { setSelectedBottleProduct(null); setBottleBatchFilter(''); setSearch(''); setSelectedDetailRow(null) }}>← Nhóm sản phẩm</button>}{page === 'tenants' && platform && <button className="primary" onClick={() => setTenantEditor('new')}>＋ Tạo thương hiệu</button>}{page === 'tenants' && !platform && activeBrand && can(principal, ['BRAND_PROFILE_EDIT']) && <button className="primary" onClick={() => setTenantEditor(activeBrand)}>✎ Chỉnh sửa hồ sơ</button>}{page === 'users' && <button className="primary" onClick={() => setUserEditor('new')}>＋ Tạo tài khoản</button>}{page === 'products' && !platform && tenantId && can(principal, ['CATALOG_MANAGE']) && <button className="primary" onClick={() => setShowProduct(true)}>＋ Thêm sản phẩm</button>}{page === 'campaigns' && !platform && tenantId && can(principal, ['CAMPAIGN_MANAGE']) && <button className="primary" onClick={() => setCampaignEditor('new')}>＋ Tạo chiến dịch</button>}{page === 'machines' && !platform && tenantId && principal.tenantId && can(principal, ['MACHINE_CONFIGURE']) && <>{!isViewingMachineSlots && <button onClick={() => setShowLocation(true)}>＋ Địa điểm</button>}<button className="primary" onClick={() => isViewingMachineSlots ? setSlotEditor('new') : setMachineEditor('new')}>＋ {isViewingMachineSlots ? 'Tạo đầu phun' : 'Đăng ký máy'}</button></>}{page === 'inventory' && inventoryKind === 'BATCH' && !platform && tenantId && can(principal, ['INVENTORY_MANAGE', 'INVENTORY_ADJUST']) && <button className="primary" onClick={() => setShowInventoryForm(true)}>＋ Nhập lô hàng</button>}{page === 'maintenance' && (isOpsManager || isTechnician) && tenantId && can(principal, ['MAINTENANCE_MANAGE']) && <button className="primary" onClick={() => setMaintenanceEditor('new')}>{isOpsManager ? '＋ Tạo phiếu bảo trì định kỳ' : '＋ Tạo phiếu bảo trì'}</button>}</div></div>{error && <div className="error-box"><span>{error}</span><button onClick={() => { if (isViewingMachineSlots && selectedMachine) void loadMachineSlots(selectedMachine); else void load() }}>Thử lại</button></div>}{notice && <div className="notice">✓ {notice}</div>}{page === 'users' && pendingStaffCount > 0 && <div className="notice" style={{ background: '#fff8e7', color: '#7a5c18', borderColor: '#e4cd8f' }}><span>🔔 Có <strong>{pendingStaffCount}</strong> yêu cầu đăng ký tài khoản nhân viên đang chờ Quản trị thương hiệu phê duyệt vai trò bên dưới.</span></div>}{page === 'dashboard' ? <Dashboard data={dashboard} operational={operationalReport} period={dashboardPeriod} setPeriod={setDashboardPeriod} principal={principal} canNavigate={canAccessPage} navigate={(target) => { clearApiCache(); closeMachineSlots(); setSearch(''); setPage(target) }} /> : page === 'tenants' && !platform ? <section className="panel">{activeLoading ? <div className="empty"><span className="spinner" /> Đang tải hồ sơ thương hiệu…</div> : activeBrand ? <div className="brand-profile-card"><div className="brand-profile-head"><div className="brand-profile-identity">{activeBrand.logoUrl ? <img className="brand-profile-logo" src={activeBrand.logoUrl} alt={activeBrand.name} /> : <div className="brand-profile-logo">{activeBrand.name.slice(0, 1).toUpperCase()}</div>}<div><h2>{activeBrand.name}</h2><span className={`badge ${activeBrand.status.toLowerCase()}`}>{display(activeBrand.status, 'status')}</span></div></div>{can(principal, ['BRAND_PROFILE_EDIT']) && <button className="primary" onClick={() => setTenantEditor(activeBrand)}>Chỉnh sửa thông tin thương hiệu</button>}</div><div className="brand-profile-grid"><div className="brand-profile-item"><span>Mã thương hiệu</span><strong>{activeBrand.code}</strong></div><div className="brand-profile-item"><span>ID hệ thống</span><strong>#{activeBrand.id}</strong></div><div className="brand-profile-item"><span>Email liên hệ</span><strong>{activeBrand.contactEmail || '—'}</strong></div><div className="brand-profile-item"><span>Số điện thoại</span><strong>{activeBrand.contactPhone || '—'}</strong></div><div className="brand-profile-item full"><span>Mô tả thương hiệu</span><strong>{activeBrand.description || 'Chưa cập nhật mô tả.'}</strong></div><div className="brand-profile-item full"><span>Nội dung hiển thị trên Kiosk</span><strong>{activeBrand.kioskContent || 'Chưa cập nhật nội dung Kiosk.'}</strong></div></div></div> : <div className="empty">Không tìm thấy hồ sơ thương hiệu.</div>}</section> : <>{page === 'transactions' && <ReportingTools filters={transactionFilters} apply={setTransactionFilters} canExport={can(principal, ['REPORT_EXPORT'])} tenantId={tenantId} />}{page === 'inventory' && lowStockBottleCount > 0 && <div className="inventory-alert">⚠ {lowStockBottleCount} chai đang gần hết, đã hết hoặc hết hạn</div>}{page === 'inventory' && inventoryKind === 'ALL' && (activeLoading ? <section className="panel"><div className="empty"><span className="spinner" /> Đang tải dữ liệu tồn kho…</div></section> : <section className="panel inventory-summary-panel"><div className="inventory-summary-head"><div><h3>Tổng hợp tồn kho theo loại nước hoa</h3><small>Cộng gộp số chai và dung tích từ mọi lô đang hoạt động</small></div><span className="inventory-summary-pill">{productStockSummary.length} loại sản phẩm</span></div>{productStockSummary.length > 0 ? <div className="table-wrap"><table className="inventory-summary-table"><thead><tr><th>Thương hiệu</th><th>Sản phẩm</th><th className="num">Chai trong kho</th><th className="num">Dung tích kho</th><th className="num">Chai trên máy</th><th className="num">Dung tích máy</th><th className="num">Tổng số chai</th><th className="num">Tổng dung tích</th></tr></thead><tbody>{productStockSummary.map((item) => <tr key={item.key}><td>{item.tenantName || '—'}</td><td><strong>{item.productName}</strong></td><td className="num">{item.warehouseBottles} chai</td><td className="num">{item.warehouseMl} ml</td><td className="num">{item.installedBottles} chai</td><td className="num">{item.installedMl} ml</td><td className="num inventory-summary-total">{item.totalBottles} chai</td><td className="num inventory-summary-total">{item.totalMl} ml</td></tr>)}</tbody></table></div> : <div className="empty">Chưa có dữ liệu tồn kho.</div>}</section>)}{!(page === 'inventory' && inventoryKind === 'ALL') && <section className="panel"><div className="toolbar"><label className="search">⌕<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm trong dữ liệu đã tải…" /></label><div className="toolbar-filters">{page === 'orders' && <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span>Trạng thái:</span><select aria-label="Lọc trạng thái" value={orderStatusFilter} onChange={(event) => setOrderStatusFilter(event.target.value)}>{orderKind === 'REVIEW' ? <><option value="">Mọi trạng thái đối soát</option><option value="OPEN">Đang mở</option><option value="RESOLVED">Đã xử lý</option></> : orderKind === 'PAYMENT' ? <><option value="">Mọi trạng thái thanh toán</option><option value="PENDING">Đang chờ</option><option value="PAID">Đã thanh toán</option><option value="FAILED">Thất bại</option><option value="EXPIRED">Hết hạn</option><option value="REFUNDED">Đã hoàn tiền</option></> : <><option value="">{orderKind === 'ORDER' ? 'Mọi trạng thái đơn' : 'Mọi trạng thái'}</option><option value="PENDING">Đang chờ</option><option value="PAID">Đã thanh toán</option><option value="FAILED">Thất bại</option><option value="EXPIRED">Hết hạn</option><option value="CANCELLED">Đã hủy</option><option value="REFUNDED">Đã hoàn tiền</option></>}</select></label>}{page === 'alerts' && <><select aria-label="Lọc mức độ cảnh báo" value={alertSeverityFilter} onChange={(event) => setAlertSeverityFilter(event.target.value)}><option value="">Mọi mức độ</option><option value="LOW">Thấp</option><option value="MEDIUM">Trung bình</option><option value="HIGH">Cao</option><option value="CRITICAL">Nghiêm trọng</option></select><select aria-label="Lọc trạng thái cảnh báo" value={alertStatusFilter} onChange={(event) => setAlertStatusFilter(event.target.value)}><option value="">Mọi trạng thái</option><option value="OPEN">Đang mở</option><option value="ACKNOWLEDGED">Đã xác nhận</option><option value="ASSIGNED">Đã phân công</option><option value="ESCALATED">Đã chuyển cấp</option><option value="RESOLVED">Đã xử lý</option></select></>}{page === 'maintenance' && <label className="switch"><input type="checkbox" checked={onlyMyTickets} onChange={(event) => setOnlyMyTickets(event.target.checked)} />Chỉ phiếu được giao cho tôi</label>}{isViewingProductBottles && bottleBatchOptions.length > 0 && <select aria-label="Lọc theo lô hàng" value={bottleBatchFilter} onChange={(event) => setBottleBatchFilter(event.target.value)}><option value="">Mọi lô hàng ({bottleBatchOptions.length} lô)</option>{bottleBatchOptions.map((code) => <option key={code} value={code}>{code}</option>)}</select>}<span>{filtered.length} bản ghi{page !== 'audit' ? (isViewingBottleGroups ? ' · Nhấn vào sản phẩm để xem danh sách chai' : ' · Nhấn vào dòng để xem chi tiết') : ''}</span></div></div>{activeLoading ? <div className="empty"><span className="spinner" /> Đang tải dữ liệu thực…</div> : <Table rows={filtered} columns={visibleColumns} action={action} onSelect={page === 'audit' ? undefined : isViewingBottleGroups ? (row) => { setSelectedBottleProduct({ productId: Number(row.productId), productName: String(row.productName ?? `Sản phẩm #${row.productId}`), tenantName: String(row.tenantName ?? '') }); setBottleBatchFilter(''); setSearch(''); setSelectedDetailRow(null) } : setSelectedDetailRow} />}</section>}</>}</div></main>
     {selectedDetailRow && <RowDetailDrawer row={selectedDetailRow} title={isViewingMachineSlots ? `Chi tiết đầu phun · ${selectedMachine.name}` : titles[page][0]} actions={action(selectedDetailRow)} close={() => setSelectedDetailRow(null)} />}
     {showAccountSettings && <AccountSettingsModal principal={principal} brandCode={activeBrand?.code ?? tenants.find((t) => t.id === principal.tenantId)?.code} close={() => setShowAccountSettings(false)} savedUsername={(next, message) => { refreshPrincipal(next); setNotice(message) }} savedPassword={(message) => setNotice(message)} />}
     {showProduct && tenantId && <ProductForm tenantId={tenantId} close={() => setShowProduct(false)} saved={() => void load()} />}
@@ -1239,6 +1264,57 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
     {inventoryDisposeTarget && <InventoryDisposeForm target={inventoryDisposeTarget} principal={principal} close={() => setInventoryDisposeTarget(null)} saved={(message) => { clearApiCache(); setNotice(message); void load() }} />}
     {maintenanceEditor && tenantId && <MaintenanceForm ticket={maintenanceEditor === 'new' ? undefined : maintenanceEditor} prefill={maintenanceEditor === 'new' ? maintenancePrefill : undefined} tenantId={tenantId} principal={principal} close={() => { setMaintenanceEditor(null); setMaintenancePrefill(undefined) }} saved={() => { setNotice('Đã lưu phiếu bảo trì.'); setMaintenancePrefill(undefined); void load() }} />}
     {maintenanceWorkflow && <MaintenanceWorkflowForm ticket={maintenanceWorkflow} tenantId={maintenanceWorkflow.tenantId || tenantId || principal.tenantId || 1} principal={principal} close={() => setMaintenanceWorkflow(null)} saved={() => { setNotice('Đã cập nhật quy trình bảo trì.'); void load() }} />}
+    {maintenanceActionModal && (
+      <Modal
+        title={maintenanceActionModal.mode === 'REPORT_COMPLETE'
+          ? `Hoàn thành bảo trì phiếu #${maintenanceActionModal.ticket.id}`
+          : `Đóng phiếu bảo trì #${maintenanceActionModal.ticket.id}`}
+        close={() => { if (!maintenanceActionBusy) setMaintenanceActionModal(null) }}
+      >
+        <form className="form-grid" onSubmit={(event) => {
+          event.preventDefault()
+          const isReport = maintenanceActionModal.mode === 'REPORT_COMPLETE'
+          const defaultNote = isReport ? 'Đã hoàn thành bảo trì' : 'Đã kiểm tra và đóng phiếu bảo trì'
+          const finalNote = maintenanceActionNote.trim() || defaultNote
+          setMaintenanceActionBusy(true); setMaintenanceActionError('')
+          const request = isReport
+            ? backend.reportMaintenanceComplete(maintenanceActionModal.ticket.id, maintenanceActionModal.tenantId, principal.id, finalNote)
+            : backend.closeMaintenance(maintenanceActionModal.ticket.id, maintenanceActionModal.tenantId, principal.id, finalNote, true)
+          void request
+            .then(() => {
+              setMaintenanceActionModal(null)
+              setMaintenanceActionNote('')
+              setNotice(isReport ? 'Đã báo cáo hoàn thành bảo trì và gửi thông báo tới Admin & Ops.' : 'Đã đóng phiếu bảo trì.')
+              void load()
+            })
+            .catch((reason) => setMaintenanceActionError(errorText(reason)))
+            .finally(() => setMaintenanceActionBusy(false))
+        }}>
+          <div className="full" style={{ fontSize: 13, color: '#475569' }}>
+            <strong>{maintenanceActionModal.ticket.title}</strong>
+          </div>
+          <label className="full">
+            {maintenanceActionModal.mode === 'REPORT_COMPLETE' ? 'Ghi chú báo cáo gửi Admin & Ops (tùy chọn)' : 'Ghi chú nghiệm thu / đóng phiếu (tùy chọn)'}
+            <textarea
+              autoFocus
+              rows={3}
+              placeholder={maintenanceActionModal.mode === 'REPORT_COMPLETE' ? 'VD: Đã vệ sinh đầu phun và kiểm tra hoạt động ổn định…' : 'VD: Đã kiểm tra và xác nhận hoàn tất…'}
+              value={maintenanceActionNote}
+              onChange={(event) => setMaintenanceActionNote(event.target.value)}
+            />
+          </label>
+          {maintenanceActionError && <div className="error-box full">{maintenanceActionError}</div>}
+          <div className="modal-actions full">
+            <button type="button" disabled={maintenanceActionBusy} onClick={() => setMaintenanceActionModal(null)}>Hủy</button>
+            <button type="submit" className="primary" disabled={maintenanceActionBusy}>
+              {maintenanceActionBusy
+                ? 'Đang xử lý…'
+                : maintenanceActionModal.mode === 'REPORT_COMPLETE' ? 'Xác nhận hoàn thành' : 'Xác nhận đóng phiếu'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    )}
   </div>
 }
 
@@ -1246,6 +1322,7 @@ export default function App() {
   const [principal, setPrincipal] = useState<Principal | null>(null)
   const [restoring, setRestoring] = useState(Boolean(authToken.get()))
   const [sessionNotice, setSessionNotice] = useState('')
+  const lastForbiddenSyncRef = useRef(0)
   useEffect(() => {
     const unauthorized = (event: Event) => {
       const detail = (event as CustomEvent<string>).detail
@@ -1253,9 +1330,12 @@ export default function App() {
       setPrincipal(null)
     }
     const forbidden = () => {
-      if (authToken.get()) {
-        backend.me().then(setPrincipal).catch(() => { /* 401 đã xử lý bởi sự kiện unauthorized */ })
-      }
+      const now = Date.now()
+      if (!authToken.get() || now - lastForbiddenSyncRef.current < 5000) return
+      lastForbiddenSyncRef.current = now
+      backend.me()
+        .then((next) => setPrincipal((current) => (current && JSON.stringify(current) === JSON.stringify(next) ? current : next)))
+        .catch(() => { /* 401 đã xử lý bởi sự kiện unauthorized */ })
     }
     window.addEventListener('scentstation:unauthorized', unauthorized)
     window.addEventListener('scentstation:forbidden', forbidden)

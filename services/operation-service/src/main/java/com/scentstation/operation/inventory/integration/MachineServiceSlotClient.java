@@ -52,12 +52,18 @@ public class MachineServiceSlotClient implements MachineSlotClient {
             Long productId = parseProductId(snapshot.productId(), machineId, slotId);
             boolean lowStockAlertOnly = snapshot.reason() != null
                     && snapshot.reason().startsWith("Active LOW_STOCK alert:");
+            boolean installableWhileMachineStopped = snapshot.reason() != null
+                    && ("Machine operational status is OFFLINE".equals(snapshot.reason())
+                            || "Machine operational status is DISABLED".equals(snapshot.reason())
+                            || "Machine is outside operating hours".equals(snapshot.reason()));
+            boolean slotReadyForInstall = (snapshot.machineAvailable() && (snapshot.slotAvailable() || lowStockAlertOnly))
+                    || installableWhileMachineStopped;
             return MachineSlotInfo.builder()
                     .tenantId(tenantId)
                     .machineId(machineId)
                     .slotId(slotId)
                     .productId(productId)
-                    .active(snapshot.machineAvailable() && (snapshot.slotAvailable() || lowStockAlertOnly))
+                    .active(slotReadyForInstall)
                     .maintenanceMode(isMaintenanceReason(snapshot.reason()))
                     .build();
         } catch (RestClientException | IllegalArgumentException exception) {

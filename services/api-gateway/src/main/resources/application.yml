@@ -13,6 +13,9 @@ spring:
       timeout: ${REDIS_TIMEOUT:2s}
   cloud:
     gateway:
+      httpclient:
+        connect-timeout: ${GATEWAY_CONNECT_TIMEOUT_MS:2000}
+        response-timeout: ${GATEWAY_RESPONSE_TIMEOUT:30s}
       globalcors:
         add-to-simple-url-handler-mapping: true
         cors-configurations:
@@ -22,7 +25,7 @@ spring:
               - ${CORS_ALLOWED_ORIGIN_2:http://localhost:5173}
               - ${CORS_ALLOWED_ORIGIN_3:http://localhost:7515}
               - ${CORS_ALLOWED_ORIGIN_4:http://127.0.0.1:7515}
-              - ${CORS_ALLOWED_ORIGIN_5:http://localhost:3000}
+              - "${CORS_ALLOWED_ORIGIN_5:}"
               - ${CORS_ALLOWED_ORIGIN_6:https://localhost:3443}
             allowedMethods:
               - GET
@@ -40,6 +43,63 @@ spring:
               - X-Request-Id
             allowCredentials: true
       routes:
+        - id: identity-openapi
+          uri: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/api-docs/identity
+          filters:
+            - RewritePath=/api-docs/identity, /v3/api-docs
+
+        - id: identity-openapi-tv1
+          uri: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/openapi/identity
+            - Method=GET
+          filters:
+            - SetPath=/v3/api-docs
+
+        - id: catalog-openapi
+          uri: ${CATALOG_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api-docs/catalog
+          filters:
+            - RewritePath=/api-docs/catalog, /v3/api-docs
+
+        - id: order-openapi
+          uri: ${ORDER_SERVICE_URL:http://localhost:8083}
+          predicates:
+            - Path=/api-docs/order
+          filters:
+            - RewritePath=/api-docs/order, /v3/api-docs
+
+        - id: machine-openapi
+          uri: ${MACHINE_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api-docs/machine
+          filters:
+            - RewritePath=/api-docs/machine, /v3/api-docs
+
+        - id: operation-openapi
+          uri: ${OPERATION_SERVICE_URL:http://localhost:8085}
+          predicates:
+            - Path=/api-docs/operation
+          filters:
+            - RewritePath=/api-docs/operation, /v3/api-docs
+
+        - id: reporting-openapi
+          uri: ${REPORTING_SERVICE_URL:http://localhost:8086}
+          predicates:
+            - Path=/api-docs/reporting
+          filters:
+            - RewritePath=/api-docs/reporting, /v3/api-docs
+
+        - id: notification-openapi
+          uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8087}
+          predicates:
+            - Path=/api-docs/notification
+          filters:
+            - RewritePath=/api-docs/notification, /v3/api-docs
+
         - id: identity-service
           uri: ${IDENTITY_SERVICE_URL:http://localhost:8081}
           predicates:
@@ -75,6 +135,26 @@ spring:
           predicates:
             - Path=/api/notifications/**,/api/notification-device-tokens/**
 
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    disable-swagger-default-url: true
+    urls:
+      - name: Identity Service
+        url: /api-docs/identity
+      - name: Catalog Service
+        url: /api-docs/catalog
+      - name: Order Service
+        url: /api-docs/order
+      - name: Machine Service
+        url: /api-docs/machine
+      - name: Operation Service
+        url: /api-docs/operation
+      - name: Reporting Service
+        url: /api-docs/reporting
+      - name: Notification Service
+        url: /api-docs/notification
+
 management:
   metrics:
     distribution:
@@ -102,3 +182,8 @@ logging:
   level:
     org.springframework.web.cors: INFO
     org.springframework.cloud.gateway: INFO
+
+tv1:
+  docs:
+    username: ${TV1_DOCS_USERNAME:}
+    password-hash: ${TV1_DOCS_PASSWORD_HASH:}
