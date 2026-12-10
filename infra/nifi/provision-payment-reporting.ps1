@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$BaseUrl = "https://localhost:8443/nifi-api",
-    [string]$Schedule = "3 min"
+    [string]$Schedule = "3 mins"
 )
 
 $ErrorActionPreference = "Stop"
@@ -146,7 +146,22 @@ function Ensure-Processor {
     if ($existing) {
         $current = Invoke-NifiApi -Method GET -Path "/processors/$($existing.id)"
         if ($current.component.state -eq "RUNNING") {
-            return $current
+            Invoke-NifiApi -Method PUT -Path "/processors/$($existing.id)/run-status" -Body @{
+                revision = @{ version = $current.revision.version }
+                state = "STOPPED"
+                disconnectedNodeAcknowledged = $false
+            } | Out-Null
+
+            for ($attempt = 0; $attempt -lt 60; $attempt++) {
+                Start-Sleep -Milliseconds 500
+                $current = Invoke-NifiApi -Method GET -Path "/processors/$($existing.id)"
+                if ($current.component.state -eq "STOPPED") {
+                    break
+                }
+            }
+            if ($current.component.state -ne "STOPPED") {
+                throw "Processor $Name did not stop for configuration update."
+            }
         }
         return Invoke-NifiApi -Method PUT -Path "/processors/$($existing.id)" -Body @{
             revision = @{ version = $current.revision.version }
@@ -263,16 +278,22 @@ function Start-Processor {
 
 $rootFlow = Invoke-NifiApi -Method GET -Path "/flow/process-groups/root"
 $rootId = $rootFlow.processGroupFlow.id
-$paymentGroup = @($rootFlow.processGroupFlow.flow.processGroups) |
-    Where-Object { $_.component.name -eq "ScentStation-Payment-Reporting" } |
+$rootGroups = @($rootFlow.processGroupFlow.flow.processGroups)
+$paymentGroup = $rootGroups |
+    Where-Object { $_.component.name -eq "ScentStation-ETL-Sync" } |
     Select-Object -First 1
+if (-not $paymentGroup) {
+    $paymentGroup = $rootGroups |
+        Where-Object { $_.component.name -eq "ScentStation-Payment-Reporting" } |
+        Select-Object -First 1
+}
 
 if (-not $paymentGroup) {
     $paymentGroup = Invoke-NifiApi -Method POST -Path "/process-groups/$rootId/process-groups" -Body @{
         revision = @{ version = 0 }
         component = @{
-            name = "ScentStation-Payment-Reporting"
-            comments = "Incremental Payment -> Apache NiFi -> Reporting projection"
+            name = "ScentStation-ETL-Sync"
+            comments = "Incremental Payment -> Apache NiFi -> Reporting transactions"
             position = @{ x = 120; y = 120 }
         }
     }
@@ -315,14 +336,56 @@ foreach ($service in @($orderDb, $reportingDb, $dialect, $writer, $reader)) {
     Enable-ControllerService -Service $service | Out-Null
 }
 
+$paymentSql = @'
+SELECT
+    p.reference AS reference,
+    CAST(p.order_id AS CHAR) AS order_id,
+    CASE
+        WHEN o.tenant_id REGEXP '^[0-9]+$' THEN CAST(o.tenant_id AS UNSIGNED)
+        ELSE NULL
+    END AS tenant_id,
+    CASE
+        WHEN o.machine_id REGEXP '^[0-9]+$' THEN CAST(o.machine_id AS UNSIGNED)
+        ELSE NULL
+    END AS machine_id,
+    CASE
+        WHEN o.slot_id REGEXP '^[0-9]+$' THEN CAST(o.slot_id AS UNSIGNED)
+        ELSE NULL
+    END AS slot_id,
+    MIN(oi.product_id) AS product_id,
+    CAST(p.amount AS DECIMAL(15, 2)) AS amount,
+    UPPER(TRIM(p.currency)) AS currency,
+    UPPER(TRIM(p.status)) AS status,
+    p.created_at AS created_at,
+    p.paid_at AS paid_at,
+    p.updated_at AS updated_at,
+    CONCAT(DATE_FORMAT(p.updated_at, '%Y%m%d%H%i%s%f'), '|', p.reference) AS updated_at_watermark
+FROM payments p
+JOIN orders o ON o.id = p.order_id
+LEFT JOIN order_items oi ON oi.order_id = o.id
+GROUP BY
+    p.reference,
+    p.order_id,
+    o.tenant_id,
+    o.machine_id,
+    o.slot_id,
+    p.amount,
+    p.currency,
+    p.status,
+    p.created_at,
+    p.paid_at,
+    p.updated_at
+'@
+
 $extract = Ensure-Processor -GroupId $groupId -Name "Extract-Incremental-Payment-Data" `
     -Type "org.apache.nifi.processors.standard.QueryDatabaseTableRecord" `
     -Position @{ x = 0; y = 0 } -SchedulingPeriod $Schedule -Properties @{
         "Database Connection Pooling Service" = $orderDb.id
         "db-fetch-db-type" = "MySQL"
-        "Table Name" = "reporting_payment_projection"
+        "Table Name" = "payment_order_item_projection"
+        "db-fetch-sql-query" = $paymentSql
         "qdbtr-record-writer" = $writer.id
-        "Maximum-value Columns" = "updated_at"
+        "Maximum-value Columns" = "updated_at_watermark"
         "initial-load-strategy" = "Start at Beginning"
         "Fetch Size" = "500"
         "qdbt-max-rows" = "500"
@@ -353,8 +416,6 @@ $errors = Ensure-Processor -GroupId $groupId -Name "Save-ETL-Errors" `
 
 Ensure-Connection -GroupId $groupId -Name "payment-records" `
     -Source $extract -Destination $load -Relationships @("success") | Out-Null
-Ensure-Connection -GroupId $groupId -Name "extract-errors" `
-    -Source $extract -Destination $errors -Relationships @("failure") | Out-Null
 Ensure-Connection -GroupId $groupId -Name "load-errors" `
     -Source $load -Destination $errors -Relationships @("failure", "retry") | Out-Null
 
@@ -369,5 +430,5 @@ if ($invalid) {
     throw "NiFi flow contains invalid processors: $($invalid.component.name -join ', ')"
 }
 
-Write-Host "Provisioned NiFi Payment -> Reporting: $($processors.Count) processors, schedule $Schedule."
-Write-Host "The flow uses payments.updated_at and UPSERT by reference; nifi-conf-backup is not used."
+Write-Host "Provisioned NiFi Payment -> Reporting in $($paymentGroup.component.name): $($processors.Count) processors, polling schedule $Schedule."
+Write-Host "The flow uses a payments.updated_at/reference watermark and UPSERT by reference; nifi-conf-backup is not used."

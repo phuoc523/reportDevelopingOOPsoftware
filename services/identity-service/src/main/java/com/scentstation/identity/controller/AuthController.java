@@ -13,6 +13,7 @@ import com.scentstation.identity.rbac.AccessPolicy;
 import com.scentstation.identity.rbac.AccountPrincipal;
 import com.scentstation.identity.service.AuthService;
 import jakarta.validation.Valid;
+import io.swagger.v3.oas.annotations.Operation;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -46,6 +47,7 @@ public class AuthController {
     public AuthResponse changeUsername(@Valid @RequestBody ChangeUsernameRequest r) { return auth.changeOwnUsername(r); }
 
     @PostMapping("/login")
+    @Operation(summary = "Login", security = {})
     public AuthResponse login(@Valid @RequestBody LoginRequest r) { return auth.login(r); }
 
     @PostMapping("/logout") @ResponseStatus(HttpStatus.NO_CONTENT)

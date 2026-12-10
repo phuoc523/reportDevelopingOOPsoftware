@@ -14,6 +14,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class LocationIntegrationTest extends MachineServiceIntegrationTestBase {
     @Test
+    void acceptsZeroPaddedTenantIdAndStoresCanonicalTenantId() {
+        String locationId = uniqueId("location");
+        ResponseEntity<Map<String, Object>> created = createLocation(locationId, "001");
+
+        assertEquals(HttpStatus.CREATED, created.getStatusCode());
+        assertEquals("1", requireBody(created).get("tenantId"));
+
+        ResponseEntity<List<Map<String, Object>>> locations =
+            getJsonList("/api/locations?tenantId=001");
+        assertEquals(HttpStatus.OK, locations.getStatusCode());
+        assertEquals(locationId, requireListBody(locations).getFirst().get("locationId"));
+    }
+
+    @Test
     void createsListsAndUpdatesLocationWithoutChangingTenantOwnership() {
         String tenantId = "1";
         String locationId = uniqueId("location");

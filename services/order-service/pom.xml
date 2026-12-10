@@ -86,10 +86,6 @@
             <resource>
                 <directory>src/main/resources</directory>
             </resource>
-            <resource>
-                <directory>database</directory>
-                <targetPath>database</targetPath>
-            </resource>
         </resources>
         <plugins>
             <plugin>

@@ -16,8 +16,7 @@ public class MachineHistory {
     private Long machineId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "machine_id", insertable = false, updatable = false,
-        foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "machine_id", insertable = false, updatable = false)
     private Machine machine;
 
     @Enumerated(EnumType.STRING)

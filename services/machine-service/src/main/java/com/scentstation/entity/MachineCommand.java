@@ -1,12 +1,10 @@
 package com.scentstation.entity;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.ConstraintMode;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -16,12 +14,15 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
+import org.hibernate.annotations.Check;
 
 @Entity
 @Table(name = "machine_commands", indexes = {
     @Index(name = "idx_command_machine_issued", columnList = "machine_id, issued_at"),
     @Index(name = "idx_command_status_expiry", columnList = "status, expires_at")
 })
+@Check(constraints = "status IN ('ACCEPTED', 'PROCESSING', 'ACKNOWLEDGED', 'DISPENSED', 'FAILED', 'EXPIRED', 'UNKNOWN')")
+@Check(constraints = "expires_at > issued_at")
 public class MachineCommand {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -34,8 +35,7 @@ public class MachineCommand {
     private Long machineId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "machine_id", insertable = false, updatable = false,
-        foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "machine_id", insertable = false, updatable = false)
     private Machine machine;
 
     @Column(name = "tenant_id", nullable = false, length = 100)

@@ -47,11 +47,12 @@ public class MachineAuthorization {
         return MachineIdentifiers.actorTenant(actor.tenantId());
     }
 
-    public void requireTenant(IdentityPrincipal actor, String tenantId) {
+    public String requireTenant(IdentityPrincipal actor, String tenantId) {
         long requestedTenant = MachineIdentifiers.requestTenant(tenantId);
         if (!platform(actor) && (actor.tenantId() == null || actor.tenantId() != requestedTenant)) {
             throw forbidden("Tenant access is not allowed");
         }
+        return Long.toString(requestedTenant);
     }
 
     public void requireMachineCreation(IdentityPrincipal actor) {

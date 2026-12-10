@@ -6,12 +6,12 @@ spring:
     driver-class-name: org.h2.Driver
   sql:
     init:
-      # Production schema contains MySQL prepared-statement migrations. Let
-      # Hibernate create the isolated H2 schema used only by unit/integration tests.
+      # Keep Spring SQL initialization disabled; Hibernate creates the isolated H2 test schema.
       mode: never
   jpa:
     hibernate:
       ddl-auto: create-drop
+    open-in-view: false
 
 reporting-service:
   enabled: false
