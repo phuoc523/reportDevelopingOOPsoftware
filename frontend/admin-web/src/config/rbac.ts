@@ -6,7 +6,7 @@ export const roles: Role[] = [
 ]
 
 export const brandAssignableRoles: Role[] = [
-  'OPERATIONS_MANAGER', 'TECHNICIAN', 'INVENTORY_STAFF',
+  'OPERATIONS_MANAGER', 'TECHNICIAN', 'INVENTORY_STAFF', 'CUSTOMER',
 ]
 
 export const permissions: Permission[] = [

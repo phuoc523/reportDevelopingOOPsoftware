@@ -119,10 +119,22 @@ function App() {
   }, [])
 
   const loadCatalog = useCallback(async (actor: Principal, targetMachineId?: number) => {
-    const activeMachineId = targetMachineId ?? selectedMachineId
-    if (!Number.isInteger(activeMachineId) || activeMachineId <= 0) throw new Error('Mã máy Kiosk chưa hợp lệ. Vui lòng chọn máy phun.')
     if (!actor.grants.includes('KIOSK_ORDER')) throw new Error('Tài khoản chưa có quyền tạo đơn tại Kiosk.')
-    void loadAvailableMachines(actor)
+    const list = await loadAvailableMachines(actor)
+    let activeMachineId = targetMachineId ?? selectedMachineId
+    if (!targetMachineId) {
+      if (list.length === 0) {
+        setMachine(null); setItems([]); setSelected(null); setBackendOffline(false)
+        setError('Chưa có máy Kiosk nào khả dụng cho thương hiệu này. Vui lòng tạo hoặc kích hoạt máy trên trang Admin rồi bấm tải lại.')
+        return
+      }
+      if (!list.some((item) => item.id === activeMachineId)) {
+        activeMachineId = list[0].id
+        setSelectedMachineId(activeMachineId)
+        try { window.localStorage.setItem(KIOSK_MACHINE_STORAGE_KEY, String(activeMachineId)) } catch { /* ignore */ }
+      }
+    }
+    if (!Number.isInteger(activeMachineId) || activeMachineId <= 0) throw new Error('Mã máy Kiosk chưa hợp lệ. Vui lòng chọn máy phun.')
     const [machineData, slotData] = await Promise.all([
       kioskApi.machine(activeMachineId), kioskApi.slots(activeMachineId),
     ])
@@ -140,7 +152,7 @@ function App() {
     const kioskItems = await Promise.all(linked.map(async ({ slot, product }) => ({
       slot, product, pricing: await kioskApi.pricing(machineTenantId, product.id),
     })))
-    setMachine(machineData); setItems(kioskItems); setBackendOffline(false)
+    setMachine(machineData); setItems(kioskItems); setBackendOffline(false); setError('')
     setSelected((current) => kioskItems.find((item) => item.slot.id === current?.slot.id) || null)
   }, [selectedMachineId, loadAvailableMachines])
 
@@ -177,12 +189,20 @@ function App() {
     let active = true
     async function restore() {
       if (!authToken.get()) { setLoading(false); return }
+      let actor: Principal
       try {
-        const actor = await kioskApi.me()
-        if (!active) return
-        setPrincipal(actor); await loadCatalog(actor)
+        actor = await kioskApi.me()
       } catch (reason) {
         if (reason instanceof ApiError && (reason.status === 401 || reason.status === 403)) authToken.clear()
+        if (active) setError(readableError(reason))
+        if (active) setLoading(false)
+        return
+      }
+      if (!active) return
+      setPrincipal(actor)
+      try {
+        await loadCatalog(actor)
+      } catch (reason) {
         if (active) setError(readableError(reason))
       } finally { if (active) setLoading(false) }
     }
@@ -345,12 +365,20 @@ function App() {
       return
     }
     setBusy(true)
+    let actor: Principal
     try {
       await kioskApi.login(username.trim(), password)
-      const actor = await kioskApi.me()
-      setPrincipal(actor); await loadCatalog(actor); setPassword('')
+      actor = await kioskApi.me()
+      setPrincipal(actor); setPassword('')
     } catch (reason) {
       authToken.clear(); setPrincipal(null); setError(readableError(reason))
+      setBusy(false); setLoading(false)
+      return
+    }
+    try {
+      await loadCatalog(actor)
+    } catch (reason) {
+      setError(readableError(reason))
     } finally { setBusy(false); setLoading(false) }
   }
 

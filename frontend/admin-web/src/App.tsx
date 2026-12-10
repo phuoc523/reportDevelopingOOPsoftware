@@ -1036,14 +1036,17 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
     const stripTenantForBrand = (cols: string[]) => platform ? cols : cols.filter((col) => col !== 'tenantName' && col !== 'tenantId')
     const present = (keys: string[]) => keys.filter((key) => activeRows.some((item) => key in item))
     if (isViewingMachineSlots) return ['slotNumber', 'productName', 'installedBottleCode', 'remainingMl', 'price', 'status', 'available']
-    if (page === 'inventory') return stripTenantForBrand(['tenantName', 'kind', 'id', 'batchCode'])
+    if (page === 'inventory' && inventoryKind === 'BATCH') return stripTenantForBrand(['tenantName', 'batchCode', 'productName', 'receivedQuantity', 'expiryDate', 'status'])
+    if (page === 'inventory' && inventoryKind === 'BOTTLE') return stripTenantForBrand(['tenantName', 'bottleCode', 'productName', 'batchCode', 'currentQuantity', 'status'])
+    if (page === 'inventory' && inventoryKind === 'MOVEMENT') return stripTenantForBrand(['tenantName', 'movementType', 'productName', 'batchCode', 'quantityBefore', 'quantityAfter', 'updatedAt'])
+    if (page === 'inventory') return stripTenantForBrand(['tenantName', 'kind', 'productName', 'batchCode', 'status'])
     if (page === 'orders' && orderKind === 'ALL') return stripTenantForBrand(present(['tenantName', 'kind', 'id', 'reference', 'status', 'createdAt']))
     if (page === 'orders' && orderKind === 'ORDER') return stripTenantForBrand(present(['tenantName', 'id', 'items', 'totalAmount', 'status', 'dispensingStatus', 'createdAt']))
     if (page === 'orders' && orderKind === 'PAYMENT') return stripTenantForBrand(present(['tenantName', 'reference', 'orderId', 'amount', 'status', 'paidAt']))
     if (page === 'orders' && orderKind === 'REVIEW') return stripTenantForBrand(present(['tenantName', 'reference', 'orderId', 'status', 'reconciliationFlag', 'createdAt']))
     if (page === 'alerts') return stripTenantForBrand(present(['tenantName', 'id', 'type', 'severity', 'status', 'machineId', 'lastSeenAt']))
     return stripTenantForBrand(columns)
-  }, [isViewingMachineSlots, page, orderKind, columns, activeRows, platform])
+  }, [isViewingMachineSlots, page, orderKind, inventoryKind, columns, activeRows, platform])
   async function mutate(job: () => Promise<unknown>, message: string) { try { setError(''); await job(); setNotice(message); await load() } catch (reason) { setError(errorText(reason)) } }
   function action(row: Row) {
     if (page === 'tenants') { const tenant = row as unknown as Tenant; const editable = platform || can(principal, ['BRAND_PROFILE_EDIT']); if (!editable) return null; return <><button onClick={() => setTenantEditor(tenant)}>Chỉnh sửa</button>{platform && <button className={tenant.status === 'ACTIVE' ? 'danger' : ''} onClick={() => { if (tenant.status === 'ACTIVE' && !window.confirm(`Thương hiệu ${tenant.name} đang hoạt động. Tạm ngưng sẽ chặn các nghiệp vụ thuộc thương hiệu này. Bạn chắc chắn muốn tiếp tục?`)) return; void mutate(() => backend.updateTenantStatus(tenant.id, tenant.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE'), tenant.status === 'ACTIVE' ? 'Đã tạm ngưng thương hiệu.' : 'Đã kích hoạt thương hiệu.') }}>{tenant.status === 'ACTIVE' ? 'Tạm ngưng' : 'Kích hoạt'}</button>}</> }
@@ -1072,18 +1075,7 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
         if (isCancelled) {
           return <button onClick={() => { setInventoryInitialProductId(batch.productId); setShowInventoryForm(true) }}>Nhập lô mới</button>
         }
-        return <>
-          <button onClick={() => {
-            const defaultVol = Number((row as Row).bottleVolumeMl ?? 100) || 100
-            const volInput = window.prompt(`Nhập dung tích (ml) cho chai mới xuất từ lô ${batch.batchCode}:`, String(defaultVol))
-            if (!volInput) return
-            const qty = Number(volInput)
-            if (!Number.isFinite(qty) || qty <= 0) { setError('Dung tích phải lớn hơn 0.'); return }
-            const code = `BOT-${batch.batchCode}-${Date.now().toString().slice(-4)}`
-            void mutate(() => backend.createBottle({ tenantId: batch.tenantId, productId: batch.productId, batchId: batch.id, bottleCode: code, initialQuantity: qty }), `Đã cấp chai mới "${code}" (${qty} ml) từ lô ${batch.batchCode}.`)
-          }}>Cấp chai từ lô</button>
-          <button className="danger" onClick={() => setInventoryDisposeTarget({ kind: 'BATCH', item: batch })}>Hủy lô</button>
-        </>
+        return <button className="danger" onClick={() => setInventoryDisposeTarget({ kind: 'BATCH', item: batch })}>Hủy lô</button>
       }
       if (row.kind === 'BOTTLE') {
         const bottle = row as unknown as Bottle

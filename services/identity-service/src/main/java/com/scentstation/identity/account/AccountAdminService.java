@@ -20,7 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class AccountAdminService {
     private static final Set<Role> BRAND_ASSIGNABLE = EnumSet.of(
-        Role.OPERATIONS_MANAGER, Role.TECHNICIAN, Role.INVENTORY_STAFF);
+        Role.OPERATIONS_MANAGER, Role.TECHNICIAN, Role.INVENTORY_STAFF, Role.CUSTOMER);
 
     private final UserRepository users;
     private final PasswordEncoder encoder;
