@@ -94,9 +94,8 @@ public class TenantService {
 
     @Transactional
     public Tenant platformUpdate(Long id, UpdateTenantRequest r) {
-        Tenant t = require(id);
-        if (r.name() != null && !r.name().isBlank()) t.setName(r.name().trim());
-        apply(t, r.profile());
+        Tenant t = requireForUpdate(id);
+        if (!updateProfile(t, r)) return t;
         audit.record(access.current().id(), id, "TENANT_UPDATED", "TENANT", id.toString(), null, "profile-changed");
         evictProfileAfterCommit(id);
         return t;
@@ -106,9 +105,11 @@ public class TenantService {
     public Tenant brandUpdate(UpdateTenantRequest r) {
         Long tenantId = access.current().tenantId();
         if (tenantId == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No brand tenant");
-        Tenant t = activeTenant(tenantId);
-        if (r.name() != null && !r.name().isBlank()) t.setName(r.name().trim());
-        apply(t, r.profile());
+        Tenant t = requireForUpdate(tenantId);
+        if (t.getStatus() != Tenant.Status.ACTIVE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Tenant suspended");
+        }
+        if (!updateProfile(t, r)) return t;
         audit.record(access.current().id(), tenantId, "BRAND_PROFILE_UPDATED", "TENANT", tenantId.toString(), null, "profile-changed");
         evictProfileAfterCommit(tenantId);
         return t;
@@ -123,6 +124,20 @@ public class TenantService {
         audit.record(access.current().id(), id, "TENANT_STATUS_CHANGED", "TENANT", id.toString(), previous.name(), status.name());
         evictProfileAfterCommit(id);
         return t;
+    }
+
+    private Tenant requireForUpdate(Long id) {
+        if (id == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tenant not assigned");
+        return tenants.findByIdForUpdate(id).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Tenant not found"));
+    }
+
+    /** Compare persisted values while holding a row lock; identical retries are no-ops. */
+    private boolean updateProfile(Tenant t, UpdateTenantRequest r) {
+        TenantProfileSnapshot before = TenantProfileSnapshot.from(t);
+        if (r.name() != null && !r.name().isBlank()) t.setName(r.name().trim());
+        apply(t, r.profile());
+        return !before.equals(TenantProfileSnapshot.from(t));
     }
 
     private void apply(Tenant t, TenantProfile p) {

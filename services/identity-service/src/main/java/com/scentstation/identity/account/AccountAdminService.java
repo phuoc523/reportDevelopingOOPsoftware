@@ -152,8 +152,11 @@ public class AccountAdminService {
                 u.setUsername(nextUsername);
             }
         }
+        String fullName = r.fullName().trim();
+        if (beforeUsername.equals(u.getUsername()) && u.getEmail().equals(email)
+                && u.getFullName().equals(fullName)) return AccountResponse.from(u);
         u.setEmail(email);
-        u.setFullName(r.fullName().trim());
+        u.setFullName(fullName);
         String summary = beforeUsername.equals(u.getUsername())
             ? "profile fields updated"
             : "username:" + beforeUsername + "->" + u.getUsername();
@@ -172,7 +175,19 @@ public class AccountAdminService {
         if (u.getId().equals(access.current().id()) && !r.roles().equals(u.getRoles()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot change own roles");
         Set<Role> before = RolePermissions.effectiveRoles(u.getRoles(), u.getRole());
+        if (u.getRoles().equals(r.roles())) return AccountResponse.from(u);
         u.setRoles(r.roles());
+        if (!before.equals(r.roles())) {
+            Set<Permission> previous = Set.copyOf(u.getPermissionGrants());
+            Set<Permission> retained = new HashSet<>(previous);
+            retained.removeIf(permission -> !RolePermissions.mayBrandDelegate(permission)
+                || !RolePermissions.compatibleWithRoles(permission, r.roles()));
+            if (!retained.equals(previous)) {
+                u.setPermissionGrants(retained);
+                audit.record(access.current().id(), u.getTenantId(), "GRANTS_CHANGED", "USER", id(u),
+                    previous.toString(), retained.toString());
+            }
+        }
         audit.record(access.current().id(), u.getTenantId(), "ROLES_CHANGED", "USER", id(u), before.toString(), u.getRoles().toString());
         return AccountResponse.from(u);
     }
@@ -188,6 +203,7 @@ public class AccountAdminService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "Explicit permission is not compatible with the target staff roles");
         Set<Permission> before = Set.copyOf(u.getPermissionGrants());
+        if (before.equals(r.permissions())) return AccountResponse.from(u);
         u.setPermissionGrants(r.permissions());
         audit.record(access.current().id(), u.getTenantId(), "GRANTS_CHANGED", "USER", id(u), before.toString(), r.permissions().toString());
         return AccountResponse.from(u);
@@ -198,6 +214,7 @@ public class AccountAdminService {
         User u = target(id, platform, true);
         if (u.getId().equals(access.current().id()) && (!r.active() || r.locked()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot deactivate or lock own account");
+        if (u.isActive() == r.active() && u.isLocked() == r.locked()) return AccountResponse.from(u);
         if (u.isActive() != r.active()) u.setActive(r.active());
         if (u.isLocked() != r.locked()) u.setLocked(r.locked());
         audit.record(access.current().id(), u.getTenantId(), "ACCOUNT_STATUS_CHANGED", "USER", id(u), null,
@@ -208,8 +225,13 @@ public class AccountAdminService {
     @Transactional
     public AccountResponse scopes(Long id, Scopes r, boolean platform) {
         User u = target(id, platform, true);
-        u.setLocationIds(validIds(r.locationIds()));
-        u.setMachineIds(validIds(r.machineIds()));
+        Set<Long> locations = validIds(r.locationIds());
+        Set<Long> machines = validIds(r.machineIds());
+        boolean locationsChanged = !u.getLocationIds().equals(locations);
+        boolean machinesChanged = !u.getMachineIds().equals(machines);
+        if (!locationsChanged && !machinesChanged) return AccountResponse.from(u);
+        if (locationsChanged) u.setLocationIds(locations);
+        if (machinesChanged) u.setMachineIds(machines);
         audit.record(access.current().id(), u.getTenantId(), "SCOPES_CHANGED", "USER", id(u), null, "updated");
         return AccountResponse.from(u);
     }
@@ -263,7 +285,7 @@ public class AccountAdminService {
     private static String id(User u) { return u.getId().toString(); }
     private static Set<Long> validIds(Set<Long> ids) {
         if (ids == null) return Set.of();
-        if (ids.contains(null) || ids.stream().anyMatch(x -> x <= 0))
+        if (ids.stream().anyMatch(x -> x == null || x <= 0))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid operational scope ID");
         return ids;
     }
