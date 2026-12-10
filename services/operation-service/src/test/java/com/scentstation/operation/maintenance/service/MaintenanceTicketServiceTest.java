@@ -8,7 +8,6 @@ import com.scentstation.operation.maintenance.dto.response.MaintenanceTicketResp
 import com.scentstation.operation.maintenance.entity.MaintenanceTicket;
 import com.scentstation.operation.maintenance.entity.PostMaintenanceTest;
 import com.scentstation.operation.maintenance.enums.MaintenancePriority;
-import com.scentstation.operation.maintenance.enums.MaintenanceSeverity;
 import com.scentstation.operation.maintenance.enums.MaintenanceStatus;
 import com.scentstation.operation.maintenance.enums.PostMaintenanceTestStatus;
 import com.scentstation.operation.maintenance.exception.InvalidMaintenanceTicketException;
@@ -51,8 +50,6 @@ class MaintenanceTicketServiceTest {
     @Mock
     private MaintenanceTicketMapper maintenanceTicketMapper;
 
-    @Mock
-    private MaintenanceAuditService maintenanceAuditService;
 
     @InjectMocks
     private MaintenanceTicketService maintenanceTicketService;
@@ -70,7 +67,6 @@ class MaintenanceTicketServiceTest {
                 .title("Pump error")
                 .description("Machine does not spray correctly")
                 .category("PUMP_FAILURE")
-                .severity(MaintenanceSeverity.MAJOR)
                 .priority(MaintenancePriority.HIGH)
                 .status(MaintenanceStatus.OPEN)
                 .reportedByActorId(100L)
@@ -93,9 +89,6 @@ class MaintenanceTicketServiceTest {
         request.setTitle("Updated");
         request.setDescription("Updated description");
         request.setCategory("PUMP_FAILURE");
-        request.setSeverity(
-                MaintenanceSeverity.CRITICAL
-        );
         request.setPriority(
                 MaintenancePriority.URGENT
         );
@@ -129,10 +122,6 @@ class MaintenanceTicketServiceTest {
                 ticket.getTitle()
         );
 
-        assertEquals(
-                MaintenanceSeverity.CRITICAL,
-                ticket.getSeverity()
-        );
 
         assertEquals(
                 MaintenancePriority.URGENT,
@@ -188,7 +177,6 @@ class MaintenanceTicketServiceTest {
                 "Machine does not spray correctly"
         );
         request.setCategory("PUMP_FAILURE");
-        request.setSeverity(MaintenanceSeverity.MAJOR);
         request.setPriority(MaintenancePriority.HIGH);
         request.setReportedByActorId(100L);
 

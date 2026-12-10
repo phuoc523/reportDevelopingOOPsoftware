@@ -66,6 +66,14 @@ public class MachineController {
         return machineService.update(machineId, request, actor.id().toString());
     }
 
+    @DeleteMapping("/{machineId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable @NonNull Long machineId) {
+        IdentityPrincipal actor = actors.principal();
+        authorization.requireMachine(actor, machineId, MachineAuthorization.MACHINE_CONFIGURE);
+        machineService.delete(machineId);
+    }
+
     @PatchMapping("/{machineId}/device-registration-status")
     public MachineResponse updateDeviceRegistrationStatus(
             @PathVariable @NonNull Long machineId,

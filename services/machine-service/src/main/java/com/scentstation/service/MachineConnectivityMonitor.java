@@ -22,22 +22,33 @@ import org.springframework.transaction.annotation.Transactional;
 public class MachineConnectivityMonitor {
     private final MachineRepository machines;
     private final MachineAlertService alerts;
+    private final Duration unstableTimeout;
     private final Duration heartbeatTimeout;
     private final Clock clock;
 
     @Autowired
     public MachineConnectivityMonitor(MachineRepository machines, MachineAlertService alerts,
-            @Value("${machine.mqtt.heartbeat-timeout-ms:15000}") long heartbeatTimeoutMs) {
-        this(machines, alerts, heartbeatTimeoutMs, Clock.systemUTC());
+            @Value("${machine.mqtt.unstable-timeout-ms:20000}") long unstableTimeoutMs,
+            @Value("${machine.mqtt.heartbeat-timeout-ms:40000}") long heartbeatTimeoutMs) {
+        this(machines, alerts, unstableTimeoutMs, heartbeatTimeoutMs, Clock.systemUTC());
     }
 
     MachineConnectivityMonitor(MachineRepository machines, MachineAlertService alerts,
                                long heartbeatTimeoutMs, Clock clock) {
+        this(machines, alerts, Math.max(1L, heartbeatTimeoutMs / 2L), heartbeatTimeoutMs, clock);
+    }
+
+    MachineConnectivityMonitor(MachineRepository machines, MachineAlertService alerts,
+                               long unstableTimeoutMs, long heartbeatTimeoutMs, Clock clock) {
         if (heartbeatTimeoutMs <= 0) {
             throw new IllegalArgumentException("heartbeat timeout must be positive");
         }
         this.machines = machines;
         this.alerts = alerts;
+        long effectiveUnstable = unstableTimeoutMs > 0 && unstableTimeoutMs < heartbeatTimeoutMs
+            ? unstableTimeoutMs
+            : Math.max(1L, heartbeatTimeoutMs / 2L);
+        this.unstableTimeout = Duration.ofMillis(effectiveUnstable);
         this.heartbeatTimeout = Duration.ofMillis(heartbeatTimeoutMs);
         this.clock = clock;
     }
@@ -46,11 +57,23 @@ public class MachineConnectivityMonitor {
     @Transactional
     public void markTimedOutMachinesOffline() {
         Instant now = clock.instant();
-        var stale = machines
-            .findTop100ByDeviceRegistrationStatusAndOperationalStatusInAndLastSeenAtLessThanEqualOrderByLastSeenAtAsc(
-                DeviceRegistrationStatus.ACTIVE,
-                List.of(MachineOperationalStatus.ONLINE, MachineOperationalStatus.UNSTABLE),
-                now.minus(heartbeatTimeout));
+        Instant unstableCutoff = now.minus(unstableTimeout);
+        Instant offlineCutoff = now.minus(heartbeatTimeout);
+
+        var unstableCandidates = machines.findMachinesToMarkUnstable(
+            DeviceRegistrationStatus.ACTIVE,
+            MachineOperationalStatus.ONLINE,
+            unstableCutoff,
+            offlineCutoff);
+        for (var machine : unstableCandidates) {
+            machine.setOperationalStatus(MachineOperationalStatus.UNSTABLE);
+            machines.save(machine);
+        }
+
+        var stale = machines.findMachinesToMarkOffline(
+            DeviceRegistrationStatus.ACTIVE,
+            List.of(MachineOperationalStatus.ONLINE, MachineOperationalStatus.UNSTABLE),
+            offlineCutoff);
         for (var machine : stale) {
             machine.setOperationalStatus(MachineOperationalStatus.OFFLINE);
             machines.save(machine);

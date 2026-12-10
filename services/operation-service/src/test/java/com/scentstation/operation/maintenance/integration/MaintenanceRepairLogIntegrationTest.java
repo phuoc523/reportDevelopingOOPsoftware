@@ -3,7 +3,6 @@ package com.scentstation.operation.maintenance.integration;
 import com.scentstation.operation.maintenance.entity.MaintenanceRepairLog;
 import com.scentstation.operation.maintenance.entity.MaintenanceTicket;
 import com.scentstation.operation.maintenance.enums.MaintenancePriority;
-import com.scentstation.operation.maintenance.enums.MaintenanceSeverity;
 import com.scentstation.operation.maintenance.enums.MaintenanceStatus;
 import com.scentstation.operation.maintenance.repository.MaintenanceRepairLogRepository;
 import com.scentstation.operation.maintenance.repository.MaintenanceTicketRepository;
@@ -50,7 +49,6 @@ class MaintenanceRepairLogIntegrationTest {
                         .title("Pump failure")
                         .description("Pump cannot spray")
                         .category("PUMP_FAILURE")
-                        .severity(MaintenanceSeverity.MAJOR)
                         .priority(MaintenancePriority.HIGH)
                         .status(MaintenanceStatus.IN_PROGRESS)
                         .reportedByActorId(100L)

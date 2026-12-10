@@ -40,4 +40,30 @@ public interface MachineRepository extends JpaRepository<Machine, Long> {
     List<Machine> findTop100ByDeviceRegistrationStatusAndOperationalStatusInAndLastSeenAtAfterOrderByLastSeenAtAsc(
         DeviceRegistrationStatus registrationStatus, List<MachineOperationalStatus> operationalStatuses,
         Instant cutoff);
+
+    @Query("""
+        select machine from Machine machine
+        where machine.deviceRegistrationStatus = :regStatus
+          and machine.operationalStatus = :onlineStatus
+          and coalesce(machine.lastSeenAt, machine.updatedAt) <= :unstableCutoff
+          and coalesce(machine.lastSeenAt, machine.updatedAt) > :offlineCutoff
+        order by coalesce(machine.lastSeenAt, machine.updatedAt) asc
+        """)
+    List<Machine> findMachinesToMarkUnstable(
+        @Param("regStatus") DeviceRegistrationStatus regStatus,
+        @Param("onlineStatus") MachineOperationalStatus onlineStatus,
+        @Param("unstableCutoff") Instant unstableCutoff,
+        @Param("offlineCutoff") Instant offlineCutoff);
+
+    @Query("""
+        select machine from Machine machine
+        where machine.deviceRegistrationStatus = :regStatus
+          and machine.operationalStatus in :statuses
+          and coalesce(machine.lastSeenAt, machine.updatedAt) <= :offlineCutoff
+        order by coalesce(machine.lastSeenAt, machine.updatedAt) asc
+        """)
+    List<Machine> findMachinesToMarkOffline(
+        @Param("regStatus") DeviceRegistrationStatus regStatus,
+        @Param("statuses") List<MachineOperationalStatus> statuses,
+        @Param("offlineCutoff") Instant offlineCutoff);
 }

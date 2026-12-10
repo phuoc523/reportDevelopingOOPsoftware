@@ -1,6 +1,5 @@
 package com.scentstation.operation.inventory.integration;
 
-import com.scentstation.operation.inventory.enums.InventoryAuditAction;
 import com.scentstation.operation.inventory.dto.request.RecordDispenseRequest;
 import com.scentstation.operation.inventory.enums.DispenseResult;
 import com.scentstation.operation.inventory.enums.DispenseType;
@@ -41,9 +40,6 @@ class DispenseIdempotencyIntegrationTest extends InventoryIntegrationTestSupport
                 bottleRepository.findById(bottle.getId()).orElseThrow().getCurrentQuantity()));
         assertEquals(1, consumptionRepository
                 .findAllByTenantIdAndBottleIdOrderByProcessedAtDesc(TENANT_ID, bottle.getId()).size());
-        assertEquals(1, auditRepository
-                .findAllByTenantIdAndActionOrderByCreatedAtDesc(
-                        TENANT_ID, InventoryAuditAction.DISPENSE_RECORDED).size());
         assertEquals(1, movementRepository
                 .findAllByTenantIdAndMovementTypeOrderByCreatedAtDesc(
                         TENANT_ID, BottleMovementType.CUSTOMER_CONSUMPTION).size());

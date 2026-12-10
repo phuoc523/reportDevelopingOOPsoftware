@@ -1,7 +1,6 @@
 package com.scentstation.operation.inventory.service;
 
 import com.scentstation.operation.inventory.entity.Bottle;
-import com.scentstation.operation.inventory.service.InventoryAuditService;
 import com.scentstation.operation.inventory.enums.BottleStatus;
 import com.scentstation.operation.inventory.exception.BottleNotFoundException;
 import com.scentstation.operation.inventory.repository.BottleRepository;
@@ -29,8 +28,6 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class RefillServiceTest {
 
-    @Mock
-    private InventoryAuditService auditService;
 
     @Mock
     private BottleRepository bottleRepository;
@@ -110,7 +107,6 @@ class RefillServiceTest {
 
         verify(bottleMovementRepository)
                 .save(any(BottleMovement.class));
-        verify(auditService).record(any());
     }
 
     @Test

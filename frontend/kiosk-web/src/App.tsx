@@ -8,7 +8,16 @@ import type { DispensingResponse, KioskItem, Machine, OrderResponse, PaymentResp
 import { availabilityText, dispensingStatusText, formatCountdown } from './utils/kioskHelpers.ts'
 
 type Screen = 'catalog' | 'confirm' | 'payment' | 'dispensing' | 'result'
-const configuredMachineId = Number(import.meta.env.VITE_KIOSK_MACHINE_ID || '9101')
+const DEFAULT_MACHINE_ID = Number(import.meta.env.VITE_KIOSK_MACHINE_ID || '9101')
+const KIOSK_MACHINE_STORAGE_KEY = 'scentstation.kiosk.machineId'
+function readStoredMachineId(): number {
+  try {
+    const raw = window.localStorage.getItem(KIOSK_MACHINE_STORAGE_KEY)
+    const parsed = raw ? Number(raw) : NaN
+    if (Number.isInteger(parsed) && parsed > 0) return parsed
+  } catch { /* ignore */ }
+  return DEFAULT_MACHINE_ID
+}
 const money = (value: number, currency = 'VND') => new Intl.NumberFormat('vi-VN', { style: 'currency', currency, maximumFractionDigits: 0 }).format(value)
 const readableError = (error: unknown) => error instanceof Error ? error.message : 'Không thể hoàn thành yêu cầu. Vui lòng thử lại.'
 
@@ -72,6 +81,10 @@ function App() {
   const [regEmail, setRegEmail] = useState('')
   const [regConfirmPassword, setRegConfirmPassword] = useState('')
   const [authNotice, setAuthNotice] = useState('')
+  const [selectedMachineId, setSelectedMachineId] = useState<number>(() => readStoredMachineId())
+  const [availableMachines, setAvailableMachines] = useState<Machine[]>([])
+  const [machinePickerOpen, setMachinePickerOpen] = useState(false)
+  const [machinePickerSearch, setMachinePickerSearch] = useState('')
   const [wifiModalOpen, setWifiModalOpen] = useState(false)
   const [catalogQuery, setCatalogQuery] = useState('')
   const [catalogSort, setCatalogSort] = useState<'featured' | 'price-asc' | 'price-desc'>('featured')
@@ -87,11 +100,31 @@ function App() {
     && machine.maintenanceChecklistComplete
     && machine.postMaintenanceTestPassed)
 
-  const loadCatalog = useCallback(async (actor: Principal) => {
-    if (!Number.isInteger(configuredMachineId) || configuredMachineId <= 0) throw new Error('VITE_KIOSK_MACHINE_ID phải là mã máy hợp lệ.')
+  const loadAvailableMachines = useCallback(async (actor: Principal) => {
+    try {
+      const list = await kioskApi.machines(actor.tenantId ?? undefined)
+      if (Array.isArray(list) && list.length > 0) {
+        setAvailableMachines(list)
+        return list
+      }
+    } catch { /* fallback to scoped machine */ }
+    if (actor.machineIds?.length) {
+      const loaded = (await Promise.all(
+        actor.machineIds.map((id) => kioskApi.machine(id).catch(() => null)),
+      )).filter((m): m is Machine => m !== null)
+      setAvailableMachines(loaded)
+      return loaded
+    }
+    return []
+  }, [])
+
+  const loadCatalog = useCallback(async (actor: Principal, targetMachineId?: number) => {
+    const activeMachineId = targetMachineId ?? selectedMachineId
+    if (!Number.isInteger(activeMachineId) || activeMachineId <= 0) throw new Error('Mã máy Kiosk chưa hợp lệ. Vui lòng chọn máy phun.')
     if (!actor.grants.includes('KIOSK_ORDER')) throw new Error('Tài khoản chưa có quyền tạo đơn tại Kiosk.')
+    void loadAvailableMachines(actor)
     const [machineData, slotData] = await Promise.all([
-      kioskApi.machine(configuredMachineId), kioskApi.slots(configuredMachineId),
+      kioskApi.machine(activeMachineId), kioskApi.slots(activeMachineId),
     ])
     const machineTenantId = Number(machineData.tenantId)
     if (!Number.isInteger(machineTenantId) || machineTenantId <= 0) throw new Error('Máy Kiosk chưa có mã thương hiệu hợp lệ.')
@@ -109,7 +142,25 @@ function App() {
     })))
     setMachine(machineData); setItems(kioskItems); setBackendOffline(false)
     setSelected((current) => kioskItems.find((item) => item.slot.id === current?.slot.id) || null)
-  }, [])
+  }, [selectedMachineId, loadAvailableMachines])
+
+  async function selectMachine(nextId: number) {
+    setSelectedMachineId(nextId)
+    try { window.localStorage.setItem(KIOSK_MACHINE_STORAGE_KEY, String(nextId)) } catch { /* ignore */ }
+    setMachinePickerOpen(false)
+    setScreen('catalog'); setSelected(null); setOrder(null); setPayment(null); setDispensing(null); setError('')
+    if (principal) {
+      setBusy(true)
+      try {
+        clearKioskCache()
+        await loadCatalog(principal, nextId)
+      } catch (reason) {
+        setError(readableError(reason))
+      } finally {
+        setBusy(false)
+      }
+    }
+  }
 
   useEffect(() => {
     const onUnauthorized = (event: Event) => {
@@ -455,7 +506,7 @@ function App() {
   async function logout() {
     setBusy(true)
     try { await kioskApi.logout() } catch { authToken.clear() }
-    setPrincipal(null); setMachine(null); setItems([]); setSelected(null); setOrder(null); setPayment(null); setDispensing(null); setError(''); setScreen('catalog'); setBusy(false)
+    setPrincipal(null); setMachine(null); setItems([]); setSelected(null); setOrder(null); setPayment(null); setDispensing(null); setMachinePickerOpen(false); setError(''); setScreen('catalog'); setBusy(false)
   }
 
   if (loading) return <main className="center-screen"><div className="spinner"/><p>Đang kết nối ScentStation…</p></main>
@@ -502,7 +553,7 @@ function App() {
           {authMode === 'register' && registerStep === 2 && <button type="button" className="secondary" onClick={() => { setRegisterStep(1); setError('') }}>← Quay lại</button>}
           <button className="primary" style={{ flex: 1 }} disabled={busy}>{busy ? 'Đang xử lý…' : authMode === 'login' ? 'Đăng nhập' : registerStep === 1 ? 'Tiếp tục →' : 'Hoàn tất đăng ký'}</button>
         </div>
-      </form><small>Máy cấu hình: #{configuredMachineId}</small>
+      </form><small>Máy cấu hình: #{selectedMachineId}</small>
     </section>
     <WifiSetupModal open={wifiModalOpen} onClose={() => setWifiModalOpen(false)} />
   </main>
@@ -510,7 +561,7 @@ function App() {
   return <main className="kiosk-shell">
     <header className="topbar">
       <div className="brand-lockup"><span>S</span><div><strong>SCENTSTATION</strong><small>HƯƠNG THƠM CỦA RIÊNG BẠN</small></div></div>
-      <div className={`machine-pill ${machineReady ? 'online' : 'offline'}`}><i />{machine?.name || `Máy #${configuredMachineId}`} · {machineReady ? 'Sẵn sàng' : 'Ngoại tuyến'}</div>
+      <button type="button" className={`machine-pill ${machineReady ? 'online' : 'offline'}`} style={{ cursor: 'pointer', font: 'inherit' }} title="Nhấn để chọn / đổi máy phun" onClick={() => { setMachinePickerSearch(''); setMachinePickerOpen(true); if (principal) void loadAvailableMachines(principal) }}><i />{machine?.name || `Máy #${selectedMachineId}`} · {machineReady ? 'Sẵn sàng' : 'Ngoại tuyến'} ▾</button>
       <div className="topbar-actions">
         <button className="logout-button" type="button" onClick={() => void logout()} disabled={busy}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 17l5-5-5-5m5 5H3m9-7h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6" /></svg><span>Đăng xuất</span></button>
         <button
@@ -526,7 +577,7 @@ function App() {
       </div>
     </header>
 
-    {screen === 'catalog' && <><section className="hero"><div><p className="eyebrow">BỘ SƯU TẬP TẠI MÁY #{configuredMachineId}</p><h1>Khám phá dấu ấn hương thơm của riêng bạn</h1><p className="hero-intro">Những tầng hương được tuyển chọn để bạn chạm, cảm nhận và lưu giữ khoảnh khắc đáng nhớ.</p></div><div className="hero-service"><span>TRẢI NGHIỆM 3 BƯỚC</span><ol><li>Chọn mùi hương</li><li>Thanh toán QR</li><li>Nhận lượt xịt</li></ol></div></section>
+    {screen === 'catalog' && <><section className="hero"><div><p className="eyebrow">BỘ SƯU TẬP TẠI MÁY #{selectedMachineId}</p><h1>Khám phá dấu ấn hương thơm của riêng bạn</h1><p className="hero-intro">Những tầng hương được tuyển chọn để bạn chạm, cảm nhận và lưu giữ khoảnh khắc đáng nhớ.</p></div><div className="hero-service"><span>TRẢI NGHIỆM 3 BƯỚC</span><ol><li>Chọn mùi hương</li><li>Thanh toán QR</li><li>Nhận lượt xịt</li></ol></div></section>
       {error && <div className="error-banner" role="alert">{error}</div>}{!machineReady && <div className="warning-banner">Máy hiện không sẵn sàng. Không thể tạo đơn hoặc thanh toán cho đến khi máy trực tuyến và hoàn tất kiểm tra kỹ thuật.</div>}
       <section className="catalog-layout">
         <aside className="catalog-sidebar" aria-label="Bộ lọc bộ sưu tập">
@@ -675,6 +726,50 @@ function App() {
     })()}
 
     <WifiSetupModal open={wifiModalOpen} onClose={() => setWifiModalOpen(false)} onSynced={() => { void refresh() }} />
+    {machinePickerOpen && (
+      <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,21,29,.65)', backdropFilter: 'blur(4px)', zIndex: 90, display: 'grid', placeItems: 'center', padding: 20 }} onClick={(event) => { if (event.target === event.currentTarget) setMachinePickerOpen(false) }}>
+        <div style={{ background: '#fff', width: 'min(560px, 100%)', maxHeight: '85vh', overflow: 'auto', borderRadius: 16, padding: 24, display: 'grid', gap: 14, boxShadow: '0 24px 60px rgba(0,0,0,.22)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h3 style={{ margin: 0, fontSize: 19, color: '#202832' }}>Chọn máy phun Kiosk</h3>
+            <button type="button" onClick={() => setMachinePickerOpen(false)} style={{ border: 0, background: 'transparent', fontSize: 24, cursor: 'pointer', color: '#69717c' }}>×</button>
+          </div>
+          <input
+            autoFocus
+            value={machinePickerSearch}
+            onChange={(event) => setMachinePickerSearch(event.target.value)}
+            placeholder="Tìm máy phun theo tên, mã máy hoặc địa điểm…"
+            style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid #d9d6ce', fontSize: 13 }}
+          />
+          <div style={{ display: 'grid', gap: 8 }}>
+            {availableMachines
+              .filter((m) => {
+                const q = machinePickerSearch.trim().toLowerCase()
+                if (!q) return true
+                return [m.name, String(m.id), m.locationId, m.operationalStatus].some((v) => String(v ?? '').toLowerCase().includes(q))
+              })
+              .map((m) => {
+                const isSelected = m.id === selectedMachineId
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void selectMachine(m.id)}
+                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '12px 14px', borderRadius: 10, border: `1px solid ${isSelected ? '#b99558' : '#e5e2da'}`, background: isSelected ? '#faf6ec' : '#fff', textAlign: 'left', cursor: 'pointer' }}
+                  >
+                    <div>
+                      <strong style={{ display: 'block', color: '#202832', fontSize: 14 }}>{m.name}</strong>
+                      <small style={{ color: '#69717c', fontSize: 12 }}>Máy #{m.id} · Địa điểm: {m.locationId || '—'} · {m.operationalStatus}</small>
+                    </div>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: isSelected ? '#8b7042' : '#202b38' }}>{isSelected ? 'Đang chọn' : 'Chọn →'}</span>
+                  </button>
+                )
+              })}
+            {!availableMachines.length && <p style={{ margin: '8px 0', color: '#69717c', fontSize: 13 }}>Chưa tải được danh sách máy khả dụng (đang dùng Máy #{selectedMachineId}).</p>}
+          </div>
+        </div>
+      </div>
+    )}
   </main>
 }
 

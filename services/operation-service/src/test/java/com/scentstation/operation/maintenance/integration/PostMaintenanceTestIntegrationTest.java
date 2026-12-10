@@ -5,7 +5,6 @@ import com.scentstation.operation.maintenance.entity.MaintenanceRepairLog;
 import com.scentstation.operation.maintenance.entity.MaintenanceTicket;
 import com.scentstation.operation.maintenance.enums.MaintenancePriority;
 import com.scentstation.operation.maintenance.enums.MaintenanceRepairResult;
-import com.scentstation.operation.maintenance.enums.MaintenanceSeverity;
 import com.scentstation.operation.maintenance.enums.MaintenanceStatus;
 import com.scentstation.operation.maintenance.integration.PostMaintenanceMachineClient;
 import com.scentstation.operation.maintenance.repository.MaintenanceRepairLogRepository;
@@ -57,7 +56,6 @@ class PostMaintenanceTestIntegrationTest {
                         .title("Repair pump")
                         .description("Pump failed")
                         .category("PUMP")
-                        .severity(MaintenanceSeverity.MAJOR)
                         .priority(MaintenancePriority.HIGH)
                         .status(MaintenanceStatus.IN_PROGRESS)
                         .reportedByActorId(3L)

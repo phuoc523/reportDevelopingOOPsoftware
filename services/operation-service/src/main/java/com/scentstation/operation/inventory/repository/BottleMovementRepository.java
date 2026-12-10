@@ -20,4 +20,7 @@ public interface BottleMovementRepository extends JpaRepository<BottleMovement, 
 
     // Lọc movement của tenant theo loại.
     List<BottleMovement> findAllByTenantIdAndMovementTypeOrderByCreatedAtDesc(Long tenantId,BottleMovementType movementType);
+
+    // Lọc movement của một bottle theo loại (ví dụ ADJUSTMENT).
+    List<BottleMovement> findAllByTenantIdAndBottleIdAndMovementTypeOrderByCreatedAtDesc(Long tenantId, Long bottleId, BottleMovementType movementType);
 }

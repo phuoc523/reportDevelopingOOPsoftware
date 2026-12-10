@@ -2,7 +2,6 @@ package com.scentstation.operation.maintenance.repository;
 
 import com.scentstation.operation.maintenance.entity.MaintenanceTicket;
 import com.scentstation.operation.maintenance.enums.MaintenancePriority;
-import com.scentstation.operation.maintenance.enums.MaintenanceSeverity;
 import com.scentstation.operation.maintenance.enums.MaintenanceStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -132,9 +131,6 @@ class MaintenanceTicketRepositoryTest {
                 .title(title)
                 .description("Maintenance test")
                 .category("TEST")
-                .severity(
-                        MaintenanceSeverity.MODERATE
-                )
                 .priority(
                         MaintenancePriority.MEDIUM
                 )

@@ -1,8 +1,4 @@
 package com.scentstation.operation.inventory.service;
-
-import com.scentstation.operation.inventory.entity.InventoryAuditEvent;
-import com.scentstation.operation.inventory.enums.InventoryAuditAction;
-import com.scentstation.operation.inventory.service.InventoryAuditService;
 import com.scentstation.operation.inventory.dto.request.CreateInventoryBatchRequest;
 import com.scentstation.operation.inventory.dto.request.DisposeInventoryBatchRequest;
 import com.scentstation.operation.inventory.dto.response.InventoryBatchResponse;
@@ -41,7 +37,6 @@ public class InventoryBatchService {
     private final BottleInstallationRepository installationRepository;
     private final BottleMovementRepository movementRepository;
     private final InventoryBatchMapper inventoryBatchMapper;
-    private final InventoryAuditService auditService;
 
     // Tạo lô hàng mới sau khi kiểm tra mã lô và khoảng ngày hợp lệ.
     @Transactional
@@ -55,15 +50,6 @@ public class InventoryBatchService {
 
         InventoryBatch savedBatch =
                 inventoryBatchRepository.save(batch);
-
-        auditService.record(
-                InventoryAuditEvent.builder()
-                        .tenantId(request.getTenantId())
-                        .action(InventoryAuditAction.BATCH_CREATED)
-                        .entityType("BATCH")
-                        .entityId(savedBatch.getId())
-                        .build()
-        );
 
         return inventoryBatchMapper.toResponse(savedBatch);
     }
@@ -158,19 +144,6 @@ public class InventoryBatchService {
                             .build()
             );
         }
-
-        auditService.record(
-                InventoryAuditEvent.builder()
-                        .tenantId(request.getTenantId())
-                        .actorId(request.getActorId())
-                        .action(InventoryAuditAction.BATCH_CANCELLED)
-                        .entityType("BATCH")
-                        .entityId(savedBatch.getId())
-                        .beforeValue("ACTIVE")
-                        .afterValue("CANCELLED")
-                        .reason(trimmedReason)
-                        .build()
-        );
 
         return inventoryBatchMapper.toResponse(savedBatch);
     }

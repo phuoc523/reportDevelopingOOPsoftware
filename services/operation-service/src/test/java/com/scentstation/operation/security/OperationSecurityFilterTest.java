@@ -142,7 +142,7 @@ class OperationSecurityFilterTest {
 
     @Test
     void technicianAssignedMachineAndLocationIsAllowed() throws Exception {
-        stub("tech", principal(Set.of("MAINTENANCE_READ"), Set.of(20L), Set.of(10L), "TECHNICIAN"));
+        stub("tech", principal(Set.of("MAINTENANCE_READ"), Set.of(), Set.of(10L), "TECHNICIAN"));
         when(tickets.findByIdAndTenantId(8L, 1L)).thenReturn(Optional.of(ticket(8L, 10L, 20L)));
         AtomicReference<Object> reached = new AtomicReference<>();
         assertEquals(200, execute(bearer("GET", "/api/maintenance/tickets/8", "tech"), reached).getStatus());
@@ -159,9 +159,9 @@ class OperationSecurityFilterTest {
 
     @Test
     void technicianTicketListIsFilteredToAssignedScope() {
-        IdentityPrincipal actor = principal(Set.of("MAINTENANCE_READ"), Set.of(20L), Set.of(10L), "TECHNICIAN");
+        IdentityPrincipal actor = principal(Set.of("MAINTENANCE_READ"), Set.of(), Set.of(10L), "TECHNICIAN");
         List<MaintenanceTicketResponse> filtered = authorization.filterTickets(actor, List.of(
-                response(1L, 10L, 20L), response(2L, 11L, 20L), response(3L, 10L, 21L)));
+                response(1L, 10L, 20L), response(2L, 11L, 20L)));
         assertEquals(List.of(1L), filtered.stream().map(MaintenanceTicketResponse::getId).toList());
     }
 
@@ -226,11 +226,11 @@ class OperationSecurityFilterTest {
     }
 
     private MaintenanceTicket ticket(Long id, Long machineId, Long locationId) {
-        return MaintenanceTicket.builder().id(id).tenantId(1L).machineId(machineId).locationId(locationId).build();
+        return MaintenanceTicket.builder().id(id).tenantId(1L).machineId(machineId).build();
     }
 
     private MaintenanceTicketResponse response(Long id, Long machineId, Long locationId) {
-        return MaintenanceTicketResponse.builder().id(id).tenantId(1L).machineId(machineId).locationId(locationId).build();
+        return MaintenanceTicketResponse.builder().id(id).tenantId(1L).machineId(machineId).build();
     }
 
     private ResponseStatusException status(int code) {

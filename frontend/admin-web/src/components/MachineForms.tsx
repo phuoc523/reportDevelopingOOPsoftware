@@ -14,11 +14,81 @@ export function LocationForm({ tenantId, close, saved }: { tenantId: number; clo
   return <Modal title="Tạo địa điểm" close={close}><form className="form-grid" onSubmit={submit}><label>Mã địa điểm<input required maxLength={100} value={form.locationId} onChange={(event) => setForm({ ...form, locationId: event.target.value })} /></label><label>Tên địa điểm<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label className="full">Địa chỉ<input value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} /></label>{error && <div className="error-box full">{error}</div>}<div className="modal-actions full"><button type="button" onClick={close}>Hủy</button><button className="primary" disabled={saving}>Tạo địa điểm</button></div></form></Modal>
 }
 
+const PHYSICAL_DEVICE_PRESETS = [
+  { label: 'ESP32 Kiosk 4 đầu phun — Mẫu #01 (SS-KSC-001)', serialNumber: 'SS-KSC-001', deviceIdentity: 'esp32-ss-ksc-001' },
+  { label: 'ESP32 Kiosk 4 đầu phun — Mẫu #02 (SS-KSC-002)', serialNumber: 'SS-KSC-002', deviceIdentity: 'esp32-ss-ksc-002' },
+  { label: 'ESP32 Kiosk 4 đầu phun — Mẫu #03 (SS-KSC-003)', serialNumber: 'SS-KSC-003', deviceIdentity: 'esp32-ss-ksc-003' },
+]
+
 export function MachineForm({ machine, tenantId, locations, close, saved }: { machine?: Machine; tenantId: number; locations: Location[]; close: () => void; saved: (machine: Machine) => void }) {
   const [form, setForm] = useState({ serialNumber: machine?.serialNumber ?? '', deviceIdentity: machine?.deviceIdentity ?? '', locationId: machine?.locationId ?? locations[0]?.locationId ?? '', name: machine?.name ?? '' })
+  const [devicePreset, setDevicePreset] = useState('')
+  const [autoInit4Slots, setAutoInit4Slots] = useState(true)
+  const [bringOnlineAfterRegister, setBringOnlineAfterRegister] = useState(true)
   const [error, setError] = useState(''); const [saving, setSaving] = useState(false)
-  async function submit(event: FormEvent) { event.preventDefault(); setSaving(true); setError(''); try { const base = { tenantId: String(tenantId), locationId: form.locationId, name: form.name.trim() }; saved(machine ? await backend.updateMachine(machine.id, base) : await backend.createMachine({ ...base, serialNumber: form.serialNumber.trim(), deviceIdentity: form.deviceIdentity.trim() })); close() } catch (reason) { setError(errorText(reason)) } finally { setSaving(false) } }
-  return <Modal title={machine ? `Cập nhật máy: ${machine.name}` : 'Đăng ký máy'} close={close}><form className="form-grid" onSubmit={submit}>{!machine && <><label>Số sê-ri<input required maxLength={100} value={form.serialNumber} onChange={(event) => setForm({ ...form, serialNumber: event.target.value })} /></label><label>Mã định danh thiết bị<input required maxLength={150} value={form.deviceIdentity} onChange={(event) => setForm({ ...form, deviceIdentity: event.target.value })} /></label></>}<label>Tên máy<input required maxLength={150} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label>Địa điểm<select required value={form.locationId} onChange={(event) => setForm({ ...form, locationId: event.target.value })}><option value="">Chọn địa điểm</option>{locations.map((location) => <option key={location.locationId} value={location.locationId}>{location.name} ({location.locationId})</option>)}</select></label>{error && <div className="error-box full">{error}</div>}<div className="modal-actions full"><button type="button" onClick={close}>Hủy</button><button className="primary" disabled={saving || !locations.length}>{saving ? 'Đang lưu…' : 'Lưu máy'}</button></div></form></Modal>
+  async function submit(event: FormEvent) {
+    event.preventDefault(); setSaving(true); setError('')
+    try {
+      const base = { tenantId: String(tenantId), locationId: form.locationId, name: form.name.trim() }
+      if (machine) {
+        saved(await backend.updateMachine(machine.id, base))
+      } else {
+        const created = await backend.createMachine({ ...base, serialNumber: form.serialNumber.trim(), deviceIdentity: form.deviceIdentity.trim() })
+        if (autoInit4Slots) {
+          for (let slotNumber = 1; slotNumber <= 4; slotNumber += 1) {
+            try {
+              await backend.createSlot(created.id, {
+                slotNumber,
+                slotCode: `SLT-0${slotNumber}`,
+                productId: null,
+                cartridgeId: null,
+                enabled: true,
+                stockThreshold: 15,
+                calibratedSprayDurationMs: 1500,
+                doseMl: 0.12,
+                price: 0,
+              })
+            } catch { /* ignore if slot already exists */ }
+          }
+        }
+        if (bringOnlineAfterRegister) {
+          try {
+            const online = await backend.setMachineOperationalStatus(created.id, 'ONLINE')
+            saved(online)
+          } catch {
+            saved(created)
+          }
+        } else {
+          saved(created)
+        }
+      }
+      close()
+    } catch (reason) { setError(errorText(reason)) } finally { setSaving(false) }
+  }
+  return <Modal title={machine ? `Cập nhật máy: ${machine.name}` : 'Đăng ký máy phun'} close={close}><form className="form-grid" onSubmit={submit}>
+    {!machine && <>
+      <label className="full">
+        Chọn nhanh thiết bị vật lý khả dụng (hoặc tự nhập bên dưới)
+        <select value={devicePreset} onChange={(event) => {
+          const val = event.target.value
+          setDevicePreset(val)
+          const found = PHYSICAL_DEVICE_PRESETS.find((item) => item.deviceIdentity === val)
+          if (found) setForm((cur) => ({ ...cur, serialNumber: found.serialNumber, deviceIdentity: found.deviceIdentity }))
+        }}>
+          <option value="">— Tự nhập thủ công bên dưới —</option>
+          {PHYSICAL_DEVICE_PRESETS.map((item) => <option key={item.deviceIdentity} value={item.deviceIdentity}>{item.label}</option>)}
+        </select>
+      </label>
+      <label>Số sê-ri<input required maxLength={100} value={form.serialNumber} onChange={(event) => setForm({ ...form, serialNumber: event.target.value })} /></label>
+      <label>Mã định danh thiết bị<input required maxLength={150} value={form.deviceIdentity} onChange={(event) => setForm({ ...form, deviceIdentity: event.target.value })} /></label>
+    </>}
+    <label>Tên máy<input required maxLength={150} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
+    <label>Địa điểm<select required value={form.locationId} onChange={(event) => setForm({ ...form, locationId: event.target.value })}><option value="">Chọn địa điểm</option>{locations.map((location) => <option key={location.locationId} value={location.locationId}>{location.name} ({location.locationId})</option>)}</select></label>
+    {!machine && <label className="switch full"><input type="checkbox" checked={autoInit4Slots} onChange={(event) => setAutoInit4Slots(event.target.checked)} />Tự động khởi tạo sẵn 4 đầu phun chuẩn (SLT-01 → SLT-04, tối đa 4 sản phẩm)</label>}
+    {!machine && <label className="switch full"><input type="checkbox" checked={bringOnlineAfterRegister} onChange={(event) => setBringOnlineAfterRegister(event.target.checked)} />Đưa máy sang trạng thái Trực tuyến (ONLINE) ngay sau khi đăng ký</label>}
+    {error && <div className="error-box full">{error}</div>}
+    <div className="modal-actions full"><button type="button" onClick={close}>Hủy</button><button className="primary" disabled={saving || !locations.length}>{saving ? 'Đang lưu…' : 'Lưu máy'}</button></div>
+  </form></Modal>
 }
 
 export function SlotForm({
@@ -56,7 +126,7 @@ export function SlotForm({
     bottleId: activeInstallation ? String(activeInstallation.bottleId) : '',
     enabled: slot?.enabled ?? true,
     stockThreshold: String(slot?.stockThreshold ?? 50),
-    calibratedSprayDurationMs: String(slot?.calibratedSprayDurationMs ?? 500),
+    calibratedSprayDurationMs: String(slot?.calibratedSprayDurationMs ?? 1500),
     doseMl: String(slot?.doseMl ?? installedBottle?.calibratedConsumptionPerSpray ?? 0.12),
     price: String(slot?.price ?? 0),
   })

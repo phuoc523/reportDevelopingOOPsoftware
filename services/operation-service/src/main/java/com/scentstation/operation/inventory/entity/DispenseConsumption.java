@@ -1,5 +1,6 @@
 package com.scentstation.operation.inventory.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.scentstation.operation.inventory.enums.DispenseResult;
 import com.scentstation.operation.inventory.enums.DispenseType;
 import jakarta.persistence.*;
@@ -42,6 +43,16 @@ public class DispenseConsumption {
 
     @Column(name = "bottle_id", nullable = false)
     private Long bottleId;
+
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(
+            name = "bottle_id",
+            insertable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "fk_dispense_consumptions_bottle")
+    )
+    private Bottle bottle;
 
     @Column(name = "machine_id", nullable = false)
     private Long machineId;

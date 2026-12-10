@@ -1,14 +1,13 @@
 package com.scentstation.operation.maintenance.service;
 
+import com.scentstation.operation.inventory.integration.MachineSlotClient;
 import com.scentstation.operation.maintenance.dto.request.ApproveMaintenanceTicketRequest;
 import com.scentstation.operation.maintenance.dto.request.CloseMaintenanceTicketRequest;
 import com.scentstation.operation.maintenance.dto.request.CreateMaintenanceTicketRequest;
 import com.scentstation.operation.maintenance.dto.request.ReopenMaintenanceTicketRequest;
 import com.scentstation.operation.maintenance.dto.request.UpdateMaintenanceTicketRequest;
 import com.scentstation.operation.maintenance.dto.response.MaintenanceTicketResponse;
-import com.scentstation.operation.maintenance.entity.MaintenanceAuditEvent;
 import com.scentstation.operation.maintenance.entity.MaintenanceTicket;
-import com.scentstation.operation.maintenance.enums.MaintenanceAuditAction;
 import com.scentstation.operation.maintenance.enums.MaintenanceStatus;
 import com.scentstation.operation.maintenance.enums.PostMaintenanceTestStatus;
 import com.scentstation.operation.maintenance.exception.InvalidMaintenanceTicketException;
@@ -19,6 +18,9 @@ import com.scentstation.operation.maintenance.repository.MaintenanceRepairLogRep
 import com.scentstation.operation.maintenance.repository.MaintenanceTicketRepository;
 import com.scentstation.operation.maintenance.repository.PostMaintenanceTestRepository;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,121 +31,68 @@ import java.util.List;
 @RequiredArgsConstructor
 public class MaintenanceTicketService {
 
+    private static final Logger log = LoggerFactory.getLogger(MaintenanceTicketService.class);
+
     private final MaintenanceTicketRepository maintenanceTicketRepository;
+    private MachineSlotClient machineSlotClient;
+
+    @Autowired(required = false)
+    public void setMachineSlotClient(MachineSlotClient machineSlotClient) {
+        this.machineSlotClient = machineSlotClient;
+    }
+
     private final MaintenanceChecklistRepository maintenanceChecklistRepository;
     private final MaintenanceRepairLogRepository maintenanceRepairLogRepository;
     private final PostMaintenanceTestRepository postMaintenanceTestRepository;
     private final MaintenanceTicketMapper maintenanceTicketMapper;
-    private final MaintenanceAuditService maintenanceAuditService;
 
-    // Tạo maintenance ticket mới với trạng thái OPEN mặc định.
     @Transactional
-    public MaintenanceTicketResponse createTicket(
-            CreateMaintenanceTicketRequest request
-    ) {
-        MaintenanceTicket ticket =
-                maintenanceTicketMapper.toEntity(request);
-
-        MaintenanceTicket saved =
-                maintenanceTicketRepository.save(ticket);
-
-        recordTicketAudit(
-                saved,
-                MaintenanceAuditAction.TICKET_CREATED,
-                saved.getReportedByActorId(),
-                null,
-                "status=" + saved.getStatus()
-        );
-
+    public MaintenanceTicketResponse createTicket(CreateMaintenanceTicketRequest request) {
+        MaintenanceTicket ticket = maintenanceTicketMapper.toEntity(request);
+        MaintenanceTicket saved = maintenanceTicketRepository.save(ticket);
         return maintenanceTicketMapper.toResponse(saved);
     }
 
-    // Lấy maintenance ticket theo id trong đúng tenant.
     @Transactional(readOnly = true)
-    public MaintenanceTicketResponse getTicketById(
-            Long tenantId,
-            Long ticketId
-    ) {
-        MaintenanceTicket ticket =
-                findTicketForTenant(tenantId, ticketId);
-
-        return maintenanceTicketMapper.toResponse(ticket);
+    public MaintenanceTicketResponse getTicketById(Long tenantId, Long ticketId) {
+        return maintenanceTicketMapper.toResponse(findTicketForTenant(tenantId, ticketId));
     }
 
-    // Lấy toàn bộ maintenance ticket của tenant.
     @Transactional(readOnly = true)
-    public List<MaintenanceTicketResponse> getTickets(
-            Long tenantId
-    ) {
-        return maintenanceTicketRepository
-                .findAllByTenantId(tenantId)
+    public List<MaintenanceTicketResponse> getTickets(Long tenantId) {
+        return maintenanceTicketRepository.findAllByTenantId(tenantId)
                 .stream()
                 .map(maintenanceTicketMapper::toResponse)
                 .toList();
     }
 
-    // Lọc maintenance ticket của tenant theo trạng thái.
     @Transactional(readOnly = true)
-    public List<MaintenanceTicketResponse> getTicketsByStatus(
-            Long tenantId,
-            MaintenanceStatus status
-    ) {
-        return maintenanceTicketRepository
-                .findAllByTenantIdAndStatus(
-                        tenantId,
-                        status
-                )
+    public List<MaintenanceTicketResponse> getTicketsByStatus(Long tenantId, MaintenanceStatus status) {
+        return maintenanceTicketRepository.findAllByTenantIdAndStatus(tenantId, status)
                 .stream()
                 .map(maintenanceTicketMapper::toResponse)
                 .toList();
     }
 
-    // Cập nhật thông tin mô tả của ticket nhưng chưa thay đổi workflow trạng thái.
     @Transactional
     public MaintenanceTicketResponse updateTicket(
             Long tenantId,
             Long ticketId,
             UpdateMaintenanceTicketRequest request
     ) {
-        MaintenanceTicket ticket =
-                findTicketForTenant(tenantId, ticketId);
-
-        String beforeState = ticketMetadata(ticket);
-
+        MaintenanceTicket ticket = findTicketForTenant(tenantId, ticketId);
         ticket.setTitle(request.getTitle());
         ticket.setDescription(request.getDescription());
         ticket.setCategory(request.getCategory());
-
-        if (request.getSeverity() != null) {
-            ticket.setSeverity(request.getSeverity());
-        }
-
         if (request.getPriority() != null) {
             ticket.setPriority(request.getPriority());
         }
-
-        ticket.setDueAt(request.getDueAt());
-
-        MaintenanceTicket saved =
-                maintenanceTicketRepository.save(ticket);
-
-        recordTicketAudit(
-                saved,
-                MaintenanceAuditAction.TICKET_UPDATED,
-                null,
-                beforeState,
-                ticketMetadata(saved)
-        );
-
+        MaintenanceTicket saved = maintenanceTicketRepository.save(ticket);
         return maintenanceTicketMapper.toResponse(saved);
     }
 
-    // Chấp nhận / duyệt phiếu bảo trì để đưa vào triển khai.
     @Transactional
-    public MaintenanceTicketResponse approveTicket(
-            Long ticketId,
-            ApproveMaintenanceTicketRequest request
-    ) {
+    public MaintenanceTicketResponse approveTicket(Long ticketId, ApproveMaintenanceTicketRequest request) {
         MaintenanceTicket ticket = findTicketForTenant(request.getTenantId(), ticketId);
         if (ticket.getStatus() == MaintenanceStatus.COMPLETED || ticket.getStatus() == MaintenanceStatus.CANCELLED) {
             throw new InvalidMaintenanceTicketException("Cannot approve a completed or cancelled maintenance ticket");
@@ -155,179 +104,72 @@ public class MaintenanceTicketService {
         ticket.setApprovedByActorId(request.getApprovedByActorId());
         ticket.setApprovedAt(LocalDateTime.now());
         MaintenanceTicket saved = maintenanceTicketRepository.save(ticket);
-        recordTicketAudit(
-                saved,
-                MaintenanceAuditAction.TICKET_APPROVED,
-                request.getApprovedByActorId(),
-                "approved=false",
-                "approved=true" + (request.getNote() != null && !request.getNote().isBlank() ? ";note=" + request.getNote().trim() : "")
-        );
         return maintenanceTicketMapper.toResponse(saved);
     }
 
-    // Đóng ticket khi checklist, repair result và bài test mới nhất đều hợp lệ.
     @Transactional
-    public MaintenanceTicketResponse closeTicket(
-            Long ticketId,
-            CloseMaintenanceTicketRequest request
-    ) {
-        MaintenanceTicket ticket = findTicketForTenant(
-                request.getTenantId(),
-                ticketId
-        );
-
+    public MaintenanceTicketResponse closeTicket(Long ticketId, CloseMaintenanceTicketRequest request) {
+        MaintenanceTicket ticket = findTicketForTenant(request.getTenantId(), ticketId);
         validateClose(ticket);
-        MaintenanceStatus beforeStatus = ticket.getStatus();
+
         ticket.setStatus(MaintenanceStatus.COMPLETED);
         ticket.setClosedAt(LocalDateTime.now());
-
         MaintenanceTicket saved = maintenanceTicketRepository.save(ticket);
-        recordTicketAudit(
-                saved,
-                MaintenanceAuditAction.TICKET_CLOSED,
-                request.getClosedByActorId(),
-                "status=" + beforeStatus,
-                "status=" + saved.getStatus()
-        );
 
+        if (machineSlotClient != null && saved.getMachineId() != null && saved.getSlotId() != null) {
+            try {
+                machineSlotClient.setSlotEnabled(saved.getMachineId(), saved.getSlotId(), true);
+            } catch (RuntimeException ex) {
+                log.warn("Unable to auto-enable slot {} on machine {} after closing ticket {}: {}",
+                        saved.getSlotId(), saved.getMachineId(), saved.getId(), ex.getMessage());
+            }
+        }
         return maintenanceTicketMapper.toResponse(saved);
     }
 
-    // Mở lại ticket COMPLETED để tiếp tục xử lý mà không xóa dữ liệu cũ.
     @Transactional
-    public MaintenanceTicketResponse reopenTicket(
-            Long ticketId,
-            ReopenMaintenanceTicketRequest request
-    ) {
-        MaintenanceTicket ticket = findTicketForTenant(
-                request.getTenantId(),
-                ticketId
-        );
-
+    public MaintenanceTicketResponse reopenTicket(Long ticketId, ReopenMaintenanceTicketRequest request) {
+        MaintenanceTicket ticket = findTicketForTenant(request.getTenantId(), ticketId);
         if (ticket.getStatus() != MaintenanceStatus.COMPLETED) {
-            throw new InvalidMaintenanceTicketException(
-                    "Only completed maintenance ticket can be reopened"
-            );
+            throw new InvalidMaintenanceTicketException("Only completed maintenance ticket can be reopened");
         }
-
-        MaintenanceStatus beforeStatus = ticket.getStatus();
         ticket.setStatus(
                 ticket.getAssignedToActorId() == null
                         ? MaintenanceStatus.OPEN
                         : MaintenanceStatus.IN_PROGRESS
         );
         ticket.setClosedAt(null);
-
         MaintenanceTicket saved = maintenanceTicketRepository.save(ticket);
-        recordTicketAudit(
-                saved,
-                MaintenanceAuditAction.TICKET_REOPENED,
-                request.getReopenedByActorId(),
-                "status=" + beforeStatus,
-                "status=" + saved.getStatus()
-        );
-
         return maintenanceTicketMapper.toResponse(saved);
     }
 
-    // Kiểm tra toàn bộ điều kiện nghiệp vụ trước khi đóng ticket.
     private void validateClose(MaintenanceTicket ticket) {
         if (ticket.getStatus() == MaintenanceStatus.COMPLETED) {
-            throw new InvalidMaintenanceTicketException(
-                    "Maintenance ticket is already completed"
-            );
+            throw new InvalidMaintenanceTicketException("Maintenance ticket is already completed");
         }
-
         if (ticket.getStatus() == MaintenanceStatus.CANCELLED) {
-            throw new InvalidMaintenanceTicketException(
-                    "Cancelled maintenance ticket cannot be closed"
-            );
+            throw new InvalidMaintenanceTicketException("Cancelled maintenance ticket cannot be closed");
         }
-
         if (maintenanceChecklistRepository
-                .existsByTenantIdAndTicketIdAndRequiredTrueAndCompletedFalse(
-                        ticket.getTenantId(),
-                        ticket.getId()
-                )) {
-            throw new InvalidMaintenanceTicketException(
-                    "Required maintenance checklist is incomplete"
-            );
+                .existsByTenantIdAndTicketIdAndRequiredTrueAndCompletedFalse(ticket.getTenantId(), ticket.getId())) {
+            throw new InvalidMaintenanceTicketException("Required maintenance checklist is incomplete");
         }
-
-        if (!maintenanceRepairLogRepository.existsByTenantIdAndTicketId(
-                ticket.getTenantId(),
-                ticket.getId()
-        )) {
-            throw new InvalidMaintenanceTicketException(
-                    "Maintenance ticket requires a repair result"
-            );
+        if (!maintenanceRepairLogRepository.existsByTenantIdAndTicketId(ticket.getTenantId(), ticket.getId())) {
+            throw new InvalidMaintenanceTicketException("Maintenance ticket requires a repair result");
         }
-
         boolean hasPassedTest = postMaintenanceTestRepository
-                .existsByTenantIdAndTicketIdAndStatus(
-                        ticket.getTenantId(),
-                        ticket.getId(),
-                        PostMaintenanceTestStatus.PASSED
-                );
-
+                .existsByTenantIdAndTicketIdAndStatus(ticket.getTenantId(), ticket.getId(), PostMaintenanceTestStatus.PASSED);
         if (!hasPassedTest || postMaintenanceTestRepository
-                .findFirstByTenantIdAndTicketIdOrderByRequestedAtDescIdDesc(
-                        ticket.getTenantId(),
-                        ticket.getId()
-                )
+                .findFirstByTenantIdAndTicketIdOrderByRequestedAtDescIdDesc(ticket.getTenantId(), ticket.getId())
                 .filter(test -> test.getStatus() == PostMaintenanceTestStatus.PASSED)
                 .isEmpty()) {
-            throw new InvalidMaintenanceTicketException(
-                    "Latest post-maintenance test must be PASSED"
-            );
+            throw new InvalidMaintenanceTicketException("Latest post-maintenance test must be PASSED");
         }
     }
 
-    // Tìm ticket trong đúng tenant để ngăn truy cập chéo tenant.
-    private MaintenanceTicket findTicketForTenant(
-            Long tenantId,
-            Long ticketId
-    ) {
+    private MaintenanceTicket findTicketForTenant(Long tenantId, Long ticketId) {
         return maintenanceTicketRepository
-                .findByIdAndTenantId(
-                        ticketId,
-                        tenantId
-                )
-                .orElseThrow(() ->
-                        new MaintenanceNotFoundException(ticketId)
-                );
-    }
-
-    // Ghi audit ticket bằng dữ liệu scalar để không lưu object graph.
-    private void recordTicketAudit(
-            MaintenanceTicket ticket,
-            MaintenanceAuditAction action,
-            Long actorId,
-            String beforeState,
-            String afterState
-    ) {
-        maintenanceAuditService.record(
-                MaintenanceAuditEvent.builder()
-                        .tenantId(ticket.getTenantId())
-                        .action(action)
-                        .entityType("TICKET")
-                        .entityId(ticket.getId())
-                        .actorId(actorId)
-                        .ticketId(ticket.getId())
-                        .machineId(ticket.getMachineId())
-                        .beforeState(beforeState)
-                        .afterState(afterState)
-                        .source("MAINTENANCE")
-                        .build()
-        );
-    }
-
-    // Tóm tắt metadata cần thiết cho audit update ticket.
-    private String ticketMetadata(MaintenanceTicket ticket) {
-        return "title=" + ticket.getTitle()
-                + ",category=" + ticket.getCategory()
-                + ",severity=" + ticket.getSeverity()
-                + ",priority=" + ticket.getPriority()
-                + ",dueAt=" + ticket.getDueAt();
+                .findByIdAndTenantId(ticketId, tenantId)
+                .orElseThrow(() -> new MaintenanceNotFoundException(ticketId));
     }
 }

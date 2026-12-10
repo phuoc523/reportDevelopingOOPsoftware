@@ -5,7 +5,6 @@ import com.scentstation.operation.common.exception.OperationExceptionHandler;
 import com.scentstation.operation.maintenance.dto.request.CriticalMaintenanceAlertRequest;
 import com.scentstation.operation.maintenance.dto.response.CriticalMaintenanceAlertResponse;
 import com.scentstation.operation.maintenance.enums.MaintenancePriority;
-import com.scentstation.operation.maintenance.enums.MaintenanceSeverity;
 import com.scentstation.operation.maintenance.enums.MaintenanceStatus;
 import com.scentstation.operation.maintenance.exception.CriticalAlertAlreadyProcessedException;
 import com.scentstation.operation.maintenance.service.CriticalMaintenanceAlertService;
@@ -56,9 +55,6 @@ class CriticalMaintenanceAlertControllerTest {
                         .ticketId(100L)
                         .tenantId(1L)
                         .machineId(10L)
-                        .severity(
-                                MaintenanceSeverity.CRITICAL
-                        )
                         .priority(
                                 MaintenancePriority.URGENT
                         )
@@ -92,10 +88,6 @@ class CriticalMaintenanceAlertControllerTest {
                 .andExpect(
                         jsonPath("$.ticketId")
                                 .value(100)
-                )
-                .andExpect(
-                        jsonPath("$.severity")
-                                .value("CRITICAL")
                 )
                 .andExpect(
                         jsonPath("$.priority")

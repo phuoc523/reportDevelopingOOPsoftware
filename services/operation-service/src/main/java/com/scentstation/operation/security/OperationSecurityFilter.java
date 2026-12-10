@@ -28,7 +28,6 @@ public class OperationSecurityFilter extends OncePerRequestFilter {
     private static final Set<String> INTERNAL_POSTS = Set.of(
             "/api/inventory/consumptions",
             "/api/inventory/consumptions/installed",
-            "/api/inventory/reconciliations",
             "/api/maintenance/alerts/critical",
             "/api/maintenance/post-tests/results"
     );

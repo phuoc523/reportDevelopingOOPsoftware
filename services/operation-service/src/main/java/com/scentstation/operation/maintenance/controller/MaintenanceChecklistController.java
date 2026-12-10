@@ -57,6 +57,39 @@ public class MaintenanceChecklistController {
         );
     }
 
+        // Cập nhật checklist item chưa hoàn thành thuộc đúng ticket.
+        @PutMapping("/{ticketId}/checklist/{checklistItemId}")
+        public ResponseEntity<MaintenanceChecklistItemResponse>
+        updateChecklistItem(
+                @PathVariable @Positive Long ticketId,
+                @PathVariable @Positive Long checklistItemId,
+                @Valid @RequestBody CreateChecklistItemRequest request
+        ) {
+                return ResponseEntity.ok(
+                        maintenanceChecklistService
+                                .updateChecklistItem(
+                                        ticketId,
+                                        checklistItemId,
+                                        request
+                                )
+                );
+        }
+
+        // Xóa checklist item chưa hoàn thành thuộc đúng ticket.
+        @DeleteMapping("/{ticketId}/checklist/{checklistItemId}")
+        public ResponseEntity<Void> deleteChecklistItem(
+                @PathVariable @Positive Long ticketId,
+                @PathVariable @Positive Long checklistItemId,
+                @RequestParam @Positive Long tenantId
+        ) {
+                maintenanceChecklistService.deleteChecklistItem(
+                        ticketId,
+                        checklistItemId,
+                        tenantId
+                );
+                return ResponseEntity.noContent().build();
+        }
+
         // Đánh dấu checklist item thuộc đúng ticket đã hoàn thành.
         @PostMapping(
                 "/{ticketId}/checklist/{checklistItemId}/complete"

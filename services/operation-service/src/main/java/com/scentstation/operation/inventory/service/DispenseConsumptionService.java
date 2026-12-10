@@ -1,8 +1,4 @@
 package com.scentstation.operation.inventory.service;
-
-import com.scentstation.operation.inventory.entity.InventoryAuditEvent;
-import com.scentstation.operation.inventory.enums.InventoryAuditAction;
-import com.scentstation.operation.inventory.service.InventoryAuditService;
 import com.scentstation.operation.inventory.entity.Bottle;
 import com.scentstation.operation.inventory.enums.BottleStatus;
 import com.scentstation.operation.inventory.exception.BottleNotFoundException;
@@ -40,7 +36,6 @@ public class DispenseConsumptionService {
     private final BottleRepository bottleRepository;
     private final BottleInstallationRepository bottleInstallationRepository;
     private final BottleMovementRepository bottleMovementRepository;
-    private final InventoryAuditService auditService;
     private final ApplicationEventPublisher events;
 
     @Transactional
@@ -164,21 +159,6 @@ public class DispenseConsumptionService {
 
         DispenseConsumption saved =
                 dispenseConsumptionRepository.save(consumption);
-
-        auditService.record(
-                InventoryAuditEvent.builder()
-                        .tenantId(request.getTenantId())
-                        .action(InventoryAuditAction.DISPENSE_RECORDED)
-                        .entityType("DISPENSE")
-                        .entityId(saved.getId())
-                        .machineId(request.getMachineId())
-                        .slotId(request.getSlotId())
-                        .beforeValue(quantityBefore.toPlainString())
-                        .afterValue(quantityAfter.toPlainString())
-                        .reason(request.getDispenseType().name())
-                        .referenceId(request.getCommandId())
-                        .build()
-        );
 
         return toResponse(
                 saved,

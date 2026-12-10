@@ -1,7 +1,6 @@
 package com.scentstation.operation.maintenance.entity;
 
 import com.scentstation.operation.maintenance.enums.MaintenancePriority;
-import com.scentstation.operation.maintenance.enums.MaintenanceSeverity;
 import com.scentstation.operation.maintenance.enums.MaintenanceStatus;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -16,6 +15,12 @@ import java.time.LocalDateTime;
 @Entity
 @Table(
         name = "maintenance_tickets",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_maintenance_ticket_tenant_alert",
+                        columnNames = {"tenant_id", "source_alert_id"}
+                )
+        },
         indexes = {
                 @Index(
                         name = "idx_maintenance_tenant_status",
@@ -47,8 +52,8 @@ public class MaintenanceTicket {
     @Column(name = "slot_id")
     private Long slotId;
 
-    @Column(name = "bottle_id")
-    private Long bottleId;
+    @Column(name = "source_alert_id", length = 150)
+    private String sourceAlertId;
 
     @Column(name = "title", nullable = false, length = 200)
     private String title;
@@ -58,10 +63,6 @@ public class MaintenanceTicket {
 
     @Column(name = "category", nullable = false, length = 100)
     private String category;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "severity", nullable = false, length = 30)
-    private MaintenanceSeverity severity;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "priority", nullable = false, length = 30)
@@ -77,8 +78,17 @@ public class MaintenanceTicket {
     @Column(name = "assigned_to_actor_id")
     private Long assignedToActorId;
 
-    @Column(name = "due_at")
-    private LocalDateTime dueAt;
+    @Column(name = "acknowledged_at")
+    private LocalDateTime acknowledgedAt;
+
+    @Column(name = "approved", nullable = false)
+    private boolean approved;
+
+    @Column(name = "approved_by_actor_id")
+    private Long approvedByActorId;
+
+    @Column(name = "approved_at")
+    private LocalDateTime approvedAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     @Setter(AccessLevel.NONE)
@@ -91,42 +101,19 @@ public class MaintenanceTicket {
     @Column(name = "closed_at")
     private LocalDateTime closedAt;
 
-    @Column(name = "location_id")
-    private Long locationId;
-
-    @Column(name = "critical", nullable = false)
-    private boolean critical;
-
-    @Column(name = "approved", nullable = false)
-    private boolean approved;
-
-    @Column(name = "approved_by_actor_id")
-    private Long approvedByActorId;
-
-    @Column(name = "approved_at")
-    private LocalDateTime approvedAt;    
-    // Khởi tạo trạng thái và timestamp mặc định khi tạo maintenance ticket mới.
     @PrePersist
     protected void onCreate() {
         LocalDateTime now = LocalDateTime.now();
-
         createdAt = now;
         updatedAt = now;
-
         if (status == null) {
             status = MaintenanceStatus.OPEN;
         }
-
         if (priority == null) {
             priority = MaintenancePriority.MEDIUM;
         }
-
-        if (severity == null) {
-            severity = MaintenanceSeverity.MODERATE;
-        }
     }
 
-    // Cập nhật timestamp mỗi khi maintenance ticket được thay đổi.
     @PreUpdate
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();

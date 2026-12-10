@@ -1,8 +1,4 @@
 package com.scentstation.operation.inventory.service;
-
-import com.scentstation.operation.inventory.entity.InventoryAuditEvent;
-import com.scentstation.operation.inventory.enums.InventoryAuditAction;
-import com.scentstation.operation.inventory.service.InventoryAuditService;
 import com.scentstation.operation.inventory.entity.InventoryBatch;
 import com.scentstation.operation.inventory.enums.InventoryBatchStatus;
 import com.scentstation.operation.inventory.exception.InventoryBatchExpiredException;
@@ -44,7 +40,6 @@ public class BottleService {
     private final BottleInstallationRepository installationRepository;
     private final BottleMovementRepository movementRepository;
     private final BottleMapper bottleMapper;
-    private final InventoryAuditService auditService;
 
     // Tạo chai mới sau khi kiểm tra mã chai, lô hàng, sản phẩm và hạn dùng.
     @Transactional
@@ -65,15 +60,6 @@ public class BottleService {
         Bottle bottle = bottleMapper.toEntity(request);
 
         Bottle savedBottle = bottleRepository.save(bottle);
-
-        auditService.record(
-                InventoryAuditEvent.builder()
-                        .tenantId(request.getTenantId())
-                        .action(InventoryAuditAction.BOTTLE_CREATED)
-                        .entityType("BOTTLE")
-                        .entityId(savedBottle.getId())
-                        .build()
-        );
 
         return bottleMapper.toResponse(savedBottle);
     }
@@ -241,21 +227,6 @@ public class BottleService {
                         .quantityBefore(quantityBefore)
                         .quantityAfter(BigDecimal.ZERO)
                         .actorId(request.getActorId())
-                        .reason(trimmedReason)
-                        .build()
-        );
-
-        auditService.record(
-                InventoryAuditEvent.builder()
-                        .tenantId(request.getTenantId())
-                        .actorId(request.getActorId())
-                        .action(InventoryAuditAction.BOTTLE_DISPOSED)
-                        .entityType("BOTTLE")
-                        .entityId(saved.getId())
-                        .machineId(machineId)
-                        .slotId(slotId)
-                        .beforeValue(statusBefore + ":" + quantityBefore)
-                        .afterValue(targetStatus + ":0")
                         .reason(trimmedReason)
                         .build()
         );

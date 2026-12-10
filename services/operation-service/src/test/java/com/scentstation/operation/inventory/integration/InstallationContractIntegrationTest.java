@@ -41,7 +41,6 @@ class InstallationContractIntegrationTest extends InventoryIntegrationTestSuppor
         install(TENANT_ID, oldBottle.getId());
         long installations = installationRepository.count();
         long movements = movementRepository.count();
-        long audits = auditRepository.count();
 
         stubSlot(TENANT_ID, 999L, true, false);
         assertThrows(MachineSlotProductMismatchException.class,
@@ -63,7 +62,6 @@ class InstallationContractIntegrationTest extends InventoryIntegrationTestSuppor
                 bottleRepository.findById(newBottle.getId()).orElseThrow().getStatus());
         assertEquals(installations, installationRepository.count());
         assertEquals(movements, movementRepository.count());
-        assertEquals(audits, auditRepository.count());
     }
 
     @Test
@@ -76,9 +74,6 @@ class InstallationContractIntegrationTest extends InventoryIntegrationTestSuppor
                 () -> bottleService.getBottleById(TENANT_ID, bottle.getId()));
         assertThrows(BottleNotFoundException.class,
                 () -> movementService.getBottleHistory(TENANT_ID, bottle.getId()));
-        assertTrue(auditRepository
-                .findAllByTenantIdAndEntityTypeAndEntityIdOrderByCreatedAtDesc(
-                        TENANT_ID, "BOTTLE", bottle.getId()).isEmpty());
         assertThrows(BottleNotFoundException.class,
                 () -> adjustmentService.adjust(com.scentstation.operation.inventory.dto.request
                         .AdjustInventoryRequest.builder()
@@ -105,7 +100,6 @@ class InstallationContractIntegrationTest extends InventoryIntegrationTestSuppor
         var bottle = createBottle(TENANT_ID, PRODUCT_ID, batchId, code, "10.000");
         long installations = installationRepository.count();
         long movements = movementRepository.count();
-        long audits = auditRepository.count();
         long rejectedSlotId = SLOT_ID + 1;
         when(machineSlotClient.getSlot(TENANT_ID, MACHINE_ID, rejectedSlotId))
                 .thenReturn(com.scentstation.operation.inventory.dto.response.MachineSlotInfo.builder()
@@ -130,6 +124,5 @@ class InstallationContractIntegrationTest extends InventoryIntegrationTestSuppor
                 bottleRepository.findById(bottle.getId()).orElseThrow().getStatus());
         assertEquals(installations, installationRepository.count());
         assertEquals(movements, movementRepository.count());
-        assertEquals(audits, auditRepository.count());
     }
 }

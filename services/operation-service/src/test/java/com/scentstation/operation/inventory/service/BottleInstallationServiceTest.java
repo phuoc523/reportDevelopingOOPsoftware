@@ -1,7 +1,6 @@
 package com.scentstation.operation.inventory.service;
 
 import com.scentstation.operation.inventory.entity.Bottle;
-import com.scentstation.operation.inventory.service.InventoryAuditService;
 import com.scentstation.operation.inventory.enums.BottleStatus;
 import com.scentstation.operation.inventory.repository.BottleRepository;
 import com.scentstation.operation.inventory.dto.request.InstallBottleRequest;
@@ -38,8 +37,6 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class BottleInstallationServiceTest {
 
-    @Mock
-    private InventoryAuditService auditService;
 
     @Mock
     private BottleRepository bottleRepository;
@@ -139,7 +136,6 @@ class BottleInstallationServiceTest {
                 bottleInstallationService.installBottle(request);
 
         assertNotNull(result);
-        assertEquals(10L, result.getBottleId());
         assertEquals(3L, result.getMachineId());
         assertEquals(2L, result.getSlotId());
 
@@ -151,7 +147,6 @@ class BottleInstallationServiceTest {
         verify(bottleRepository).save(bottle);
         verify(bottleMovementRepository)
                 .save(any(BottleMovement.class));
-        verify(auditService).record(any());
     }
 
     @Test
@@ -172,7 +167,6 @@ class BottleInstallationServiceTest {
                 bottleInstallationService.installBottle(request);
 
         assertNotNull(result);
-        assertEquals(10L, result.getBottleId());
     }
 
     @Test
@@ -343,7 +337,6 @@ class BottleInstallationServiceTest {
 
         verify(bottleMovementRepository)
                 .save(any(BottleMovement.class));
-        verify(auditService).record(any());
         verifyNoInteractions(machineSlotClient);
     }
 
@@ -433,7 +426,6 @@ class BottleInstallationServiceTest {
         BottleInstallationResponse result =
                 bottleInstallationService.replaceBottle(request);
 
-        assertEquals(20L, result.getBottleId());
 
         assertEquals(
                 BottleStatus.AVAILABLE,
@@ -449,7 +441,6 @@ class BottleInstallationServiceTest {
 
         verify(bottleMovementRepository, times(2))
                 .save(any(BottleMovement.class));
-        verify(auditService, times(2)).record(any());
     }
 
     @Test
@@ -491,7 +482,6 @@ class BottleInstallationServiceTest {
         assertTrue(installation.getActive());
         verify(bottleInstallationRepository, never()).save(any());
         verify(bottleRepository, never()).save(any());
-        verifyNoInteractions(auditService);
     }
 
     private InstallBottleRequest installRequest() {

@@ -1,5 +1,6 @@
 package com.scentstation.operation.inventory.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -41,6 +42,16 @@ public class BottleInstallation {
 
     @Column(name = "bottle_id", nullable = false)
     private Long bottleId;
+
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(
+            name = "bottle_id",
+            insertable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "fk_bottle_installations_bottle")
+    )
+    private Bottle bottle;
 
     @Column(name = "machine_id", nullable = false)
     private Long machineId;

@@ -6,7 +6,6 @@ import com.scentstation.operation.maintenance.entity.MaintenanceRepairLog;
 import com.scentstation.operation.maintenance.entity.MaintenanceTicket;
 import com.scentstation.operation.maintenance.enums.MaintenancePriority;
 import com.scentstation.operation.maintenance.enums.MaintenanceRepairResult;
-import com.scentstation.operation.maintenance.enums.MaintenanceSeverity;
 import com.scentstation.operation.maintenance.enums.MaintenanceStatus;
 import com.scentstation.operation.maintenance.exception.InvalidMaintenanceTicketException;
 import com.scentstation.operation.maintenance.mapper.MaintenanceRepairLogMapper;
@@ -39,8 +38,6 @@ class MaintenanceRepairLogServiceTest {
     @Mock
     private MaintenanceRepairLogMapper maintenanceRepairLogMapper;
 
-    @Mock
-    private MaintenanceAuditService maintenanceAuditService;
 
     @InjectMocks
     private MaintenanceRepairLogService maintenanceRepairLogService;
@@ -58,7 +55,6 @@ class MaintenanceRepairLogServiceTest {
                 .title("Pump failure")
                 .description("Pump failure")
                 .category("PUMP_FAILURE")
-                .severity(MaintenanceSeverity.MAJOR)
                 .priority(MaintenancePriority.HIGH)
                 .status(MaintenanceStatus.IN_PROGRESS)
                 .reportedByActorId(100L)
@@ -71,7 +67,6 @@ class MaintenanceRepairLogServiceTest {
                 .diagnosedByActorId(200L)
                 .diagnosticResult("Pump pressure is low")
                 .correctiveAction("Replace pump seal")
-                .cost(new BigDecimal("150.00"))
                 .repairResult(
                         MaintenanceRepairResult.SUCCESS
                 )
@@ -129,9 +124,6 @@ class MaintenanceRepairLogServiceTest {
         );
         request.setCorrectiveAction(
                 "Replace pump seal"
-        );
-        request.setCost(
-                new BigDecimal("150.00")
         );
         request.setRepairResult(
                 MaintenanceRepairResult.SUCCESS

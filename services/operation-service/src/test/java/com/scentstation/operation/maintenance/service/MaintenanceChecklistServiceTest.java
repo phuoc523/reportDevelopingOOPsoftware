@@ -6,7 +6,6 @@ import com.scentstation.operation.maintenance.dto.response.MaintenanceChecklistI
 import com.scentstation.operation.maintenance.entity.MaintenanceChecklistItem;
 import com.scentstation.operation.maintenance.entity.MaintenanceTicket;
 import com.scentstation.operation.maintenance.enums.MaintenancePriority;
-import com.scentstation.operation.maintenance.enums.MaintenanceSeverity;
 import com.scentstation.operation.maintenance.enums.MaintenanceStatus;
 import com.scentstation.operation.maintenance.exception.InvalidMaintenanceTicketException;
 import com.scentstation.operation.maintenance.exception.MaintenanceChecklistNotFoundException;
@@ -43,8 +42,6 @@ class MaintenanceChecklistServiceTest {
     private MaintenanceChecklistMapper
             maintenanceChecklistMapper;
 
-    @Mock
-    private MaintenanceAuditService maintenanceAuditService;
 
     @InjectMocks
     private MaintenanceChecklistService
@@ -63,9 +60,6 @@ class MaintenanceChecklistServiceTest {
                 .title("Maintenance")
                 .description("Maintenance")
                 .category("TEST")
-                .severity(
-                        MaintenanceSeverity.MODERATE
-                )
                 .priority(
                         MaintenancePriority.MEDIUM
                 )

@@ -25,7 +25,7 @@ services:
   catalog-db:
     <<: *db-limits
     ports:
-      - "127.0.0.1:3307:3306"
+      - "127.0.0.1:13307:3306"
   machine-db:
     <<: *db-limits
     ports:

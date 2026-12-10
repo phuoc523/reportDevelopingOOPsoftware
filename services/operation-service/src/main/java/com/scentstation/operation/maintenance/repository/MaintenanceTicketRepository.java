@@ -57,4 +57,7 @@ public interface MaintenanceTicketRepository
 
     // Kiểm tra marker sample theo tenant và tiêu đề để seed idempotent.
     boolean existsByTenantIdAndTitle(Long tenantId, String title);
+
+    // Kiểm tra alert nguồn đã tạo maintenance ticket trong tenant hay chưa.
+    boolean existsByTenantIdAndSourceAlertId(Long tenantId, String sourceAlertId);
 }

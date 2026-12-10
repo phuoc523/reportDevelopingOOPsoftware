@@ -1,5 +1,6 @@
 package com.scentstation.operation.maintenance.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -36,6 +37,16 @@ public class MaintenanceChecklistItem {
 
     @Column(name = "ticket_id", nullable = false)
     private Long ticketId;
+
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(
+            name = "ticket_id",
+            insertable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "fk_maintenance_checklist_ticket")
+    )
+    private MaintenanceTicket ticket;
 
     @Column(name = "item_name", nullable = false, length = 200)
     private String itemName;

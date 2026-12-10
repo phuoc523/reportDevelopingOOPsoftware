@@ -1,7 +1,6 @@
 package com.scentstation.operation.inventory.service;
 
 import com.scentstation.operation.inventory.entity.InventoryBatch;
-import com.scentstation.operation.inventory.service.InventoryAuditService;
 import com.scentstation.operation.inventory.exception.InventoryBatchExpiredException;
 import com.scentstation.operation.inventory.exception.InventoryBatchNotFoundException;
 import com.scentstation.operation.inventory.repository.InventoryBatchRepository;
@@ -30,8 +29,6 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class BottleServiceTest {
 
-    @Mock
-    private InventoryAuditService auditService;
 
     @Mock
     private BottleRepository bottleRepository;

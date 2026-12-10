@@ -1,5 +1,6 @@
 package com.scentstation.operation.maintenance.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.scentstation.operation.maintenance.enums.MaintenanceRepairResult;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -9,7 +10,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
@@ -39,6 +39,16 @@ public class MaintenanceRepairLog {
     @Column(name = "ticket_id", nullable = false)
     private Long ticketId;
 
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(
+            name = "ticket_id",
+            insertable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "fk_maintenance_repair_logs_ticket")
+    )
+    private MaintenanceTicket ticket;
+
     @Column(name = "diagnosed_by_actor_id", nullable = false)
     private Long diagnosedByActorId;
 
@@ -51,28 +61,14 @@ public class MaintenanceRepairLog {
     @Column(name = "replaced_part", length = 500)
     private String replacedPart;
 
-    @Column(
-            name = "cost",
-            precision = 15,
-            scale = 2
-    )
-    private BigDecimal cost;
-
     @Enumerated(EnumType.STRING)
-    @Column(name = "repair_result", nullable = false, length = 30)
+    @Column(name = "repair_result", nullable = false, length = 20)
     private MaintenanceRepairResult repairResult;
-
-    @Column(name = "note", length = 2000)
-    private String note;
-
-    @Column(name = "evidence_url", length = 1000)
-    private String evidenceUrl;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     @Setter(AccessLevel.NONE)
     private LocalDateTime createdAt;
 
-    // Ghi timestamp bất biến khi tạo repair log.
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();

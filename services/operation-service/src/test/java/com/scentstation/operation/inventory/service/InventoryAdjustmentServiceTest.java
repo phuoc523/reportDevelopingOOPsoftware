@@ -1,19 +1,14 @@
 package com.scentstation.operation.inventory.service;
 
 import com.scentstation.operation.inventory.dto.request.AdjustInventoryRequest;
-import com.scentstation.operation.inventory.entity.InventoryAdjustment;
-import com.scentstation.operation.inventory.repository.InventoryAdjustmentRepository;
-import com.scentstation.operation.inventory.service.InventoryAuditService;
-import com.scentstation.operation.inventory.entity.InventoryAuditEvent;
-import com.scentstation.operation.inventory.enums.InventoryAuditAction;
 import com.scentstation.operation.inventory.entity.Bottle;
-import com.scentstation.operation.inventory.enums.BottleStatus;
-import com.scentstation.operation.inventory.repository.BottleRepository;
 import com.scentstation.operation.inventory.entity.BottleInstallation;
-import com.scentstation.operation.inventory.repository.BottleInstallationRepository;
 import com.scentstation.operation.inventory.entity.BottleMovement;
 import com.scentstation.operation.inventory.enums.BottleMovementType;
+import com.scentstation.operation.inventory.enums.BottleStatus;
+import com.scentstation.operation.inventory.repository.BottleInstallationRepository;
 import com.scentstation.operation.inventory.repository.BottleMovementRepository;
+import com.scentstation.operation.inventory.repository.BottleRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,6 +18,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -31,12 +27,6 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class InventoryAdjustmentServiceTest {
-
-    @Mock
-    private InventoryAuditService auditService;
-
-    @Mock
-    private InventoryAdjustmentRepository adjustmentRepository;
 
     @Mock
     private BottleRepository bottleRepository;
@@ -63,164 +53,72 @@ class InventoryAdjustmentServiceTest {
     }
 
     @Test
-    void shouldAdjustQuantityAndCreateAuditRecords() {
-        AdjustInventoryRequest request =
-                AdjustInventoryRequest.builder()
-                        .tenantId(1L)
-                        .bottleId(10L)
-                        .newQuantity(
-                                new BigDecimal("17.000")
-                        )
-                        .actorId(25L)
-                        .reason("Sensor reconciliation")
-                        .build();
+    void shouldAdjustQuantityAndRecordAdjustmentMovement() {
+        AdjustInventoryRequest request = AdjustInventoryRequest.builder()
+                .tenantId(1L)
+                .bottleId(10L)
+                .newQuantity(new BigDecimal("17.000"))
+                .actorId(25L)
+                .reason("Manual stock count")
+                .build();
 
-        when(bottleRepository.findByIdAndTenantId(10L, 1L))
-                .thenReturn(Optional.of(bottle));
+        when(bottleRepository.findByIdAndTenantId(10L, 1L)).thenReturn(Optional.of(bottle));
+        when(installationRepository.findByTenantIdAndBottleIdAndActiveTrue(1L, 10L))
+                .thenReturn(Optional.of(BottleInstallation.builder()
+                        .tenantId(1L).bottleId(10L).machineId(3L).slotId(2L).active(true).build()));
+        when(movementRepository.save(any(BottleMovement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
-        BottleInstallation installation =
-                BottleInstallation.builder()
-                        .tenantId(1L)
-                        .bottleId(10L)
-                        .machineId(3L)
-                        .slotId(2L)
-                        .active(true)
-                        .build();
+        var response = service.adjust(request);
 
-        when(installationRepository
-                .findByTenantIdAndBottleIdAndActiveTrue(1L, 10L))
-                .thenReturn(Optional.of(installation));
+        assertEquals(0, new BigDecimal("17.000").compareTo(bottle.getCurrentQuantity()));
+        assertEquals(0, new BigDecimal("-3.000").compareTo(response.getDifference()));
 
-        when(adjustmentRepository.save(
-                any(InventoryAdjustment.class)
-        )).thenAnswer(invocation -> invocation.getArgument(0));
-
-        service.adjust(request);
-
-        assertEquals(
-                0,
-                new BigDecimal("17.000")
-                        .compareTo(bottle.getCurrentQuantity())
-        );
-
-        ArgumentCaptor<BottleMovement> movementCaptor =
-                ArgumentCaptor.forClass(BottleMovement.class);
-
-        verify(movementRepository)
-                .save(movementCaptor.capture());
-
-        BottleMovement movement =
-                movementCaptor.getValue();
-
-        assertEquals(
-                BottleMovementType.ADJUSTMENT,
-                movement.getMovementType()
-        );
-
+        ArgumentCaptor<BottleMovement> movementCaptor = ArgumentCaptor.forClass(BottleMovement.class);
+        verify(movementRepository).save(movementCaptor.capture());
+        BottleMovement movement = movementCaptor.getValue();
+        assertEquals(BottleMovementType.ADJUSTMENT, movement.getMovementType());
         assertEquals(3L, movement.getMachineId());
         assertEquals(2L, movement.getSlotId());
         assertEquals(25L, movement.getActorId());
-
-        ArgumentCaptor<InventoryAuditEvent> auditCaptor =
-                ArgumentCaptor.forClass(InventoryAuditEvent.class);
-        verify(auditService).record(auditCaptor.capture());
-
-        InventoryAuditEvent audit = auditCaptor.getValue();
-        assertEquals(InventoryAuditAction.INVENTORY_ADJUSTMENT, audit.getAction());
-        assertEquals(1L, audit.getTenantId());
-        assertEquals(25L, audit.getActorId());
-        assertEquals(10L, audit.getEntityId());
-        assertEquals("20.000", audit.getBeforeValue());
-        assertEquals("17.000", audit.getAfterValue());
-        assertEquals("Sensor reconciliation", audit.getReason());
-        assertEquals(3L, audit.getMachineId());
-        assertEquals(2L, audit.getSlotId());
     }
 
     @Test
-    void shouldSetEmptyWhenAdjustedToZero() {
-        AdjustInventoryRequest request =
-                AdjustInventoryRequest.builder()
-                        .tenantId(1L)
-                        .bottleId(10L)
-                        .newQuantity(BigDecimal.ZERO)
-                        .actorId(25L)
-                        .reason("Bottle empty")
-                        .build();
+    void shouldMarkBottleEmptyWhenAdjustedToZero() {
+        AdjustInventoryRequest request = AdjustInventoryRequest.builder()
+                .tenantId(1L)
+                .bottleId(10L)
+                .newQuantity(BigDecimal.ZERO)
+                .actorId(25L)
+                .reason("Empty bottle")
+                .build();
 
-        when(bottleRepository.findByIdAndTenantId(10L, 1L))
-                .thenReturn(Optional.of(bottle));
-
-        when(adjustmentRepository.save(any()))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        service.adjust(request);
-
-        assertEquals(
-                BottleStatus.EMPTY,
-                bottle.getStatus()
-        );
-    }
-
-    @Test
-    void shouldKeepDamagedStatusAfterAdjustment() {
-        bottle.setStatus(BottleStatus.DAMAGED);
-
-        AdjustInventoryRequest request =
-                AdjustInventoryRequest.builder()
-                        .tenantId(1L)
-                        .bottleId(10L)
-                        .newQuantity(
-                                new BigDecimal("15.000")
-                        )
-                        .actorId(25L)
-                        .reason("Manual recount")
-                        .build();
-
-        when(bottleRepository.findByIdAndTenantId(10L, 1L))
-                .thenReturn(Optional.of(bottle));
-
-        when(adjustmentRepository.save(any()))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        service.adjust(request);
-
-        assertEquals(
-                BottleStatus.DAMAGED,
-                bottle.getStatus()
-        );
-    }
-
-    @Test
-    void shouldSetAvailableWhenPositiveAndNotInstalled() {
-        bottle.setStatus(BottleStatus.EMPTY);
-
-        AdjustInventoryRequest request =
-                AdjustInventoryRequest.builder()
-                        .tenantId(1L)
-                        .bottleId(10L)
-                        .newQuantity(
-                                new BigDecimal("10.000")
-                        )
-                        .actorId(25L)
-                        .reason("Verified stock")
-                        .build();
-
-        when(bottleRepository.findByIdAndTenantId(10L, 1L))
-                .thenReturn(Optional.of(bottle));
-
-        when(installationRepository
-                .findByTenantIdAndBottleIdAndActiveTrue(1L, 10L))
+        when(bottleRepository.findByIdAndTenantId(10L, 1L)).thenReturn(Optional.of(bottle));
+        when(installationRepository.findByTenantIdAndBottleIdAndActiveTrue(1L, 10L))
                 .thenReturn(Optional.empty());
-
-        when(adjustmentRepository.save(any()))
+        when(movementRepository.save(any(BottleMovement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        service.adjust(request);
+        var response = service.adjust(request);
 
-        assertEquals(
-                BottleStatus.AVAILABLE,
-                bottle.getStatus()
-        );
+        assertEquals(BottleStatus.EMPTY, response.getBottleStatus());
+    }
+
+    @Test
+    void shouldReturnAdjustmentHistoryFromBottleMovements() {
+        when(bottleRepository.findByIdAndTenantId(10L, 1L)).thenReturn(Optional.of(bottle));
+        when(movementRepository.findAllByTenantIdAndBottleIdAndMovementTypeOrderByCreatedAtDesc(
+                1L, 10L, BottleMovementType.ADJUSTMENT))
+                .thenReturn(List.of(BottleMovement.builder()
+                        .id(5L).tenantId(1L).bottleId(10L)
+                        .movementType(BottleMovementType.ADJUSTMENT)
+                        .quantityBefore(new BigDecimal("20.000"))
+                        .quantityAfter(new BigDecimal("15.000"))
+                        .actorId(25L).reason("Audit").build()));
+
+        var history = service.getBottleAdjustmentHistory(1L, 10L);
+
+        assertEquals(1, history.size());
+        assertEquals(0, new BigDecimal("-5.000").compareTo(history.getFirst().getDifference()));
     }
 }

@@ -23,19 +23,26 @@ class MachineConnectivityMonitorTest {
         Instant now = Instant.parse("2026-11-24T08:00:00Z");
         MachineRepository machines = mock(MachineRepository.class);
         MachineAlertService alerts = mock(MachineAlertService.class);
-        Machine machine = mock(Machine.class);
-        when(machines
-            .findTop100ByDeviceRegistrationStatusAndOperationalStatusInAndLastSeenAtLessThanEqualOrderByLastSeenAtAsc(
+        Machine unstableMachine = mock(Machine.class);
+        Machine offlineMachine = mock(Machine.class);
+        when(machines.findMachinesToMarkUnstable(
+                DeviceRegistrationStatus.ACTIVE,
+                MachineOperationalStatus.ONLINE,
+                now.minusSeconds(20),
+                now.minusSeconds(40))).thenReturn(List.of(unstableMachine));
+        when(machines.findMachinesToMarkOffline(
                 DeviceRegistrationStatus.ACTIVE,
                 List.of(MachineOperationalStatus.ONLINE, MachineOperationalStatus.UNSTABLE),
-                now.minusSeconds(15))).thenReturn(List.of(machine));
+                now.minusSeconds(40))).thenReturn(List.of(offlineMachine));
 
-        new MachineConnectivityMonitor(machines, alerts, 15_000,
+        new MachineConnectivityMonitor(machines, alerts, 20_000, 40_000,
             Clock.fixed(now, ZoneOffset.UTC)).markTimedOutMachinesOffline();
 
-        verify(machine).setOperationalStatus(MachineOperationalStatus.OFFLINE);
-        verify(machines).save(machine);
-        verify(alerts).record(machine, MachineAlertType.MACHINE_OFFLINE, MachineAlertSeverity.HIGH,
+        verify(unstableMachine).setOperationalStatus(MachineOperationalStatus.UNSTABLE);
+        verify(machines).save(unstableMachine);
+        verify(offlineMachine).setOperationalStatus(MachineOperationalStatus.OFFLINE);
+        verify(machines).save(offlineMachine);
+        verify(alerts).record(offlineMachine, MachineAlertType.MACHINE_OFFLINE, MachineAlertSeverity.HIGH,
             MachineAlertSource.MONITOR, null, "Machine heartbeat timed out", now);
     }
 }

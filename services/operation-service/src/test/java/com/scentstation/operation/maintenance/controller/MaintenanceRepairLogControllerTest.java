@@ -50,9 +50,6 @@ class MaintenanceRepairLogControllerTest {
         request.setCorrectiveAction(
                 "Replace seal"
         );
-        request.setCost(
-                new BigDecimal("100.00")
-        );
         request.setRepairResult(
                 MaintenanceRepairResult.SUCCESS
         );

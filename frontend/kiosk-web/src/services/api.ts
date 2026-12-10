@@ -162,6 +162,7 @@ export const kioskApi = {
     try { await request<void>('/api/auth/logout', { method: 'POST' }) }
     finally { authToken.clear() }
   },
+  machines: (tenantId?: number) => request<Machine[]>(tenantId ? `/api/machines?tenantId=${tenantId}` : '/api/machines'),
   machine: (machineId: number) => request<Machine>(`/api/machines/${machineId}`),
   slots: (machineId: number) => request<Slot[]>(`/api/machines/${machineId}/slots`),
   products: (tenantId: number) => request<Product[]>(`/api/products?tenantId=${tenantId}`),

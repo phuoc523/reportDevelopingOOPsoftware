@@ -1,5 +1,6 @@
 package com.scentstation.operation.maintenance.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.scentstation.operation.maintenance.enums.PostMaintenanceTestStatus;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -39,6 +40,16 @@ public class PostMaintenanceTest {
 
     @Column(name = "ticket_id", nullable = false)
     private Long ticketId;
+
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(
+            name = "ticket_id",
+            insertable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "fk_post_maintenance_tests_ticket")
+    )
+    private MaintenanceTicket ticket;
 
     @Column(name = "machine_id", nullable = false)
     private Long machineId;

@@ -6,7 +6,6 @@ import com.scentstation.operation.maintenance.entity.MaintenanceChecklistItem;
 import com.scentstation.operation.maintenance.entity.MaintenanceRepairLog;
 import com.scentstation.operation.maintenance.entity.PostMaintenanceTest;
 import com.scentstation.operation.maintenance.enums.MaintenancePriority;
-import com.scentstation.operation.maintenance.enums.MaintenanceSeverity;
 import com.scentstation.operation.maintenance.enums.MaintenanceStatus;
 import com.scentstation.operation.maintenance.enums.MaintenanceRepairResult;
 import com.scentstation.operation.maintenance.enums.PostMaintenanceTestStatus;
@@ -115,9 +114,6 @@ class MaintenanceTicketIntegrationTest {
                         .title("Tenant 2 ticket")
                         .description("Maintenance")
                         .category("TEST")
-                        .severity(
-                                MaintenanceSeverity.MAJOR
-                        )
                         .priority(
                                 MaintenancePriority.HIGH
                         )
@@ -154,9 +150,6 @@ class MaintenanceTicketIntegrationTest {
                         .title("Initial")
                         .description("Initial description")
                         .category("TEST")
-                        .severity(
-                                MaintenanceSeverity.MINOR
-                        )
                         .priority(
                                 MaintenancePriority.LOW
                         )
@@ -200,10 +193,6 @@ class MaintenanceTicketIntegrationTest {
                                 .value("Updated")
                 )
                 .andExpect(
-                        jsonPath("$.severity")
-                                .value("CRITICAL")
-                )
-                .andExpect(
                         jsonPath("$.priority")
                                 .value("URGENT")
                 )
@@ -223,7 +212,6 @@ class MaintenanceTicketIntegrationTest {
                         .title("Pump failure")
                         .description("Pump cannot dispense")
                         .category("PUMP_FAILURE")
-                        .severity(MaintenanceSeverity.MAJOR)
                         .priority(MaintenancePriority.HIGH)
                         .status(MaintenanceStatus.IN_PROGRESS)
                         .reportedByActorId(900L)

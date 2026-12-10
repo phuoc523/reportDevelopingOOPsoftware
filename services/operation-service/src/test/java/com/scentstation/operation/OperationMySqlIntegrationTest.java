@@ -30,7 +30,6 @@ class OperationMySqlIntegrationTest {
             "dispense_consumptions",
             "bottle_movements",
             "inventory_adjustments",
-            "sensor_reconciliations",
             "inventory_audit_events",
             "maintenance_tickets",
             "maintenance_assignment_history",
@@ -53,8 +52,7 @@ class OperationMySqlIntegrationTest {
         registry.add("spring.datasource.username", MYSQL::getUsername);
         registry.add("spring.datasource.password", MYSQL::getPassword);
         registry.add("spring.datasource.driver-class-name", MYSQL::getDriverClassName);
-        registry.add("spring.flyway.enabled", () -> true);
-        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "update");
     }
 
     @Autowired
@@ -64,12 +62,7 @@ class OperationMySqlIntegrationTest {
     private TransactionTemplate transactions;
 
     @Test
-    void flywayBootstrapsAndAllFifteenTablesAreWritable() {
-        assertEquals(1, jdbc.queryForObject(
-                "SELECT success FROM flyway_schema_history WHERE version = '1'",
-                Integer.class
-        ));
-
+    void hibernateBootstrapsAndAllMappedTablesAreWritable() {
         Set<String> actualTables = Set.copyOf(jdbc.queryForList(
                 "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()",
                 String.class

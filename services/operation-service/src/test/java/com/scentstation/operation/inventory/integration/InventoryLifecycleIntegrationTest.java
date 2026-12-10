@@ -1,6 +1,5 @@
 package com.scentstation.operation.inventory.integration;
 
-import com.scentstation.operation.inventory.enums.InventoryAuditAction;
 import com.scentstation.operation.inventory.dto.response.BottleResponse;
 import com.scentstation.operation.inventory.enums.BottleStatus;
 import com.scentstation.operation.inventory.dto.request.RecordDispenseRequest;
@@ -60,8 +59,5 @@ class InventoryLifecycleIntegrationTest extends InventoryIntegrationTestSupport 
         assertEquals(1, movementRepository
                 .findAllByTenantIdAndMovementTypeOrderByCreatedAtDesc(
                         TENANT_ID, BottleMovementType.CUSTOMER_CONSUMPTION).size());
-        assertEquals(1, auditRepository
-                .findAllByTenantIdAndActionOrderByCreatedAtDesc(
-                        TENANT_ID, InventoryAuditAction.DISPENSE_RECORDED).size());
     }
 }

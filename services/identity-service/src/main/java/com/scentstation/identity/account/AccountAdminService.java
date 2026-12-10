@@ -103,6 +103,23 @@ public class AccountAdminService {
         return result.stream().map(AccountResponse::from).toList();
     }
 
+    public List<AccountResponse> listTechnicians() {
+        boolean allowed = access.platform()
+            || access.has(Permission.MAINTENANCE_MANAGE)
+            || access.has(Permission.ALERT_MANAGE)
+            || access.has(Permission.BRAND_USER_MANAGE);
+        if (!allowed) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Technician list permission required");
+        }
+        Long tenantId = access.current().tenantId();
+        List<User> result = tenantId == null ? users.findAll() : users.findByTenantId(tenantId);
+        return result.stream()
+            .filter(u -> u.isActive() && !u.isLocked())
+            .filter(u -> RolePermissions.effectiveRoles(u.getRoles(), u.getRole()).contains(Role.TECHNICIAN))
+            .map(AccountResponse::from)
+            .toList();
+    }
+
     public AccountResponse detail(Long id, boolean platform) {
         return AccountResponse.from(target(id, platform, false));
     }

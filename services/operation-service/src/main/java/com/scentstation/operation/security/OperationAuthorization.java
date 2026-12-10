@@ -41,7 +41,7 @@ public class OperationAuthorization {
                 ? tickets.findById(ticketId)
                 : tickets.findByIdAndTenantId(ticketId, actor.tenantId()))
                 .orElseThrow(() -> forbidden("Maintenance ticket access is not allowed"));
-        requireMachineScope(actor, ticket.getMachineId(), ticket.getLocationId());
+        requireMachineScope(actor, ticket.getMachineId(), null);
         return ticket;
     }
 
@@ -61,7 +61,7 @@ public class OperationAuthorization {
     public List<MaintenanceTicketResponse> filterTickets(
             IdentityPrincipal actor, List<MaintenanceTicketResponse> values
     ) {
-        return values.stream().filter(ticket -> allowed(actor, ticket.getMachineId(), ticket.getLocationId())).toList();
+        return values.stream().filter(ticket -> allowed(actor, ticket.getMachineId(), null)).toList();
     }
 
     private boolean allowed(IdentityPrincipal actor, Long machineId, Long locationId) {

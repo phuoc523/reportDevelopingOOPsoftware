@@ -53,10 +53,11 @@ bool mdnsStarted = false;
 String currentWifiSsid = WIFI_SSID;
 String currentWifiPassword = WIFI_PASSWORD;
 String currentMqttHost = MQTT_HOST;
+String currentMachineId = MACHINE_ID;
 float remainingPercent[] = {100.0F, 100.0F, 100.0F, 100.0F};
 
 String topic(const char* channel) {
-  return "scentstation/" + String(MACHINE_ID) + "/" + channel;
+  return "scentstation/" + currentMachineId + "/" + channel;
 }
 
 bool publishQos1(const char* channel, const char* json, size_t length) {
@@ -123,7 +124,7 @@ void publishResponse(const String& commandId, const char* status, const String& 
   JsonDocument document;
   document["schemaVersion"] = 1;
   document["messageId"] = newMessageId();
-  document["machineId"] = MACHINE_ID;
+  document["machineId"] = currentMachineId;
   document["type"] = "COMMAND_RESPONSE";
   document["timestamp"] = timestampNow();
   JsonObject payload = document["payload"].to<JsonObject>();
@@ -175,7 +176,7 @@ void handleCommand(byte* bytes, unsigned int length) {
   JsonDocument document;
   if (deserializeJson(document, bytes, length) != DeserializationError::Ok) return;
   if (document["schemaVersion"].as<int>() != 1
-      || document["machineId"].as<String>() != MACHINE_ID
+      || document["machineId"].as<String>() != currentMachineId
       || document["type"].as<String>() != "DISPENSE_COMMAND") return;
 
   JsonObject payload = document["payload"];
@@ -191,6 +192,16 @@ void handleCommand(byte* bytes, unsigned int length) {
   bool duplicate = false;
   replayIfDuplicate(commandId, duplicate);
   if (duplicate) return;
+
+  if (action == "ALL_ON" || action == "ALL_OFF") {
+    int level = (action == "ALL_ON") ? HIGH : LOW;
+    for (const SlotPin& slot : SLOT_PINS) {
+      digitalWrite(slot.pin, level);
+    }
+    Serial.printf("ALL LEDS %s\n", level == HIGH ? "ON" : "OFF");
+    publishResponse(commandId, "DISPENSED", level == HIGH ? "All LEDs turned ON" : "All LEDs turned OFF");
+    return;
+  }
 
   int pin = pinForSlot(slotId);
   if (action != "DISPENSE" || pin < 0 || durationMs < MIN_DURATION_MS
@@ -237,7 +248,7 @@ void publishHeartbeat() {
   JsonDocument document;
   document["schemaVersion"] = 1;
   document["messageId"] = newMessageId();
-  document["machineId"] = MACHINE_ID;
+  document["machineId"] = currentMachineId;
   document["type"] = "HEARTBEAT";
   document["timestamp"] = timestampNow();
   JsonObject payload = document["payload"].to<JsonObject>();
@@ -255,7 +266,7 @@ void publishTelemetry() {
   JsonDocument document;
   document["schemaVersion"] = 1;
   document["messageId"] = newMessageId();
-  document["machineId"] = MACHINE_ID;
+  document["machineId"] = currentMachineId;
   document["type"] = "TELEMETRY";
   document["timestamp"] = timestampNow();
   JsonArray readings = document["payload"]["slots"].to<JsonArray>();
@@ -276,7 +287,7 @@ void publishDeviceEvent(const char* eventType, const char* details) {
   JsonDocument document;
   document["schemaVersion"] = 1;
   document["messageId"] = newMessageId();
-  document["machineId"] = MACHINE_ID;
+  document["machineId"] = currentMachineId;
   document["type"] = "DEVICE_EVENT";
   document["timestamp"] = timestampNow();
   JsonObject payload = document["payload"].to<JsonObject>();
@@ -296,7 +307,7 @@ void publishDeviceAlert(const String& alertType, const String& severity,
   JsonDocument document;
   document["schemaVersion"] = 1;
   document["messageId"] = newMessageId();
-  document["machineId"] = MACHINE_ID;
+  document["machineId"] = currentMachineId;
   document["type"] = "DEVICE_ALERT";
   document["timestamp"] = timestampNow();
   JsonObject payload = document["payload"].to<JsonObject>();
@@ -318,7 +329,7 @@ void publishDeviceAlert(const String& alertType, const String& severity,
 void printStatusJson() {
   JsonDocument doc;
   doc["type"] = "STATUS";
-  doc["machineId"] = MACHINE_ID;
+  doc["machineId"] = currentMachineId;
   doc["firmwareVersion"] = FIRMWARE_VERSION;
   doc["wifiConnected"] = WiFi.status() == WL_CONNECTED;
   doc["ssid"] = currentWifiSsid;
@@ -438,6 +449,20 @@ void handleSerialDemo() {
   String line = Serial.readStringUntil('\n');
   line.trim();
   if (line.isEmpty()) return;
+  if (line == "ALL_ON") {
+    for (const SlotPin& slot : SLOT_PINS) {
+      digitalWrite(slot.pin, HIGH);
+    }
+    Serial.println("ALL_ON: 4 LEDs ON");
+    return;
+  }
+  if (line == "ALL_OFF") {
+    for (const SlotPin& slot : SLOT_PINS) {
+      digitalWrite(slot.pin, LOW);
+    }
+    Serial.println("ALL_OFF: 4 LEDs OFF");
+    return;
+  }
   if (line == "STATUS") {
     printStatusJson();
     return;
@@ -485,6 +510,24 @@ void handleSerialDemo() {
     publishDeviceAlert(alertType, severity, slotId, summary);
     return;
   }
+  if (line.startsWith("MACHINE ")) {
+    String nextMachineId = line.substring(8);
+    nextMachineId.trim();
+    if (nextMachineId.isEmpty()) {
+      Serial.println("Use: MACHINE <machineId>");
+      return;
+    }
+    preferences.putString("machineId", nextMachineId);
+    currentMachineId = nextMachineId;
+    String clientId = "esp32-" + currentMachineId + "-"
+        + String(static_cast<uint32_t>(ESP.getEfuseMac()), HEX);
+    if (mqtt.connected()) mqtt.stop();
+    mqtt.setId(clientId);
+    lastReconnectAttemptAt = 0;
+    rebootEventPublished = false;
+    Serial.printf("Machine ID updated to %s (reconnecting MQTT...)\n", currentMachineId.c_str());
+    return;
+  }
   if (line.startsWith("BROKER ")) {
     String nextHost = line.substring(7);
     nextHost.trim();
@@ -499,7 +542,7 @@ void handleSerialDemo() {
     Serial.printf("MQTT broker updated to %s (reconnecting...)\n", currentMqttHost.c_str());
     return;
   }
-  Serial.println("Use: STATUS | SCAN_WIFI | WIFI <ssid>|<pass>[|<broker>] | LEVEL <slotId> <0-100> | ALERT <type> <sev> [slot] | BROKER <ip>");
+  Serial.println("Use: STATUS | ALL_ON | ALL_OFF | MACHINE <id> | SCAN_WIFI | WIFI <ssid>|<pass>[|<broker>] | LEVEL <slotId> <0-100> | ALERT <type> <sev> [slot] | BROKER <ip>");
 }
 
 bool isSameSubnet(const IPAddress& candidate) {
@@ -615,8 +658,13 @@ void setup() {
   if (!storedHost.isEmpty()) {
     currentMqttHost = storedHost;
   }
+  String storedMachineId = preferences.getString("machineId", "");
+  storedMachineId.trim();
+  if (!storedMachineId.isEmpty()) {
+    currentMachineId = storedMachineId;
+  }
   connectWifiBlocking(WIFI_CONNECT_TIMEOUT_MS);
-  String clientId = "esp32-" + String(MACHINE_ID) + "-"
+  String clientId = "esp32-" + currentMachineId + "-"
       + String(static_cast<uint32_t>(ESP.getEfuseMac()), HEX);
   mqtt.setId(clientId);
   mqtt.setUsernamePassword(MQTT_USERNAME, MQTT_PASSWORD);

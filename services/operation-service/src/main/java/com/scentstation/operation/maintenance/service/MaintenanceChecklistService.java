@@ -3,10 +3,8 @@ package com.scentstation.operation.maintenance.service;
 import com.scentstation.operation.maintenance.dto.request.CompleteChecklistItemRequest;
 import com.scentstation.operation.maintenance.dto.request.CreateChecklistItemRequest;
 import com.scentstation.operation.maintenance.dto.response.MaintenanceChecklistItemResponse;
-import com.scentstation.operation.maintenance.entity.MaintenanceAuditEvent;
 import com.scentstation.operation.maintenance.entity.MaintenanceChecklistItem;
 import com.scentstation.operation.maintenance.entity.MaintenanceTicket;
-import com.scentstation.operation.maintenance.enums.MaintenanceAuditAction;
 import com.scentstation.operation.maintenance.enums.MaintenanceStatus;
 import com.scentstation.operation.maintenance.exception.InvalidMaintenanceTicketException;
 import com.scentstation.operation.maintenance.exception.MaintenanceChecklistNotFoundException;
@@ -28,16 +26,9 @@ import java.util.List;
 @RequiredArgsConstructor
 public class MaintenanceChecklistService {
 
-    private final MaintenanceChecklistRepository
-            maintenanceChecklistRepository;
-
-    private final MaintenanceTicketRepository
-            maintenanceTicketRepository;
-
-    private final MaintenanceChecklistMapper
-            maintenanceChecklistMapper;
-
-    private final MaintenanceAuditService maintenanceAuditService;
+    private final MaintenanceChecklistRepository maintenanceChecklistRepository;
+    private final MaintenanceTicketRepository maintenanceTicketRepository;
+    private final MaintenanceChecklistMapper maintenanceChecklistMapper;
     private MaintenanceChecklistCache checklistCache;
 
     @Autowired(required = false)
@@ -45,120 +36,108 @@ public class MaintenanceChecklistService {
         this.checklistCache = checklistCache;
     }
 
-    // Thêm checklist item vào maintenance ticket đang còn hiệu lực.
     @Transactional
     public MaintenanceChecklistItemResponse createChecklistItem(
             Long ticketId,
             CreateChecklistItemRequest request
     ) {
-        MaintenanceTicket ticket =
-                findTicketForTenant(
-                        request.getTenantId(),
-                        ticketId
-                );
-
+        MaintenanceTicket ticket = findTicketForTenant(request.getTenantId(), ticketId);
         validateTicketAllowsChecklistChanges(ticket);
 
-        MaintenanceChecklistItem item =
-                maintenanceChecklistMapper.toEntity(
-                        ticketId,
-                        request
-                );
-
-        MaintenanceChecklistItem saved =
-                maintenanceChecklistRepository.save(item);
-
-        recordAudit(
-                ticket,
-                saved,
-                MaintenanceAuditAction.CHECKLIST_CREATED,
-                null,
-                null,
-                "completed=false"
-        );
+        MaintenanceChecklistItem item = maintenanceChecklistMapper.toEntity(ticketId, request);
+        MaintenanceChecklistItem saved = maintenanceChecklistRepository.save(item);
         evictAfterCommit(request.getTenantId(), ticketId);
 
-        return maintenanceChecklistMapper
-                .toResponse(saved);
+        return maintenanceChecklistMapper.toResponse(saved);
     }
 
-    // Đánh dấu checklist item thuộc đúng maintenance ticket đã hoàn thành.
+    @Transactional
+    public MaintenanceChecklistItemResponse updateChecklistItem(
+            Long ticketId,
+            Long checklistItemId,
+            CreateChecklistItemRequest request
+    ) {
+        MaintenanceChecklistItem item = maintenanceChecklistRepository
+                .findByIdAndTenantId(checklistItemId, request.getTenantId())
+                .orElseThrow(() -> new MaintenanceChecklistNotFoundException(checklistItemId));
+
+        if (!item.getTicketId().equals(ticketId)) {
+            throw new MaintenanceChecklistNotFoundException(checklistItemId);
+        }
+
+        MaintenanceTicket ticket = findTicketForTenant(request.getTenantId(), ticketId);
+        validateTicketAllowsChecklistChanges(ticket);
+
+        if (item.isCompleted()) {
+            throw new InvalidMaintenanceTicketException("Completed checklist item cannot be edited");
+        }
+
+        item.setItemName(request.getItemName().trim());
+        item.setDescription(request.getDescription());
+        item.setRequired(request.isRequired());
+
+        MaintenanceChecklistItem saved = maintenanceChecklistRepository.save(item);
+        evictAfterCommit(request.getTenantId(), ticketId);
+
+        return maintenanceChecklistMapper.toResponse(saved);
+    }
+
+    @Transactional
+    public void deleteChecklistItem(Long ticketId, Long checklistItemId, Long tenantId) {
+        MaintenanceChecklistItem item = maintenanceChecklistRepository
+                .findByIdAndTenantId(checklistItemId, tenantId)
+                .orElseThrow(() -> new MaintenanceChecklistNotFoundException(checklistItemId));
+
+        if (!item.getTicketId().equals(ticketId)) {
+            throw new MaintenanceChecklistNotFoundException(checklistItemId);
+        }
+
+        MaintenanceTicket ticket = findTicketForTenant(tenantId, ticketId);
+        validateTicketAllowsChecklistChanges(ticket);
+
+        if (item.isCompleted()) {
+            throw new InvalidMaintenanceTicketException("Completed checklist item cannot be deleted");
+        }
+
+        maintenanceChecklistRepository.delete(item);
+        evictAfterCommit(tenantId, ticketId);
+    }
+
     @Transactional
     public MaintenanceChecklistItemResponse completeChecklistItem(
             Long ticketId,
             Long checklistItemId,
             CompleteChecklistItemRequest request
     ) {
-        MaintenanceChecklistItem item =
-                maintenanceChecklistRepository
-                        .findByIdAndTenantId(
-                                checklistItemId,
-                                request.getTenantId()
-                        )
-                        .orElseThrow(() ->
-                                new MaintenanceChecklistNotFoundException(
-                                        checklistItemId
-                                )
-                        );
+        MaintenanceChecklistItem item = maintenanceChecklistRepository
+                .findByIdAndTenantId(checklistItemId, request.getTenantId())
+                .orElseThrow(() -> new MaintenanceChecklistNotFoundException(checklistItemId));
 
         if (!item.getTicketId().equals(ticketId)) {
-            throw new MaintenanceChecklistNotFoundException(
-                    checklistItemId
-            );
+            throw new MaintenanceChecklistNotFoundException(checklistItemId);
         }
 
-        MaintenanceTicket ticket =
-                findTicketForTenant(
-                        request.getTenantId(),
-                        ticketId
-                );
-
+        MaintenanceTicket ticket = findTicketForTenant(request.getTenantId(), ticketId);
         validateTicketAllowsChecklistChanges(ticket);
 
         if (item.isCompleted()) {
-            throw new InvalidMaintenanceTicketException(
-                    "Checklist item is already completed"
-            );
+            throw new InvalidMaintenanceTicketException("Checklist item is already completed");
         }
 
         item.setCompleted(true);
-        item.setResultNote(
-                request.getResultNote()
-        );
-        item.setCompletedByActorId(
-                request.getCompletedByActorId()
-        );
-        item.setCompletedAt(
-                LocalDateTime.now()
-        );
+        item.setResultNote(request.getResultNote());
+        item.setCompletedByActorId(request.getCompletedByActorId());
+        item.setCompletedAt(LocalDateTime.now());
 
-        MaintenanceChecklistItem saved =
-                maintenanceChecklistRepository.save(item);
-
-        recordAudit(
-                ticket,
-                saved,
-                MaintenanceAuditAction.CHECKLIST_COMPLETED,
-                request.getCompletedByActorId(),
-                "completed=false",
-                "completed=true"
-        );
+        MaintenanceChecklistItem saved = maintenanceChecklistRepository.save(item);
         evictAfterCommit(request.getTenantId(), ticketId);
 
-        return maintenanceChecklistMapper
-                .toResponse(saved);
+        return maintenanceChecklistMapper.toResponse(saved);
     }
 
-    // Lấy toàn bộ checklist item của một ticket trong đúng tenant.
     @Transactional(readOnly = true)
-    public List<MaintenanceChecklistItemResponse> getChecklist(
-            Long tenantId,
-            Long ticketId
-    ) {
-        findTicketForTenant(
-                tenantId,
-                ticketId
-        );
+    public List<MaintenanceChecklistItemResponse> getChecklist(Long tenantId, Long ticketId) {
+        findTicketForTenant(tenantId, ticketId);
 
         List<MaintenanceChecklistItemResponse> cached =
                 checklistCache == null ? null : checklistCache.get(tenantId, ticketId);
@@ -167,14 +146,9 @@ public class MaintenanceChecklistService {
         }
 
         List<MaintenanceChecklistItemResponse> result = maintenanceChecklistRepository
-                .findAllByTenantIdAndTicketIdOrderByIdAsc(
-                        tenantId,
-                        ticketId
-                )
+                .findAllByTenantIdAndTicketIdOrderByIdAsc(tenantId, ticketId)
                 .stream()
-                .map(
-                        maintenanceChecklistMapper::toResponse
-                )
+                .map(maintenanceChecklistMapper::toResponse)
                 .toList();
         if (checklistCache != null) {
             checklistCache.put(tenantId, ticketId, result);
@@ -182,79 +156,26 @@ public class MaintenanceChecklistService {
         return result;
     }
 
-    // Kiểm tra ticket còn checklist bắt buộc chưa hoàn thành hay không.
     @Transactional(readOnly = true)
-    public boolean hasIncompleteRequiredChecklist(
-            Long tenantId,
-            Long ticketId
-    ) {
-        findTicketForTenant(
-                tenantId,
-                ticketId
-        );
-
+    public boolean hasIncompleteRequiredChecklist(Long tenantId, Long ticketId) {
+        findTicketForTenant(tenantId, ticketId);
         return maintenanceChecklistRepository
-                .existsByTenantIdAndTicketIdAndRequiredTrueAndCompletedFalse(
-                        tenantId,
-                        ticketId
-                );
+                .existsByTenantIdAndTicketIdAndRequiredTrueAndCompletedFalse(tenantId, ticketId);
     }
 
-    // Tìm maintenance ticket trong phạm vi tenant.
-    private MaintenanceTicket findTicketForTenant(
-            Long tenantId,
-            Long ticketId
-    ) {
+    private MaintenanceTicket findTicketForTenant(Long tenantId, Long ticketId) {
         return maintenanceTicketRepository
-                .findByIdAndTenantId(
-                        ticketId,
-                        tenantId
-                )
-                .orElseThrow(() ->
-                        new MaintenanceNotFoundException(
-                                ticketId
-                        )
-                );
+                .findByIdAndTenantId(ticketId, tenantId)
+                .orElseThrow(() -> new MaintenanceNotFoundException(ticketId));
     }
 
-    // Không cho sửa checklist của ticket đã hoàn tất hoặc bị hủy.
-    private void validateTicketAllowsChecklistChanges(
-            MaintenanceTicket ticket
-    ) {
-        if (ticket.getStatus()
-                == MaintenanceStatus.COMPLETED
-                || ticket.getStatus()
-                == MaintenanceStatus.CANCELLED) {
-
+    private void validateTicketAllowsChecklistChanges(MaintenanceTicket ticket) {
+        if (ticket.getStatus() == MaintenanceStatus.COMPLETED
+                || ticket.getStatus() == MaintenanceStatus.CANCELLED) {
             throw new InvalidMaintenanceTicketException(
                     "Checklist cannot be changed for completed or cancelled ticket"
             );
         }
-    }
-
-    // Ghi audit cho thay đổi checklist trong transaction hiện tại.
-    private void recordAudit(
-            MaintenanceTicket ticket,
-            MaintenanceChecklistItem item,
-            MaintenanceAuditAction action,
-            Long actorId,
-            String beforeState,
-            String afterState
-    ) {
-        maintenanceAuditService.record(
-                MaintenanceAuditEvent.builder()
-                        .tenantId(ticket.getTenantId())
-                        .action(action)
-                        .entityType("CHECKLIST_ITEM")
-                        .entityId(item.getId())
-                        .actorId(actorId)
-                        .ticketId(ticket.getId())
-                        .machineId(ticket.getMachineId())
-                        .beforeState(beforeState)
-                        .afterState(afterState)
-                        .source("MAINTENANCE")
-                        .build()
-        );
     }
 
     private void evictAfterCommit(Long tenantId, Long ticketId) {

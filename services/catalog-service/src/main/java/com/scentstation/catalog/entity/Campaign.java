@@ -1,5 +1,6 @@
 package com.scentstation.catalog.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.scentstation.catalog.enums.DiscountType;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -30,8 +31,18 @@ public class Campaign {
     private Long tenantId;
 
     // Sản phẩm được áp dụng chương trình khuyến mãi.
-    @Column(nullable = false)
+    @Column(name = "product_id", nullable = false)
     private Long productId;
+
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(
+            name = "product_id",
+            insertable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "fk_campaigns_product")
+    )
+    private Product product;
 
     // Tên chương trình để quản trị viên dễ nhận biết.
     @Column(nullable = false)

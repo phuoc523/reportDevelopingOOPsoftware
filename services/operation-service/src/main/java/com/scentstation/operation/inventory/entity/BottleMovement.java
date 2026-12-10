@@ -1,5 +1,6 @@
 package com.scentstation.operation.inventory.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.scentstation.operation.inventory.enums.BottleMovementType;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -30,6 +31,16 @@ public class BottleMovement {
 
     @Column(name = "bottle_id", nullable = false)
     private Long bottleId;
+
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(
+            name = "bottle_id",
+            insertable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "fk_bottle_movements_bottle")
+    )
+    private Bottle bottle;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "movement_type", nullable = false, length = 30)

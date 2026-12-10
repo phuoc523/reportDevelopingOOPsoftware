@@ -19,6 +19,8 @@ import com.scentstation.repository.LocationRepository;
 import com.scentstation.repository.MachineHistoryRepository;
 import com.scentstation.repository.MachineRepository;
 import com.scentstation.repository.MachineSlotRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.lang.NonNull;
 import org.springframework.lang.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -41,6 +43,9 @@ public class MachineService {
     private final LocationRepository locations;
     private final ApplicationEventPublisher events;
     private final MachineAlertService machineAlerts;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public MachineService(MachineRepository machines, MachineSlotRepository slots,
                           MachineHistoryRepository history, LocationRepository locations,
@@ -83,6 +88,9 @@ public class MachineService {
         machine.setTenantId(request.getTenantId().trim());
         machine.setLocationId(request.getLocationId().trim());
         machine.setName(request.getName().trim());
+        machine.setOperationalStatus(MachineOperationalStatus.OFFLINE);
+        machine.setMaintenanceChecklistComplete(true);
+        machine.setPostMaintenanceTestPassed(true);
 
         try {
             Machine saved = machines.saveAndFlush(machine);
@@ -302,6 +310,19 @@ public class MachineService {
         return MachineResponse.from(saved);
     }
 
+
+    @Transactional
+    public void delete(@NonNull Long id) {
+        Machine machine = requireMachine(id);
+        entityManager.createQuery("DELETE FROM AlertHandoffOutbox e WHERE e.machineId = :id").setParameter("id", id).executeUpdate();
+        entityManager.createQuery("DELETE FROM MachineTelemetryLatest e WHERE e.machineId = :id").setParameter("id", id).executeUpdate();
+        entityManager.createQuery("DELETE FROM MachineDeviceEvent e WHERE e.machineId = :id").setParameter("id", id).executeUpdate();
+        entityManager.createQuery("DELETE FROM MachineCommand e WHERE e.machineId = :id").setParameter("id", id).executeUpdate();
+        entityManager.createQuery("DELETE FROM MachineAlert e WHERE e.machineId = :id").setParameter("id", id).executeUpdate();
+        entityManager.createQuery("DELETE FROM MachineHistory e WHERE e.machineId = :id").setParameter("id", id).executeUpdate();
+        entityManager.createQuery("DELETE FROM MachineSlot e WHERE e.machineId = :id").setParameter("id", id).executeUpdate();
+        machines.delete(machine);
+    }
 
     @Transactional(readOnly = true)
     public List<MachineHistoryResponse> history(@NonNull Long id) {

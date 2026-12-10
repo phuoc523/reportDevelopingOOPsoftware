@@ -614,7 +614,7 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
   const [inventoryKind, setInventoryKind] = useState<InventoryKind>('ALL')
   const [alertSeverityFilter, setAlertSeverityFilter] = useState(''); const [alertStatusFilter, setAlertStatusFilter] = useState('')
   const [onlyMyTickets, setOnlyMyTickets] = useState(false)
-  const [maintenancePrefill, setMaintenancePrefill] = useState<{ machineId?: number; title?: string; description?: string; category?: string; severity?: string } | undefined>(undefined)
+  const [maintenancePrefill, setMaintenancePrefill] = useState<{ machineId?: number; title?: string; description?: string; category?: string; priority?: string } | undefined>(undefined)
   const [productEditor, setProductEditor] = useState<Product | 'new' | null>(null); const [selectedMachine, setSelectedMachine] = useState<Machine | null>(null); const [machineSlots, setMachineSlots] = useState<Row[]>([]); const [machineInstallations, setMachineInstallations] = useState<BottleInstallation[]>([]); const [slotsLoading, setSlotsLoading] = useState(false)
   const showProduct = productEditor === 'new'; const setShowProduct = (show: boolean) => setProductEditor(show ? 'new' : null)
   const [tenantEditor, setTenantEditor] = useState<Tenant | 'new' | null>(null); const [userEditor, setUserEditor] = useState<Account | 'new' | null>(null)
@@ -912,7 +912,7 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
         users: ['username', 'fullName', 'roles', 'pendingApproval', 'active'],
         products: ['imageUrl', 'name', 'fragranceNotes', 'defaultPrice', 'available'],
         campaigns: ['name', 'productName', 'discountValue', 'active', 'endAt'],
-        machines: ['name', 'serialNumber', 'locationName', 'operationalStatus', 'lastSeenAt'],
+        machines: ['name', 'locationName', 'operationalStatus', 'lastSeenAt'],
         inventory: ['kind', 'productName', 'batchCode', 'bottleCode', 'movementType', 'currentQuantity', 'quantityAfter', 'expiryDate', 'status', 'updatedAt'],
         alerts: ['severity', 'type', 'summary', 'machineId', 'status'],
         maintenance: ['title', 'machineId', 'severity', 'status', 'dueAt'],
@@ -1123,7 +1123,21 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
     if (page === 'machines') {
       const machine = row as unknown as Machine
       if (platform) return <button onClick={() => openMachineSlots(machine)}>Xem đầu phun</button>
-      return <><button onClick={() => openMachineSlots(machine)}>Xem đầu phun</button>{tenantId && can(principal, ['MACHINE_CONFIGURE']) && <button onClick={() => setMachineEditor(machine)}>Chỉnh sửa</button>}{can(principal, ['MACHINE_CONTROL']) && <>{(machine.operationalStatus === 'OFFLINE' || machine.operationalStatus === 'UNSTABLE') && <button className="primary" onClick={() => void mutate(() => backend.setMachineOperationalStatus(machine.id, 'ONLINE'), 'Đã đưa kiosk về trạng thái trực tuyến.')}>Đưa về trực tuyến</button>}<button onClick={() => void mutate(() => backend.controlMachine(machine.id, machine.operationalStatus === 'DISABLED' ? 'ENABLE' : 'DISABLE'), machine.operationalStatus === 'DISABLED' ? 'Đã bật máy.' : 'Đã tắt máy.')}>{machine.operationalStatus === 'DISABLED' ? 'Bật máy' : 'Tắt máy'}</button></>}{can(principal, ['MACHINE_MAINTENANCE_CONTROL']) && machine.operationalStatus !== 'MAINTENANCE' && <button onClick={() => void mutate(() => backend.controlMachine(machine.id, 'ENTER_MAINTENANCE'), 'Đã chuyển máy sang trạng thái bảo trì.')}>Bảo trì</button>}</>
+      return <>
+        {can(principal, ['MACHINE_CONTROL']) && <>
+          <button
+            className={machine.operationalStatus === 'DISABLED' ? 'primary' : 'danger'}
+            onClick={() => void mutate(() => backend.controlMachine(machine.id, machine.operationalStatus === 'DISABLED' ? 'ENABLE' : 'DISABLE'), machine.operationalStatus === 'DISABLED' ? 'Đã bật máy.' : 'Đã tắt máy.')}
+          >
+            {machine.operationalStatus === 'DISABLED' ? 'Bật máy' : 'Tắt máy'}
+          </button>
+          {(machine.operationalStatus === 'OFFLINE' || machine.operationalStatus === 'UNSTABLE') && <button className="primary" onClick={() => void mutate(() => backend.setMachineOperationalStatus(machine.id, 'ONLINE'), 'Đã đưa kiosk về trạng thái trực tuyến.')}>Đưa về trực tuyến</button>}
+        </>}
+        <button onClick={() => openMachineSlots(machine)}>Xem đầu phun</button>
+        {tenantId && can(principal, ['MACHINE_CONFIGURE']) && <button onClick={() => setMachineEditor(machine)}>Chỉnh sửa</button>}
+        {can(principal, ['MACHINE_MAINTENANCE_CONTROL']) && machine.operationalStatus !== 'MAINTENANCE' && <button onClick={() => void mutate(() => backend.controlMachine(machine.id, 'ENTER_MAINTENANCE'), 'Đã chuyển máy sang trạng thái bảo trì.')}>Bảo trì</button>}
+        {tenantId && can(principal, ['MACHINE_CONFIGURE']) && <button className="danger" onClick={() => { if (window.confirm(`Xác nhận xóa Kiosk "${machine.name}" (#${machine.id}) và toàn bộ đầu phun của máy này?`)) { setSelectedDetailRow(null); void mutate(() => backend.deleteMachine(machine.id), `Đã xóa Kiosk ${machine.name}.`) } }}>Xóa</button>}
+      </>
     }
     if (page === 'alerts') {
       if (isAdminRole) return null
@@ -1135,7 +1149,7 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
         return <>
           {alert.status === 'OPEN' && <button onClick={() => void mutate(() => backend.alertAction(alertTenantId, alert.id, 'acknowledge'), 'Đã xác nhận cảnh báo.')}>Xác nhận</button>}
           {alert.status !== 'RESOLVED' && <button onClick={() => { const assignee = window.prompt('Nhập ID nhân viên (Kỹ thuật / Kho / Vận hành — không phân công cho Admin):', alert.assignedTo ?? ''); if (assignee?.trim()) { if (['4', '5', '9201', '9202'].includes(assignee.trim())) { setError('Không được phân công cảnh báo cho tài khoản Quản trị viên (Admin).'); return } void mutate(() => backend.assignAlert(alertTenantId, alert.id, assignee.trim(), 'Phân công từ quản lý vận hành'), 'Đã phân công cảnh báo cho nhân viên.') } }}>Phân công</button>}
-          {alert.status !== 'RESOLVED' && can(principal, ['MAINTENANCE_MANAGE']) && <button onClick={() => { setMaintenancePrefill({ machineId: alert.machineId, title: `[Cảnh báo #${alert.id}] ${alert.type}`, description: alert.summary || `Tạo từ cảnh báo #${alert.id}`, category: alert.type, severity: alert.severity === 'CRITICAL' ? 'CRITICAL' : alert.severity === 'HIGH' ? 'MAJOR' : 'MODERATE' }); setMaintenanceEditor('new') }}>Tạo phiếu bảo trì</button>}
+          {alert.status !== 'RESOLVED' && can(principal, ['MAINTENANCE_MANAGE']) && <button onClick={() => { setMaintenancePrefill({ machineId: alert.machineId, title: `[Cảnh báo #${alert.id}] ${alert.type}`, description: alert.summary || `Tạo từ cảnh báo #${alert.id}`, category: alert.type, priority: alert.severity === 'CRITICAL' ? 'URGENT' : alert.severity === 'HIGH' ? 'HIGH' : 'MEDIUM' }); setMaintenanceEditor('new') }}>Tạo phiếu bảo trì</button>}
           {alert.status !== 'RESOLVED' && <button onClick={() => void mutate(() => backend.alertAction(alertTenantId, alert.id, 'resolve', 'Đã xử lý bởi quản lý vận hành'), 'Đã xử lý cảnh báo.')}>Xử lý</button>}
           {alert.status === 'RESOLVED' && <button onClick={() => void mutate(() => backend.alertAction(alertTenantId, alert.id, 'reopen', 'Mở lại từ quản lý vận hành'), 'Đã mở lại cảnh báo.')}>Mở lại</button>}
         </>
@@ -1144,7 +1158,7 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
         return <>
           {alert.status === 'OPEN' && <button onClick={() => void mutate(() => backend.alertAction(alertTenantId, alert.id, 'acknowledge'), 'Đã xác nhận tiếp nhận sự cố máy.')}>Xác nhận</button>}
           {alert.status !== 'RESOLVED' && <button className="primary" onClick={() => void mutate(() => backend.alertAction(alertTenantId, alert.id, 'resolve', 'Đã xử lý sự cố máy bởi kỹ thuật viên'), 'Đã xử lý cảnh báo sự cố máy.')}>Xử lý</button>}
-          {alert.status !== 'RESOLVED' && can(principal, ['MAINTENANCE_MANAGE']) && <button onClick={() => { setMaintenancePrefill({ machineId: alert.machineId, title: `[Sự cố máy #${alert.id}] ${alert.type}`, description: alert.summary || `Tạo từ cảnh báo sự cố #${alert.id}`, category: alert.type, severity: alert.severity === 'CRITICAL' ? 'CRITICAL' : alert.severity === 'HIGH' ? 'MAJOR' : 'MODERATE' }); setMaintenanceEditor('new') }}>Tạo phiếu bảo trì</button>}
+          {alert.status !== 'RESOLVED' && can(principal, ['MAINTENANCE_MANAGE']) && <button onClick={() => { setMaintenancePrefill({ machineId: alert.machineId, title: `[Sự cố máy #${alert.id}] ${alert.type}`, description: alert.summary || `Tạo từ cảnh báo sự cố #${alert.id}`, category: alert.type, priority: alert.severity === 'CRITICAL' ? 'URGENT' : alert.severity === 'HIGH' ? 'HIGH' : 'MEDIUM' }); setMaintenanceEditor('new') }}>Tạo phiếu bảo trì</button>}
         </>
       }
       return null

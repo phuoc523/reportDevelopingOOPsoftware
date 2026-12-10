@@ -1,9 +1,11 @@
 package com.scentstation.security;
 
+import com.scentstation.entity.DeviceRegistrationStatus;
 import com.scentstation.entity.Machine;
 import com.scentstation.entity.MachineAlert;
 import com.scentstation.integration.identity.dto.IdentityPrincipal;
 import com.scentstation.repository.MachineRepository;
+import java.util.Comparator;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -95,6 +97,15 @@ public class MachineAuthorization {
 
     public List<Machine> listMachines(IdentityPrincipal actor, String permission, String requestedTenantId) {
         require(actor, permission);
+        if (globalCustomer(actor) && actor.tenantId() == null) {
+            List<Machine> source = (requestedTenantId != null && !requestedTenantId.isBlank())
+                ? machines.findAllByTenantIdOrderByIdAsc(Long.toString(MachineIdentifiers.requestTenant(requestedTenantId)))
+                : machines.findAll().stream().sorted(Comparator.comparing(Machine::getId)).toList();
+            return source.stream()
+                .filter(machine -> machine.getDeviceRegistrationStatus() == DeviceRegistrationStatus.ACTIVE)
+                .filter(machine -> allowed(actor, machine))
+                .toList();
+        }
         String targetTenant;
         if (platform(actor)) {
             if (requestedTenantId == null || requestedTenantId.isBlank()) {

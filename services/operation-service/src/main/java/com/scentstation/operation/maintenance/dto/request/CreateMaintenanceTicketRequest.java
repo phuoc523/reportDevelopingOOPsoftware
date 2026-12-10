@@ -1,14 +1,11 @@
 package com.scentstation.operation.maintenance.dto.request;
 
 import com.scentstation.operation.maintenance.enums.MaintenancePriority;
-import com.scentstation.operation.maintenance.enums.MaintenanceSeverity;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import lombok.Getter;
 import lombok.Setter;
-
-import java.time.LocalDateTime;
 
 @Getter
 @Setter
@@ -23,13 +20,7 @@ public class CreateMaintenanceTicketRequest {
     private Long machineId;
 
     @Positive
-    private Long locationId;
-
-    @Positive
     private Long slotId;
-
-    @Positive
-    private Long bottleId;
 
     @NotBlank
     private String title;
@@ -41,16 +32,9 @@ public class CreateMaintenanceTicketRequest {
     private String category;
 
     @NotNull
-    private MaintenanceSeverity severity;
-
-    @NotNull
     private MaintenancePriority priority;
 
     @NotNull
     @Positive
     private Long reportedByActorId;
-
-    private LocalDateTime dueAt;
-
-    private boolean critical;
 }

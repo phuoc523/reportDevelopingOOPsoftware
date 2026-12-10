@@ -1,7 +1,6 @@
 package com.scentstation.operation.inventory.service;
 
 import com.scentstation.operation.inventory.dto.request.CreateInventoryBatchRequest;
-import com.scentstation.operation.inventory.service.InventoryAuditService;
 import com.scentstation.operation.inventory.dto.response.InventoryBatchResponse;
 import com.scentstation.operation.inventory.entity.InventoryBatch;
 import com.scentstation.operation.inventory.exception.InvalidInventoryBatchDateException;
@@ -27,8 +26,6 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class InventoryBatchServiceTest {
 
-    @Mock
-    private InventoryAuditService auditService;
 
     @Mock
     private InventoryBatchRepository inventoryBatchRepository;

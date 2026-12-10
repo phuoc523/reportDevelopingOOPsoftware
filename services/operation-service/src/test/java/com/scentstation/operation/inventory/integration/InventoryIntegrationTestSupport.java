@@ -1,8 +1,6 @@
 package com.scentstation.operation.inventory.integration;
 
-import com.scentstation.operation.inventory.repository.InventoryAdjustmentRepository;
 import com.scentstation.operation.inventory.service.InventoryAdjustmentService;
-import com.scentstation.operation.inventory.repository.InventoryAuditEventRepository;
 import com.scentstation.operation.inventory.dto.request.CreateInventoryBatchRequest;
 import com.scentstation.operation.inventory.dto.response.InventoryBatchResponse;
 import com.scentstation.operation.inventory.repository.InventoryBatchRepository;
@@ -21,8 +19,6 @@ import com.scentstation.operation.inventory.integration.MachineSlotClient;
 import com.scentstation.operation.inventory.dto.response.MachineSlotInfo;
 import com.scentstation.operation.inventory.repository.BottleMovementRepository;
 import com.scentstation.operation.inventory.service.BottleMovementService;
-import com.scentstation.operation.inventory.repository.SensorReconciliationRepository;
-import com.scentstation.operation.inventory.service.SensorReconciliationService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -49,7 +45,6 @@ abstract class InventoryIntegrationTestSupport {
     @Autowired BottleInstallationService installationService;
     @Autowired DispenseConsumptionService dispenseService;
     @Autowired RemainingSprayService remainingSprayService;
-    @Autowired SensorReconciliationService reconciliationService;
     @Autowired InventoryAdjustmentService adjustmentService;
     @Autowired BottleMovementService movementService;
 
@@ -57,10 +52,7 @@ abstract class InventoryIntegrationTestSupport {
     @Autowired BottleRepository bottleRepository;
     @Autowired BottleInstallationRepository installationRepository;
     @Autowired DispenseConsumptionRepository consumptionRepository;
-    @Autowired SensorReconciliationRepository reconciliationRepository;
-    @Autowired InventoryAdjustmentRepository adjustmentRepository;
     @Autowired BottleMovementRepository movementRepository;
-    @Autowired InventoryAuditEventRepository auditRepository;
 
     @MockBean MachineSlotClient machineSlotClient;
 

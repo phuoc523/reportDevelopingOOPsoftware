@@ -10,7 +10,6 @@ import com.scentstation.operation.maintenance.dto.response.MaintenanceChecklistI
 import com.scentstation.operation.maintenance.entity.MaintenanceChecklistItem;
 import com.scentstation.operation.maintenance.entity.MaintenanceTicket;
 import com.scentstation.operation.maintenance.enums.MaintenancePriority;
-import com.scentstation.operation.maintenance.enums.MaintenanceSeverity;
 import com.scentstation.operation.maintenance.enums.MaintenanceStatus;
 import com.scentstation.operation.maintenance.mapper.MaintenanceChecklistMapper;
 import com.scentstation.operation.maintenance.repository.MaintenanceChecklistRepository;
@@ -25,7 +24,6 @@ class MaintenanceChecklistInvalidationTest {
         MaintenanceChecklistRepository checklistRepository = mock(MaintenanceChecklistRepository.class);
         MaintenanceTicketRepository ticketRepository = mock(MaintenanceTicketRepository.class);
         MaintenanceChecklistMapper mapper = mock(MaintenanceChecklistMapper.class);
-        MaintenanceAuditService audit = mock(MaintenanceAuditService.class);
         MaintenanceChecklistCache cache = mock(MaintenanceChecklistCache.class);
         MaintenanceTicket ticket = MaintenanceTicket.builder()
                 .id(1L)
@@ -34,7 +32,6 @@ class MaintenanceChecklistInvalidationTest {
                 .title("Maintenance")
                 .description("Maintenance")
                 .category("TEST")
-                .severity(MaintenanceSeverity.MODERATE)
                 .priority(MaintenancePriority.MEDIUM)
                 .status(MaintenanceStatus.IN_PROGRESS)
                 .reportedByActorId(8L)
@@ -64,7 +61,7 @@ class MaintenanceChecklistInvalidationTest {
                 .build());
 
         MaintenanceChecklistService service = new MaintenanceChecklistService(
-                checklistRepository, ticketRepository, mapper, audit);
+                checklistRepository, ticketRepository, mapper);
         service.setChecklistCache(cache);
 
         TransactionSynchronizationManager.initSynchronization();

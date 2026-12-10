@@ -10,4 +10,8 @@ public interface MachineSlotClient {
             Long machineId,
             Long slotId
     );
+
+    // Tạm tắt hoặc bật lại đầu phun trên machine-service.
+    default void setSlotEnabled(Long machineId, Long slotId, boolean enabled) {
+    }
 }

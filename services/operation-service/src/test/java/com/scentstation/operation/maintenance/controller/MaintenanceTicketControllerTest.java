@@ -6,7 +6,6 @@ import com.scentstation.operation.maintenance.dto.request.CreateMaintenanceTicke
 import com.scentstation.operation.maintenance.dto.request.UpdateMaintenanceTicketRequest;
 import com.scentstation.operation.maintenance.dto.response.MaintenanceTicketResponse;
 import com.scentstation.operation.maintenance.enums.MaintenancePriority;
-import com.scentstation.operation.maintenance.enums.MaintenanceSeverity;
 import com.scentstation.operation.maintenance.enums.MaintenanceStatus;
 import com.scentstation.operation.maintenance.exception.MaintenanceNotFoundException;
 import com.scentstation.operation.maintenance.service.MaintenanceTicketService;
@@ -60,11 +59,9 @@ class MaintenanceTicketControllerTest {
 
         request.setTenantId(1L);
         request.setMachineId(10L);
-        request.setLocationId(20L);
         request.setTitle("Pump failure");
         request.setDescription("Machine cannot spray");
         request.setCategory("PUMP_FAILURE");
-        request.setSeverity(MaintenanceSeverity.MAJOR);
         request.setPriority(MaintenancePriority.HIGH);
         request.setReportedByActorId(100L);
 
@@ -73,7 +70,6 @@ class MaintenanceTicketControllerTest {
                         .id(1L)
                         .tenantId(1L)
                         .machineId(10L)
-                        .locationId(20L)
                         .title("Pump failure")
                         .status(MaintenanceStatus.OPEN)
                         .build();
@@ -179,7 +175,6 @@ class MaintenanceTicketControllerTest {
         request.setTitle("Updated pump failure");
         request.setDescription("Pump requires inspection");
         request.setCategory("PUMP_FAILURE");
-        request.setSeverity(MaintenanceSeverity.CRITICAL);
         request.setPriority(MaintenancePriority.URGENT);
 
         MaintenanceTicketResponse response =
@@ -187,7 +182,6 @@ class MaintenanceTicketControllerTest {
                         .id(5L)
                         .tenantId(1L)
                         .title("Updated pump failure")
-                        .severity(MaintenanceSeverity.CRITICAL)
                         .priority(MaintenancePriority.URGENT)
                         .status(MaintenanceStatus.OPEN)
                         .build();
@@ -209,10 +203,6 @@ class MaintenanceTicketControllerTest {
                                 )
                 )
                 .andExpect(status().isOk())
-                .andExpect(
-                        jsonPath("$.severity")
-                                .value("CRITICAL")
-                )
                 .andExpect(
                         jsonPath("$.priority")
                                 .value("URGENT")

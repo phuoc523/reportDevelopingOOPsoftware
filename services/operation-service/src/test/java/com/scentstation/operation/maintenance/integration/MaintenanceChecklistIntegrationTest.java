@@ -3,7 +3,6 @@ package com.scentstation.operation.maintenance.integration;
 import com.scentstation.operation.maintenance.entity.MaintenanceChecklistItem;
 import com.scentstation.operation.maintenance.entity.MaintenanceTicket;
 import com.scentstation.operation.maintenance.enums.MaintenancePriority;
-import com.scentstation.operation.maintenance.enums.MaintenanceSeverity;
 import com.scentstation.operation.maintenance.enums.MaintenanceStatus;
 import com.scentstation.operation.maintenance.repository.MaintenanceChecklistRepository;
 import com.scentstation.operation.maintenance.repository.MaintenanceTicketRepository;
@@ -48,7 +47,6 @@ class MaintenanceChecklistIntegrationTest {
                         .title("Pump failure")
                         .description("Pump inspection")
                         .category("PUMP_FAILURE")
-                        .severity(MaintenanceSeverity.MAJOR)
                         .priority(MaintenancePriority.HIGH)
                         .status(MaintenanceStatus.IN_PROGRESS)
                         .reportedByActorId(100L)
@@ -145,7 +143,6 @@ class MaintenanceChecklistIntegrationTest {
                                 .title("Another ticket")
                                 .description("Another issue")
                                 .category("TEST")
-                                .severity(MaintenanceSeverity.MINOR)
                                 .priority(MaintenancePriority.LOW)
                                 .status(MaintenanceStatus.IN_PROGRESS)
                                 .reportedByActorId(100L)

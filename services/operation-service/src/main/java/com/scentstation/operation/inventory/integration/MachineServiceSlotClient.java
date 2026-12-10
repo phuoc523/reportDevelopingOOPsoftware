@@ -50,19 +50,34 @@ public class MachineServiceSlotClient implements MachineSlotClient {
             }
 
             Long productId = parseProductId(snapshot.productId(), machineId, slotId);
-            boolean lowStockAlertOnly = snapshot.reason() != null
-                    && snapshot.reason().startsWith("Active LOW_STOCK alert:");
+            boolean maintenance = isMaintenanceReason(snapshot.reason());
+            boolean blockedForInstall = isBlockedForInstallReason(snapshot.reason());
+            boolean installable = (snapshot.machineAvailable() && snapshot.slotAvailable())
+                    || (!maintenance && !blockedForInstall);
             return MachineSlotInfo.builder()
                     .tenantId(tenantId)
                     .machineId(machineId)
                     .slotId(slotId)
                     .productId(productId)
-                    .active(snapshot.machineAvailable() && (snapshot.slotAvailable() || lowStockAlertOnly))
-                    .maintenanceMode(isMaintenanceReason(snapshot.reason()))
+                    .active(installable)
+                    .maintenanceMode(maintenance)
                     .build();
         } catch (RestClientException | IllegalArgumentException exception) {
             throw new MachineSlotUnavailableException(machineId, slotId);
         }
+    }
+
+    @Override
+    public void setSlotEnabled(Long machineId, Long slotId, boolean enabled) {
+        if (machineId == null || slotId == null) {
+            return;
+        }
+        client.patch()
+                .uri("/internal/machines/{machineId}/slots/{slotId}/enabled", machineId, slotId)
+                .header("X-Internal-Service-Key", serviceKey)
+                .body(java.util.Map.of("enabled", enabled))
+                .retrieve()
+                .toBodilessEntity();
     }
 
     private static Long parseProductId(String productId, Long machineId, Long slotId) {
@@ -80,6 +95,16 @@ public class MachineServiceSlotClient implements MachineSlotClient {
 
     private static boolean isMaintenanceReason(String reason) {
         return reason != null && reason.toLowerCase(java.util.Locale.ROOT).contains("maintenance");
+    }
+
+    private static boolean isBlockedForInstallReason(String reason) {
+        if (reason == null || reason.isBlank()) {
+            return false;
+        }
+        String lower = reason.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("revoked")
+                || lower.contains("disabled")
+                || lower.contains("error");
     }
 
     private record MachineSlotSnapshot(

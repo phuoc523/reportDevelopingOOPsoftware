@@ -1,8 +1,4 @@
 package com.scentstation.operation.inventory.service;
-
-import com.scentstation.operation.inventory.entity.InventoryAuditEvent;
-import com.scentstation.operation.inventory.enums.InventoryAuditAction;
-import com.scentstation.operation.inventory.service.InventoryAuditService;
 import com.scentstation.operation.inventory.entity.Bottle;
 import com.scentstation.operation.inventory.enums.BottleStatus;
 import com.scentstation.operation.inventory.exception.BottleNotFoundException;
@@ -40,7 +36,6 @@ public class RefillService {
     private final BottleRepository bottleRepository;
     private final BottleInstallationRepository bottleInstallationRepository;
     private final BottleMovementRepository bottleMovementRepository;
-    private final InventoryAuditService auditService;
     private final ApplicationEventPublisher events;
 
     // Nạp thêm dung lượng cho chai, cập nhật trạng thái và ghi lịch sử biến động.
@@ -96,25 +91,6 @@ public class RefillService {
                 quantityBefore,
                 quantityAfter,
                 activeInstallation.orElse(null)
-        );
-
-        auditService.record(
-                InventoryAuditEvent.builder()
-                        .tenantId(request.getTenantId())
-                        .actorId(request.getActorId())
-                        .action(InventoryAuditAction.BOTTLE_REFILLED)
-                        .entityType("BOTTLE")
-                        .entityId(bottle.getId())
-                        .machineId(activeInstallation
-                                .map(BottleInstallation::getMachineId)
-                                .orElse(null))
-                        .slotId(activeInstallation
-                                .map(BottleInstallation::getSlotId)
-                                .orElse(null))
-                        .beforeValue(quantityBefore.toPlainString())
-                        .afterValue(quantityAfter.toPlainString())
-                        .reason(request.getReason())
-                        .build()
         );
 
         if (events != null && activeInstallation.isPresent()) {

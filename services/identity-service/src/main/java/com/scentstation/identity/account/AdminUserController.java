@@ -30,6 +30,10 @@ public class AdminUserController {
     @PreAuthorize("@accessPolicy.has('BRAND_USER_MANAGE')")
     public List<AccountResponse> listBrand() { return service.list(false, null); }
 
+    @GetMapping("/brand/users/technicians")
+    @PreAuthorize("@accessPolicy.has('MAINTENANCE_MANAGE') or @accessPolicy.has('ALERT_MANAGE') or @accessPolicy.has('BRAND_USER_MANAGE')")
+    public List<AccountResponse> listBrandTechnicians() { return service.listTechnicians(); }
+
     @GetMapping("/platform/users/search")
     @PreAuthorize("@accessPolicy.platform()")
     public SearchPage<AccountResponse> searchPlatform(@RequestParam(required = false) Long tenantId,

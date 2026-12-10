@@ -1,8 +1,4 @@
 package com.scentstation.operation.inventory.service;
-
-import com.scentstation.operation.inventory.entity.InventoryAuditEvent;
-import com.scentstation.operation.inventory.enums.InventoryAuditAction;
-import com.scentstation.operation.inventory.service.InventoryAuditService;
 import com.scentstation.operation.inventory.entity.Bottle;
 import com.scentstation.operation.inventory.enums.BottleStatus;
 import com.scentstation.operation.inventory.exception.BottleNotFoundException;
@@ -47,7 +43,6 @@ public class BottleInstallationService {
     private final BottleMovementRepository bottleMovementRepository;
     private final BottleInstallationMapper bottleInstallationMapper;
     private final MachineSlotClient machineSlotClient;
-    private final InventoryAuditService auditService;
     private final ApplicationEventPublisher events;
 
     @Transactional(readOnly = true)
@@ -106,16 +101,6 @@ public class BottleInstallationService {
                 bottle
         );
 
-        recordAudit(
-                request.getTenantId(),
-                request.getActorId(),
-                InventoryAuditAction.BOTTLE_INSTALLED,
-                bottle.getId(),
-                request.getMachineId(),
-                request.getSlotId(),
-                null
-        );
-
         publishRestockedIfSafe(request.getTenantId(), request.getMachineId(), request.getSlotId(), bottle, "INSTALL");
 
         return bottleInstallationMapper.toResponse(
@@ -162,16 +147,6 @@ public class BottleInstallationService {
                 request,
                 bottle,
                 installation
-        );
-
-        recordAudit(
-                request.getTenantId(),
-                request.getActorId(),
-                InventoryAuditAction.BOTTLE_REMOVED,
-                bottle.getId(),
-                installation.getMachineId(),
-                installation.getSlotId(),
-                request.getReason()
         );
 
         return bottleInstallationMapper.toResponse(
@@ -263,25 +238,6 @@ public class BottleInstallationService {
                 oldBottle,
                 newBottle,
                 oldInstallation
-        );
-
-        recordAudit(
-                request.getTenantId(),
-                request.getActorId(),
-                InventoryAuditAction.BOTTLE_REPLACED,
-                oldBottle.getId(),
-                oldInstallation.getMachineId(),
-                oldInstallation.getSlotId(),
-                request.getReason()
-        );
-        recordAudit(
-                request.getTenantId(),
-                request.getActorId(),
-                InventoryAuditAction.BOTTLE_REPLACED,
-                newBottle.getId(),
-                oldInstallation.getMachineId(),
-                oldInstallation.getSlotId(),
-                request.getReason()
         );
 
         return bottleInstallationMapper.toResponse(
@@ -423,30 +379,6 @@ public class BottleInstallationService {
                 || !slotId.equals(slot.getSlotId())) {
             throw new MachineSlotUnavailableException(machineId, slotId);
         }
-    }
-
-    // Ghi audit nghiệp vụ installation sau khi toàn bộ mutation đã thành công.
-    private void recordAudit(
-            Long tenantId,
-            Long actorId,
-            InventoryAuditAction action,
-            Long bottleId,
-            Long machineId,
-            Long slotId,
-            String reason
-    ) {
-        auditService.record(
-                InventoryAuditEvent.builder()
-                        .tenantId(tenantId)
-                        .actorId(actorId)
-                        .action(action)
-                        .entityType("BOTTLE")
-                        .entityId(bottleId)
-                        .machineId(machineId)
-                        .slotId(slotId)
-                        .reason(reason)
-                        .build()
-        );
     }
 
     // Ghi lịch sử INSTALL mà không làm thay đổi lượng trong chai.
