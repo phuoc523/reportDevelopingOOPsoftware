@@ -29,17 +29,21 @@ export function TenantForm({ tenant, platform, close, saved }: {
   const [error, setError] = useState(''); const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
   const safeClose = () => { if (!savingRef.current) close() }
+  const payload: TenantInput = { code: form.code, name: form.name.trim(), profile: {
+    logoUrl: optional(form.logoUrl), description: optional(form.description),
+    contactEmail: optional(form.contactEmail), contactPhone: optional(form.contactPhone),
+    kioskContent: optional(form.kioskContent),
+  } }
+  // Null profile fields mean 'leave unchanged' in the existing API contract.
+  const changed = !tenant || payload.name !== tenant.name ||
+    (Object.keys(payload.profile) as Array<keyof TenantInput['profile']>).some(key =>
+      payload.profile[key] !== null && payload.profile[key] !== tenant[key])
   async function submit(event: FormEvent) {
-    event.preventDefault(); if (savingRef.current) return; setError('')
+    event.preventDefault(); if (savingRef.current || !changed) return; setError('')
     if (!tenant && !/^[a-zA-Z0-9][a-zA-Z0-9_-]{2,63}$/.test(form.code)) {
       setError('Mã tenant phải dài 3–64 ký tự và chỉ gồm chữ, số, _ hoặc -.'); return
     }
     savingRef.current = true; setSaving(true)
-    const payload: TenantInput = { code: form.code, name: form.name.trim(), profile: {
-      logoUrl: optional(form.logoUrl), description: optional(form.description),
-      contactEmail: optional(form.contactEmail), contactPhone: optional(form.contactPhone),
-      kioskContent: optional(form.kioskContent),
-    } }
     try { saved(tenant ? await backend.updateTenant(platform, tenant.id, payload) : await backend.createTenant(payload)); close() }
     catch (reason) { setError(errorText(reason)) } finally { savingRef.current = false; setSaving(false) }
   }
@@ -52,8 +56,9 @@ export function TenantForm({ tenant, platform, close, saved }: {
       <label className="full">Logo URL<input type="url" maxLength={1024} value={form.logoUrl} onChange={(e) => setForm({ ...form, logoUrl: e.target.value })} /></label>
       <label className="full">Mô tả<textarea maxLength={2000} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
       <label className="full">Nội dung kiosk<textarea maxLength={3000} value={form.kioskContent} onChange={(e) => setForm({ ...form, kioskContent: e.target.value })} /></label>
+      {tenant && !changed && <small className="full">Chưa có thay đổi để lưu.</small>}
       {error && <div className="error-box full">{error}</div>}
-      <div className="modal-actions full"><button type="button" disabled={saving} onClick={safeClose}>Hủy</button><button className="primary" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu'}</button></div>
+      <div className="modal-actions full"><button type="button" disabled={saving} onClick={safeClose}>Hủy</button><button className="primary" disabled={saving || !changed}>{saving ? 'Đang lưu…' : 'Lưu'}</button></div>
     </form>
   </Modal>
 }
