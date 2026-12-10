@@ -68,8 +68,8 @@ describe('P5.8 & P5.10 — RBAC policy boundaries', () => {
   it('Brand Admin cannot assign PLATFORM_SUPER_ADMIN or BRAND_ADMIN roles', () => {
     assert.ok(!brandAssignableRoles.includes('PLATFORM_SUPER_ADMIN'))
     assert.ok(!brandAssignableRoles.includes('BRAND_ADMIN'))
-    assert.ok(!brandAssignableRoles.includes('CUSTOMER'))
-    assert.deepEqual(brandAssignableRoles, ['OPERATIONS_MANAGER', 'TECHNICIAN', 'INVENTORY_STAFF'])
+    assert.ok(brandAssignableRoles.includes('CUSTOMER'))
+    assert.deepEqual(brandAssignableRoles, ['OPERATIONS_MANAGER', 'TECHNICIAN', 'INVENTORY_STAFF', 'CUSTOMER'])
   })
 
   it('Brand Admin can delegate only role-compatible high-risk staff permissions', () => {

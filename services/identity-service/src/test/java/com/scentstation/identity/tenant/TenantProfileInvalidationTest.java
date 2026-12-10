@@ -23,17 +23,16 @@ class TenantProfileInvalidationTest {
     void brandProfileUpdateLoadsAssignedTenantOnce() {
         TenantRepository repository = mock(TenantRepository.class);
         AccessPolicy access = mock(AccessPolicy.class);
-        Tenant tenant = mock(Tenant.class);
+        Tenant tenant = new Tenant("demo", "Original");
         when(access.current()).thenReturn(
                 new AccountPrincipal(8L, "admin", 17L, Set.of(), Set.of(), Set.of(), Set.of()));
-        when(repository.findById(17L)).thenReturn(Optional.of(tenant));
-        when(tenant.getStatus()).thenReturn(Tenant.Status.ACTIVE);
+        when(repository.findByIdForUpdate(17L)).thenReturn(Optional.of(tenant));
 
         TenantService service = new TenantService(repository, access, mock(AuditService.class));
         service.brandUpdate(new UpdateTenantRequest("Updated", null));
 
-        verify(repository).findById(17L);
-        verify(tenant).setName("Updated");
+        verify(repository).findByIdForUpdate(17L);
+        assertEquals("Updated", tenant.getName());
     }
 
     @Test
@@ -43,7 +42,7 @@ class TenantProfileInvalidationTest {
         Tenant tenant = mock(Tenant.class);
         when(access.current()).thenReturn(
                 new AccountPrincipal(8L, "admin", 17L, Set.of(), Set.of(), Set.of(), Set.of()));
-        when(repository.findById(17L)).thenReturn(Optional.of(tenant));
+        when(repository.findByIdForUpdate(17L)).thenReturn(Optional.of(tenant));
         when(tenant.getStatus()).thenReturn(Tenant.Status.SUSPENDED);
 
         TenantService service = new TenantService(repository, access, mock(AuditService.class));
@@ -55,14 +54,52 @@ class TenantProfileInvalidationTest {
     }
 
     @Test
+    void identicalBrandProfileRetriesRecordOnlyActualChange() {
+        TenantRepository repository = mock(TenantRepository.class);
+        AccessPolicy access = mock(AccessPolicy.class);
+        AuditService audit = mock(AuditService.class);
+        TenantProfileCache cache = mock(TenantProfileCache.class);
+        Tenant tenant = new Tenant("demo", "Original");
+        when(repository.findByIdForUpdate(17L)).thenReturn(Optional.of(tenant));
+        when(access.current()).thenReturn(new AccountPrincipal(8L, "admin", 17L,
+                Set.of(), Set.of(), Set.of(), Set.of()));
+        TenantService service = new TenantService(repository, access, audit);
+        service.setProfileCache(cache);
+
+        service.brandUpdate(new UpdateTenantRequest("Original", null));
+        var update = new UpdateTenantRequest("Updated", new TenantProfile(null, "Description", null, null, null));
+        service.brandUpdate(update);
+        service.brandUpdate(update);
+
+        assertEquals("Updated", tenant.getName());
+        assertEquals("Description", tenant.getDescription());
+        verify(audit).record(8L, 17L, "BRAND_PROFILE_UPDATED", "TENANT", "17", null, "profile-changed");
+        verify(cache).evict(17L);
+    }
+
+    @Test
+    void unchangedPlatformProfileDoesNotAuditOrEvict() {
+        TenantRepository repository = mock(TenantRepository.class);
+        AccessPolicy access = mock(AccessPolicy.class);
+        AuditService audit = mock(AuditService.class);
+        TenantProfileCache cache = mock(TenantProfileCache.class);
+        Tenant tenant = new Tenant("demo", "Original");
+        when(repository.findByIdForUpdate(17L)).thenReturn(Optional.of(tenant));
+        TenantService service = new TenantService(repository, access, audit);
+        service.setProfileCache(cache);
+        service.platformUpdate(17L, new UpdateTenantRequest(" Original ", null));
+        org.mockito.Mockito.verifyNoInteractions(audit, cache);
+    }
+
+    @Test
     void profileUpdateEvictsTenantProfileAfterCommit() {
         TenantRepository repository = mock(TenantRepository.class);
         AccessPolicy access = mock(AccessPolicy.class);
         AuditService audit = mock(AuditService.class);
         TenantProfileCache cache = mock(TenantProfileCache.class);
-        Tenant tenant = mock(Tenant.class);
+        Tenant tenant = new Tenant("demo", "Original");
         AccountPrincipal actor = new AccountPrincipal(8L, "admin", 17L, Set.of(), Set.of(), Set.of(), Set.of());
-        when(repository.findById(17L)).thenReturn(Optional.of(tenant));
+        when(repository.findByIdForUpdate(17L)).thenReturn(Optional.of(tenant));
         when(access.current()).thenReturn(actor);
 
         TenantService service = new TenantService(repository, access, audit);

@@ -97,6 +97,86 @@ class AccountAdminServiceTest {
         assertEquals(Set.of(Permission.DIAGNOSTIC_SPRAY), result.explicitGrants());
     }
 
+    @Test void changingRoleRevokesIncompatibleGrantAndDoesNotRestoreIt() {
+        brandAdmin();
+        User user = technician(1L);
+        user.setPermissionGrants(Set.of(Permission.DIAGNOSTIC_SPRAY));
+        when(users.findByIdForUpdate(15L)).thenReturn(Optional.of(user));
+        long version = user.getTokenVersion();
+        var changed = service.roles(15L, new Roles(Set.of(Role.INVENTORY_STAFF)), false);
+        assertTrue(changed.explicitGrants().isEmpty());
+        assertTrue(user.getTokenVersion() > version);
+        var restoredRole = service.roles(15L, new Roles(Set.of(Role.TECHNICIAN)), false);
+        assertTrue(restoredRole.explicitGrants().isEmpty());
+        verify(audit).record(eq(1L), eq(1L), eq("GRANTS_CHANGED"), eq("USER"),
+            eq("15"), anyString(), anyString());
+    }
+
+    @Test void roleChangeRetainsCompatibleDelegation() {
+        brandAdmin();
+        User user = technician(1L);
+        user.setPermissionGrants(Set.of(Permission.DIAGNOSTIC_SPRAY));
+        when(users.findByIdForUpdate(15L)).thenReturn(Optional.of(user));
+        var changed = service.roles(15L, new Roles(Set.of(Role.TECHNICIAN, Role.INVENTORY_STAFF)), false);
+        assertEquals(Set.of(Permission.DIAGNOSTIC_SPRAY), changed.explicitGrants());
+    }
+
+    @Test void unchangedAccountUpdatesDoNotAuditOrRevokeSessions() {
+        brandAdmin();
+        User user = technician(1L);
+        user.setPermissionGrants(Set.of(Permission.DIAGNOSTIC_SPRAY));
+        user.setLocationIds(Set.of(42L));
+        user.setMachineIds(Set.of(99L));
+        when(users.findByIdForUpdate(15L)).thenReturn(Optional.of(user));
+        long version = user.getTokenVersion();
+
+        service.updateProfile(15L, new Profile(" TECH@example.org ", " Tech ", "tech"), false);
+        service.roles(15L, new Roles(Set.of(Role.TECHNICIAN)), false);
+        service.grants(15L, new Grants(Set.of(Permission.DIAGNOSTIC_SPRAY)), false);
+        service.status(15L, new Status(true, false), false);
+        service.scopes(15L, new Scopes(Set.of(42L), Set.of(99L)), false);
+
+        assertEquals(version, user.getTokenVersion());
+        verifyNoInteractions(audit);
+    }
+
+    @Test void repeatedScopeUpdatesAuditOnceAndRevokeOnlyForActualChange() {
+        brandAdmin();
+        User user = technician(1L);
+        when(users.findByIdForUpdate(15L)).thenReturn(Optional.of(user));
+        long version = user.getTokenVersion();
+        var requested = new Scopes(Set.of(42L), Set.of());
+
+        service.scopes(15L, requested, false);
+        assertEquals(version + 1, user.getTokenVersion());
+        service.scopes(15L, requested, false);
+
+        assertEquals(Set.of(42L), user.getLocationIds());
+        assertEquals(Set.of(), user.getMachineIds());
+        assertEquals(version + 1, user.getTokenVersion());
+        verify(audit).record(eq(1L), eq(1L), eq("SCOPES_CHANGED"), eq("USER"),
+            eq("15"), isNull(), eq("updated"));
+    }
+
+    @Test void repeatedRoleAndGrantUpdatesDoNotDuplicateAudit() {
+        brandAdmin();
+        User user = technician(1L);
+        user.setPermissionGrants(Set.of(Permission.DIAGNOSTIC_SPRAY));
+        when(users.findByIdForUpdate(15L)).thenReturn(Optional.of(user));
+        var requested = new Roles(Set.of(Role.INVENTORY_STAFF));
+        service.roles(15L, requested, false);
+        long version = user.getTokenVersion();
+        service.roles(15L, requested, false);
+        service.grants(15L, new Grants(Set.of()), false);
+
+        assertEquals(version, user.getTokenVersion());
+        verify(audit).record(eq(1L), eq(1L), eq("ROLES_CHANGED"), eq("USER"),
+            eq("15"), anyString(), anyString());
+        verify(audit).record(eq(1L), eq(1L), eq("GRANTS_CHANGED"), eq("USER"),
+            eq("15"), anyString(), anyString());
+        verifyNoMoreInteractions(audit);
+    }
+
     @Test void lockingUserRevokesExistingTokenVersion() {
         brandAdmin();
         User user = technician(1L);

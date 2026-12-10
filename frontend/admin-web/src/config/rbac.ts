@@ -1,4 +1,4 @@
-import type { Permission, Role } from '../api/types'
+import type { Account, Permission, Principal, Role } from '../api/types'
 
 export const roles: Role[] = [
   'PLATFORM_SUPER_ADMIN', 'BRAND_ADMIN', 'OPERATIONS_MANAGER',
@@ -52,4 +52,13 @@ export const roleLabel: Record<Role, string> = {
   OPERATIONS_MANAGER: 'Quản lý vận hành', TECHNICIAN: 'Kỹ thuật viên',
   INVENTORY_STAFF: 'Nhân viên tồn kho', CUSTOMER: 'Khách hàng',
   ADMIN: 'Quản trị viên cũ', STAFF: 'Nhân viên cũ',
+}
+
+/** Match AccountAdminService.target; self-management is via account settings. */
+export function canManageAccount(principal: Principal, account: Account): boolean {
+  if (account.id === principal.id) return false
+  if (principal.roles.includes('PLATFORM_SUPER_ADMIN')) return true
+  return principal.grants.includes('BRAND_USER_MANAGE')
+    && principal.tenantId !== null && account.tenantId === principal.tenantId
+    && account.roles.length > 0 && account.roles.every((role) => brandAssignableRoles.includes(role))
 }
