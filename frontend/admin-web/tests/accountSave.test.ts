@@ -11,14 +11,15 @@ const original: Account = {
 }
 const input: AccountSaveInput = { ...original, password: '' }
 
-function fixture() {
+function fixture(initial: Account = original) {
   const calls: string[] = []
-  let current: Account = { ...original }
+  let current: Account = { ...initial }
   const api: Parameters<typeof saveAccount>[0] = {
     createUser: async (_platform, data) => {
       calls.push('create')
-      const { password, ...fields } = data
-      current = { ...fields, id: 16, explicitGrants: [], active: true, locked: false }
+      current = { id: 16, username: data.username, email: data.email, fullName: data.fullName,
+        tenantId: data.tenantId, roles: data.roles, locationIds: data.locationIds, machineIds: data.machineIds,
+        explicitGrants: [], active: true, locked: false }
       return current
     },
     updateUserProfile: async (_p, _id, email, fullName, username) => {
@@ -28,7 +29,8 @@ function fixture() {
     },
     updateUserRoles: async (_p, _id, roles) => {
       calls.push('roles')
-      current = { ...current, roles, explicitGrants: [] }
+      current = { ...current, roles, explicitGrants: current.explicitGrants.filter(grant =>
+        grant === 'DIAGNOSTIC_SPRAY' && roles.includes('TECHNICIAN')) }
       return current
     },
     updateUserGrants: async (_p, _id, explicitGrants) => {
@@ -65,10 +67,19 @@ test('role change uses returned grant state instead of redundantly clearing gran
   assert.deepEqual(result.explicitGrants, [])
 })
 
-test('new compatible grant still requires a write after role change', async () => {
+test('retained compatible grant is not written again after role change', async () => {
   const { calls, api } = fixture()
   const result = await saveAccount(api, false,
-    { ...input, roles: ['TECHNICIAN', 'INVENTORY_STAFF'], explicitGrants: ['DIAGNOSTIC_SPRAY'] }, original)
+    { ...input, roles: ['TECHNICIAN', 'INVENTORY_STAFF'] }, original)
+  assert.deepEqual(calls, ['roles'])
+  assert.deepEqual(result.explicitGrants, ['DIAGNOSTIC_SPRAY'])
+})
+
+test('new compatible grant still requires a write after role change', async () => {
+  const withoutGrant: Account = { ...original, explicitGrants: [] }
+  const { calls, api } = fixture(withoutGrant)
+  const result = await saveAccount(api, false,
+    { ...input, roles: ['TECHNICIAN', 'INVENTORY_STAFF'], explicitGrants: ['DIAGNOSTIC_SPRAY'] }, withoutGrant)
   assert.deepEqual(calls, ['roles', 'grants'])
   assert.deepEqual(result.explicitGrants, ['DIAGNOSTIC_SPRAY'])
 })
