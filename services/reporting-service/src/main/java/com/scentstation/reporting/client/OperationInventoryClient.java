@@ -6,14 +6,12 @@ import com.scentstation.reporting.dto.integration.InventoryMovementSnapshot;
 import com.scentstation.reporting.dto.integration.MaintenanceTicketSnapshot;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-import java.net.http.HttpClient;
-import java.time.Duration;
 import java.util.List;
+import java.util.function.Predicate;
 
 @Component
 public class OperationInventoryClient {
@@ -34,7 +32,7 @@ public class OperationInventoryClient {
             @Value("${integration.operation.base-url}") String baseUrl) {
         this.restClient = restClientBuilder
                 .baseUrl(baseUrl)
-                .requestFactory(requestFactory())
+                .requestFactory(ClientHttpFactory.defaultRequestFactory())
                 .build();
     }
 
@@ -74,7 +72,7 @@ public class OperationInventoryClient {
     }
 
     private <T> List<T> list(String path, long tenantId, ParameterizedTypeReference<List<T>> type,
-            java.util.function.Predicate<T> valid) {
+            Predicate<T> valid) {
         if (tenantId <= 0) {
             throw new IllegalArgumentException("Operation tenantId must be positive");
         }
@@ -92,13 +90,4 @@ public class OperationInventoryClient {
 
     private static boolean positive(Long value) { return value != null && value > 0; }
     private static boolean hasText(String value) { return value != null && !value.isBlank(); }
-
-    private static JdkClientHttpRequestFactory requestFactory() {
-        HttpClient httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(3))
-                .build();
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
-        factory.setReadTimeout(Duration.ofSeconds(5));
-        return factory;
-    }
 }

@@ -5,7 +5,7 @@ import './App.css'
 import { WifiSetupModal } from './components/WifiSetupModal'
 import { ApiError, authToken, clearKioskCache, kioskApi } from './services/api'
 import type { DispensingResponse, KioskItem, Machine, OrderResponse, PaymentResponse, Principal, TrialConfirmationResponse } from './types/api'
-import { availabilityText, dispensingStatusText, formatCountdown } from './utils/kioskHelpers.ts'
+import { availabilityText, dispensingStatusText, formatCountdown, slotEstimatedSprays, slotStockIssue } from './utils/kioskHelpers.ts'
 
 type Screen = 'catalog' | 'confirm' | 'payment' | 'dispensing' | 'result'
 const DEFAULT_MACHINE_ID = Number(import.meta.env.VITE_KIOSK_MACHINE_ID || '9101')
@@ -143,14 +143,24 @@ function App() {
     if (actor.tenantId && !actor.roles.includes('CUSTOMER') && machineTenantId !== actor.tenantId) {
       throw new Error('Máy Kiosk không thuộc thương hiệu của tài khoản đang đăng nhập.')
     }
-    const productData = await kioskApi.products(machineTenantId)
+    const [productData, slotStockResult] = await Promise.all([
+      kioskApi.products(machineTenantId),
+      kioskApi.slotStock(machineTenantId, activeMachineId)
+        .then((list) => ({ checked: true, list }))
+        .catch(() => ({ checked: false, list: [] })),
+    ])
+    const stockBySlot = new Map(slotStockResult.list.map((entry) => [entry.slotId, entry]))
     const products = new Map(productData.map((product) => [String(product.id), product]))
     const linked = slotData.flatMap((slot) => {
       const product = slot.productId ? products.get(slot.productId) : undefined
       return product ? [{ slot, product }] : []
     })
     const kioskItems = await Promise.all(linked.map(async ({ slot, product }) => ({
-      slot, product, pricing: await kioskApi.pricing(machineTenantId, product.id),
+      slot,
+      product,
+      pricing: await kioskApi.pricing(machineTenantId, product.id),
+      stock: stockBySlot.get(slot.id) ?? null,
+      stockChecked: slotStockResult.checked,
     })))
     setMachine(machineData); setItems(kioskItems); setBackendOffline(false); setError('')
     setSelected((current) => kioskItems.find((item) => item.slot.id === current?.slot.id) || null)
@@ -161,6 +171,15 @@ function App() {
     try { window.localStorage.setItem(KIOSK_MACHINE_STORAGE_KEY, String(nextId)) } catch { /* ignore */ }
     setMachinePickerOpen(false)
     setScreen('catalog'); setSelected(null); setOrder(null); setPayment(null); setDispensing(null); setError('')
+    void fetch('/__kiosk-esp32/machine', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ machineId: nextId }),
+    }).then((res) => res.json()).then((data: { ok?: boolean }) => {
+      if (data?.ok && principal) {
+        window.setTimeout(() => { clearKioskCache(); void loadCatalog(principal, nextId).catch(() => undefined) }, 3500)
+      }
+    }).catch(() => undefined)
     if (principal) {
       setBusy(true)
       try {
@@ -330,11 +349,11 @@ function App() {
     return () => { active = false; window.clearInterval(timer) }
   }, [order, screen])
 
-  const availableCount = useMemo(() => items.filter(({ slot, product }) => machineReady && product.available && slot.available && slot.enabled && slot.status === 'AVAILABLE').length, [items, machineReady])
+  const availableCount = useMemo(() => items.filter(({ slot, product, stock, stockChecked }) => machineReady && product.available && slot.available && slot.enabled && slot.status === 'AVAILABLE' && !slotStockIssue(slot, stock, stockChecked)).length, [items, machineReady])
   const visibleItems = useMemo(() => {
     const query = catalogQuery.trim().toLocaleLowerCase('vi')
     const filtered = items.filter((item) => {
-      const ready = Boolean(machineReady && item.product.available && item.slot.available && item.slot.enabled && item.slot.status === 'AVAILABLE')
+      const ready = Boolean(machineReady && item.product.available && item.slot.available && item.slot.enabled && item.slot.status === 'AVAILABLE' && !slotStockIssue(item.slot, item.stock, item.stockChecked))
       const searchable = [item.product.name, item.product.fragranceNotes, item.product.description, item.slot.slotCode].filter(Boolean).join(' ').toLocaleLowerCase('vi')
       return (!onlyAvailable || ready) && (!query || searchable.includes(query))
     })
@@ -583,7 +602,7 @@ function App() {
         </div>
       </form><small>Máy cấu hình: #{selectedMachineId}</small>
     </section>
-    <WifiSetupModal open={wifiModalOpen} onClose={() => setWifiModalOpen(false)} />
+    <WifiSetupModal open={wifiModalOpen} machineId={selectedMachineId} onClose={() => setWifiModalOpen(false)} />
   </main>
 
   return <main className="kiosk-shell">
@@ -620,19 +639,20 @@ function App() {
           </div>
           <section className="product-grid">{visibleItems.map((item) => {
         const index = items.findIndex((candidate) => candidate.slot.id === item.slot.id)
-        const ready = Boolean(machineReady && item.product.available && item.slot.available && item.slot.enabled && item.slot.status === 'AVAILABLE')
+        const ready = Boolean(machineReady && item.product.available && item.slot.available && item.slot.enabled && item.slot.status === 'AVAILABLE' && !slotStockIssue(item.slot, item.stock, item.stockChecked))
+        const remainingSprays = slotEstimatedSprays(item.slot, item.stock)
         return <article className={`product-card ${ready ? '' : 'unavailable'}`} key={item.slot.id}>
           <div className="product-image">
             {item.product.imageUrl ? <img src={item.product.imageUrl} alt={item.product.name} /> : <div className="bottle-art">S.</div>}
             <span className="slot-number">Đầu phun {index + 1}</span>
-            <span className="dose-badge">1 lượt · {item.slot.doseMl ?? 0.12} ml</span>
+            <span className="dose-badge">1 lượt · {item.slot.doseMl ?? 0.12} ml{item.stock ? ` · Còn ${Math.round(Number(item.stock.currentQuantity ?? 0) * 100) / 100} ml${remainingSprays !== null ? ` (~${remainingSprays} lượt)` : ''}` : ''}</span>
           </div>
           <div className="product-copy">
             <p className="eyebrow product-code">{item.slot.slotCode}</p>
             <h2 className="product-name" title={item.product.name}>{item.product.name}</h2>
             <p className="product-description">{item.product.fragranceNotes || item.product.description || 'Thông tin hương thơm đang được cập nhật.'}</p>
             {item.pricing.promotionApplied && <div className="promotion">{item.pricing.campaignName || 'Ưu đãi đang áp dụng'}</div>}
-            {!ready && <div className="availability-note" role="status">{availabilityText(item.slot, Boolean(machineReady), item.product, machine)}</div>}
+            {!ready && <div className="availability-note" role="status">{availabilityText(item.slot, Boolean(machineReady), item.product, machine, item.stock, item.stockChecked)}</div>}
             <div className="card-footer">
               <div className={`card-price ${item.pricing.promotionApplied ? 'has-promo' : ''}`}>
                 <small>Phí trải nghiệm</small>
@@ -651,7 +671,7 @@ function App() {
                 </div>
               </div>
               <div className="card-buttons">
-                <button className="primary" disabled={!ready} title={!ready ? availabilityText(item.slot, Boolean(machineReady), item.product, machine) : 'Bắt đầu lượt thử hương'} onClick={() => { setSelected(item); setError(''); setScreen('confirm') }}>{ready ? 'Thử hương' : 'Chưa thể thử'}</button>
+                <button className="primary" disabled={!ready} title={!ready ? availabilityText(item.slot, Boolean(machineReady), item.product, machine, item.stock, item.stockChecked) : 'Bắt đầu lượt thử hương'} onClick={() => { setSelected(item); setError(''); setScreen('confirm') }}>{ready ? 'Thử hương' : 'Chưa thể thử'}</button>
               </div>
             </div>
           </div>
@@ -753,7 +773,7 @@ function App() {
       </section>
     })()}
 
-    <WifiSetupModal open={wifiModalOpen} onClose={() => setWifiModalOpen(false)} onSynced={() => { void refresh() }} />
+    <WifiSetupModal open={wifiModalOpen} machineId={selectedMachineId} onClose={() => setWifiModalOpen(false)} onSynced={() => { void refresh() }} />
     {machinePickerOpen && (
       <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,21,29,.65)', backdropFilter: 'blur(4px)', zIndex: 90, display: 'grid', placeItems: 'center', padding: 20 }} onClick={(event) => { if (event.target === event.currentTarget) setMachinePickerOpen(false) }}>
         <div style={{ background: '#fff', width: 'min(560px, 100%)', maxHeight: '85vh', overflow: 'auto', borderRadius: 16, padding: 24, display: 'grid', gap: 14, boxShadow: '0 24px 60px rgba(0,0,0,.22)' }}>

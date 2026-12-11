@@ -6,6 +6,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class ProbeController {
 
+    @GetMapping("/api/platform/probe")
+    public String platformProbe() {
+        return "platform";
+    }
+
+    @GetMapping("/api/brand/probe")
+    public String brandProbe() {
+        return "brand";
+    }
+
     @GetMapping("/api/admin/probe")
     public String adminProbe() {
         return "admin";

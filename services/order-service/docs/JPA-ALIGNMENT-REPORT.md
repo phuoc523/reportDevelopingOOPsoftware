@@ -23,16 +23,16 @@
 | File | Thay đổi | Lý do | Ảnh hưởng |
 |---|---|---|---|
 | `services/order-service/pom.xml` | Duy trì Spring Data JPA và H2 test scope | Đảm bảo persistence JPA và test có DB phù hợp | Không phá vỡ build |
-| `services/order-service/src/main/resources/application.yml` | Cấu hình datasource + `ddl-auto=validate` + schema script classpath | Khớp schema MySQL thật và validation mapping | Chạy đúng với H2 test và MySQL production |
-| `services/order-service/database/schema.sql` | Giữ nguyên bảng `orders`, `order_items`, `payments`, `payment_callback_events`, `dispensing_commands`, `transaction_reviews` | Bảo toàn dữ liệu và yêu cầu merge-safe | Không drop/truncate database |
+| `services/order-service/src/main/resources/application.yml` | Dùng `ddl-auto=update`, giữ `open-in-view=false`, bỏ Spring SQL init | Hibernate quản lý bảng và quan hệ theo entity mappings | Schema được cập nhật khi service khởi động |
+| `services/order-service/database/schema.sql` | Đã xóa; không dùng SQL schema/migration hoặc Flyway/Liquibase | Hibernate annotations là cơ chế duy nhất để tạo/cập nhật bảng | Hibernate không tạo view `reporting_payment_projection`; NiFi Payment-to-Reporting hiện truy vấn trực tiếp các bảng |
 | `services/order-service/src/main/java/com/scentstation/order/entity/*.java` | Chuyển thành JPA entity với `@Entity`, `@Table`, `@Id`, `@GeneratedValue`, `@Enumerated`, column constraints | Ánh xạ đúng schema và business data | Hỗ trợ persistence và validation |
 | `services/order-service/src/main/java/com/scentstation/order/repository/jpa/*.java` | Thiết lập Spring Data JPA adapter | Chuyển từ JDBC thủ công sang JPA repository chính | Không thay đổi API contract |
 | `services/order-service/src/test/java/com/scentstation/order/repository/JpaRepositoryIntegrationTest.java` | Thêm kiểm thử JPA mapping + duplicate safeguard | Xác nhận saveIfAbsent, persistence, review update | Tăng độ tin cậy và khả năng merge |
 
 ## C. JPA mapping
 
-- Entity: `Order`, `OrderItem`, `Payment`, `PaymentCallbackEvent`, `DispensingCommand`, `TransactionReview`
-- Bảng tương ứng: `orders`, `order_items`, `payments`, `payment_callback_events`, `dispensing_commands`, `transaction_reviews`
+- Entity: `Order`, `OrderItem`, `Payment`, `PaymentCallbackEvent`, `DispensingCommand`, `DispenseEventOutbox`, `TransactionReview`
+- Bảng tương ứng: `orders`, `order_items`, `payments`, `payment_callback_events`, `dispensing_commands`, `dispense_event_outbox`, `transaction_reviews`
 - Primary key:
   - `Order.id`: `BIGINT AUTO_INCREMENT`
   - `OrderItem.id`: `BIGINT AUTO_INCREMENT`
@@ -41,14 +41,18 @@
   - `DispensingCommand.command_id`: `VARCHAR(36)`
   - `TransactionReview.reference`: `VARCHAR(64)`
 - Quan hệ:
-  - `Order` -> `OrderItem` (one-to-many, cascade ALL, orphanRemoval)
-  - `Payment.order_id` unique, reference order
-  - `DispensingCommand.order_id` unique, reference order and payment
+  - `Order` -> `OrderItem` (one-to-many; owning entity: `OrderItem`)
+  - `Order` -> `Payment` (one-to-zero-or-one; owning entity: `Payment`)
+  - `Order` -> `DispensingCommand` (one-to-zero-or-one; owning entity: `DispensingCommand`)
+  - `Payment` -> `TransactionReview` and `PaymentCallbackEvent` (one-to-many; owning entities: `TransactionReview` and `PaymentCallbackEvent`)
+  - `Payment` -> `DispensingCommand` (one-to-zero-or-one; owning entity: `DispensingCommand`, composite FK also enforces matching order)
+  - `DispensingCommand` -> `DispenseEventOutbox` (one-to-many; owning entity: `DispenseEventOutbox`)
 - Unique constraints:
-  - `payments.order_id` unique
-  - `dispensing_commands.order_id` unique
+  - `payments.order_id` unique; `(payments.order_id, payments.reference)` is a candidate key for the composite dispensing FK
+  - `dispensing_commands.order_id` and `dispensing_commands.payment_reference` unique
   - `payment_callback_events.event_id` primary key
   - `transaction_reviews.reference` primary key
+- Review and callback payment FKs are nullable so unknown references can still be recorded by existing reconciliation/callback flows.
 - Vấn đề schema còn lại: cần thống nhất tenant ID contract với Identity/Catalog trong giai đoạn tích hợp nhóm, nhưng không được đổi kiểu của Order service theo suy đoán.
 
 ## D. Cross-service compatibility
@@ -63,18 +67,16 @@
 
 ## E. Test results
 
-Các command đã chạy:
-- `mvn clean test -q`
-- `mvn verify -q`
+Latest verification:
+- `mvn -f services/order-service/pom.xml test`: 74 tests, 0 failures, 0 errors, 2 skipped.
+- The skipped tests are Testcontainers-based and require a Docker environment.
+- H2 MySQL-mode integration tests verify generated relationship foreign keys, one-to-one uniqueness, one-to-many non-uniqueness, and rejection of dispensing commands linked to a payment from another order.
+- MySQL 8.4 integration was not run; Hibernate's generated schema was verified with H2 only.
 
-Kết quả:
-- Test pass: 32 tests, 0 failures, 0 errors, 0 skipped trong lần xác minh sau chỉnh mapping.
-- `mvn verify -q` hoàn tất thành công.
-- H2 integration: kiểm thử repository-level JPA với H2 MySQL mode.
-- Startup với datasource cục bộ đã kết nối được tới MariaDB 10.4.32 (XAMPP), không phải MySQL 8.4. Log ban đầu bắt được schema validation mismatch: database khai báo `currency CHAR(3)` trong khi JPA mong `VARCHAR(3)`.
-- Đã sửa mapping cho `currency` của `Order`, `Payment`, và `PaymentCallbackEvent` bằng `columnDefinition = "CHAR(3)"`, giữ nguyên schema và dữ liệu.
-- Lần khởi động lại qua Java debugger sau sửa mapping timeout mà không xác nhận session; probe sau đó không thấy listener 8083. Do đó startup hoàn chỉnh và schema validation trên MariaDB chưa được xác minh sau sửa.
-- MySQL 8.4 integration chưa chạy: Docker Engine/Desktop không sẵn sàng; cần xác minh thêm khi môi trường MySQL 8.4 có thể chạy.
+Earlier verification history:
+- `mvn clean test -q` and `mvn verify -q` previously passed before these relationship changes.
+- H2 integration tests use H2 MySQL mode.
+- Startup with a local datasource previously connected to MariaDB 10.4.32 (XAMPP), not MySQL 8.4. The current `ddl-auto=update` configuration was not verified against MariaDB/MySQL in this run.
 
 ## F. Git merge readiness
 
@@ -91,6 +93,7 @@ Kết quả:
 - Tenant isolation: `tenant_id` đang phải dựa trên context được truyền từ API Gateway/Identity, không nên tin hoàn toàn vào request body trong môi trường production.
 - External service integration: `Machine Service` call trong dispensing flow vẫn là side effect phụ thuộc ngoài service; cần có retry và reconciliation policy rõ ràng.
 - Database compatibility: local listener là MariaDB 10.4.32; Docker/MySQL 8.4 và post-fix Hibernate schema validation chưa được xác minh thành công.
+- `reporting_payment_projection` là view SQL cũ; Hibernate không tạo view này và luồng NiFi hiện không phụ thuộc vào nó.
 
 ## Tổng kết
 

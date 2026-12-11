@@ -7,14 +7,12 @@ import com.scentstation.reporting.dto.integration.DispenseCommandSnapshot;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-import java.net.http.HttpClient;
-import java.time.Duration;
 import java.util.List;
+import java.util.function.Predicate;
 
 @Component
 public class MachineSnapshotClient {
@@ -38,7 +36,7 @@ public class MachineSnapshotClient {
             @Value("${security.internal.service-key:}") String internalServiceKey) {
         this.restClient = restClientBuilder
                 .baseUrl(baseUrl)
-                .requestFactory(requestFactory())
+                .requestFactory(ClientHttpFactory.defaultRequestFactory())
                 .build();
         this.internalServiceKey = internalServiceKey;
     }
@@ -128,19 +126,10 @@ public class MachineSnapshotClient {
         return value != null && !value.isBlank();
     }
 
-    private static <T> List<T> checked(List<T> values, java.util.function.Predicate<T> valid) {
+    private static <T> List<T> checked(List<T> values, Predicate<T> valid) {
         if (values == null || values.stream().anyMatch(value -> value == null || !valid.test(value))) {
             throw new RestClientException("Machine Service returned incomplete or mismatched data");
         }
         return List.copyOf(values);
-    }
-
-    private static JdkClientHttpRequestFactory requestFactory() {
-        HttpClient httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(3))
-                .build();
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
-        factory.setReadTimeout(Duration.ofSeconds(5));
-        return factory;
     }
 }

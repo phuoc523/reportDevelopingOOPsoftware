@@ -53,12 +53,33 @@ public class MachineAlertController {
             .filter(alert -> {
                 try {
                     authorization.requireAlert(actor, alert, MachineAuthorization.ALERT_READ);
-                    return true;
+                    return isVisibleForRole(actor, alert);
                 } catch (org.springframework.web.server.ResponseStatusException exception) {
                     return false;
                 }
             })
             .map(MachineAlertResponse::new).toList();
+    }
+
+    private boolean isVisibleForRole(com.scentstation.integration.identity.dto.IdentityPrincipal actor,
+                                     MachineAlert alert) {
+        if (actor.roles().contains("PLATFORM_SUPER_ADMIN")
+                || actor.roles().contains("BRAND_ADMIN")
+                || actor.roles().contains("OPERATIONS_MANAGER")) {
+            return true;
+        }
+        String alertType = alert.getType() == null ? "" : alert.getType().name();
+        boolean isInventoryAlert = "LOW_STOCK".equals(alertType) || "SLOT_EMPTY".equals(alertType);
+        if (actor.roles().contains("TECHNICIAN") && actor.roles().contains("INVENTORY_STAFF")) {
+            return true;
+        }
+        if (actor.roles().contains("TECHNICIAN")) {
+            return !isInventoryAlert;
+        }
+        if (actor.roles().contains("INVENTORY_STAFF")) {
+            return isInventoryAlert;
+        }
+        return true;
     }
 
     @GetMapping("/{alertId}")
@@ -107,16 +128,26 @@ public class MachineAlertController {
             authorization.requireAlert(actor, alert, MachineAuthorization.ALERT_MANAGE);
             return;
         }
-        if (allowTechnician && actor.roles().contains("TECHNICIAN")
+        if (allowTechnician && (actor.roles().contains("TECHNICIAN") || actor.roles().contains("INVENTORY_STAFF"))
                 && actor.grants().contains(MachineAuthorization.ALERT_READ)) {
             authorization.requireAlert(actor, alert, MachineAuthorization.ALERT_READ);
-            boolean machineIssue = alert.getType() == null || !"LOW_STOCK".equalsIgnoreCase(alert.getType().name());
-            boolean assignedToSelf = actor.id() != null && actor.id().toString().equals(alert.getAssignedTo());
-            if (machineIssue || assignedToSelf) {
+            String currentAssignee = alert.getAssignedTo();
+            boolean assignedToSelf = actor.id() != null && actor.id().toString().equals(currentAssignee);
+            if (assignedToSelf) {
                 return;
             }
+            if (currentAssignee != null && !currentAssignee.isBlank()) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Cảnh báo này đang thuộc người khác hoặc cần bấm Nhận xử lý trước.");
+            }
+            if (actor.roles().contains("TECHNICIAN")) {
+                boolean machineIssue = alert.getType() == null || !"LOW_STOCK".equalsIgnoreCase(alert.getType().name());
+                if (machineIssue) {
+                    return;
+                }
+            }
             throw new org.springframework.web.server.ResponseStatusException(
-                HttpStatus.FORBIDDEN, "Technician can only handle machine issue alerts or assigned alerts");
+                HttpStatus.FORBIDDEN, "Bạn chỉ có thể xử lý cảnh báo đã nhận hoặc thuộc phạm vi được phân công.");
         }
         authorization.require(actor, MachineAuthorization.ALERT_MANAGE);
     }

@@ -1,10 +1,11 @@
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('STATUS', 'SCAN_WIFI', 'WIFI')]
+    [ValidateSet('STATUS', 'SCAN_WIFI', 'WIFI', 'MACHINE')]
     [string]$Action,
     [string]$Port = '',
     [string]$Ssid = '',
-    [string]$Broker = ''
+    [string]$Broker = '',
+    [string]$MachineId = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -67,17 +68,23 @@ $expectedType = switch ($Action) {
     'STATUS' { 'STATUS' }
     'SCAN_WIFI' { 'WIFI_LIST' }
     'WIFI' { 'WIFI_RESULT' }
+    'MACHINE' { 'STATUS' }
 }
 
 $timeoutSec = switch ($Action) {
     'STATUS' { 5 }
     'SCAN_WIFI' { 12 }
     'WIFI' { 30 }
+    'MACHINE' { 8 }
 }
 
 $commandLine = switch ($Action) {
     'STATUS' { 'STATUS' }
     'SCAN_WIFI' { 'SCAN_WIFI' }
+    'MACHINE' {
+        $mid = if (-not [string]::IsNullOrWhiteSpace($env:ESP32_MACHINE_ID)) { $env:ESP32_MACHINE_ID.Trim() } else { $MachineId.Trim() }
+        "MACHINE $mid"
+    }
     'WIFI' {
         $wifiSsid = if (-not [string]::IsNullOrWhiteSpace($env:ESP32_WIFI_SSID)) { $env:ESP32_WIFI_SSID.Trim() } else { $Ssid.Trim() }
         $wifiPass = if ($null -ne $env:ESP32_WIFI_PASSWORD) { $env:ESP32_WIFI_PASSWORD } else { '' }
@@ -103,6 +110,10 @@ try {
     Start-Sleep -Milliseconds 150
     $sp.DiscardInBuffer()
     $sp.WriteLine($commandLine)
+    if ($Action -eq 'MACHINE') {
+        Start-Sleep -Milliseconds 600
+        $sp.WriteLine('STATUS')
+    }
 
     $deadline = (Get-Date).AddSeconds($timeoutSec)
     $payload = $null

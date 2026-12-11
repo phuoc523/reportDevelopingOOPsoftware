@@ -2,10 +2,10 @@ package com.scentstation.identity.controller;
 
 import com.scentstation.identity.entity.Role;
 import com.scentstation.identity.entity.User;
-import com.scentstation.identity.rbac.AccessPolicy;
-import com.scentstation.identity.rbac.AccountPrincipal;
-import com.scentstation.identity.rbac.Permission;
-import com.scentstation.identity.rbac.RolePermissions;
+import com.scentstation.identity.security.rbac.AccessPolicy;
+import com.scentstation.identity.security.rbac.AccountPrincipal;
+import com.scentstation.identity.security.rbac.Permission;
+import com.scentstation.identity.security.rbac.RolePermissions;
 import com.scentstation.identity.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -111,6 +111,43 @@ public class InternalNotificationAuthorizationController {
         return new AuthorizationResponse("SERVICE", null, tenantId.toString(), recipientIds);
     }
 
+    @PostMapping("/resolve-role-recipients")
+    public AuthorizationResponse resolveRoleRecipients(
+            @RequestHeader(value = "X-Internal-Service-Key", required = false) String suppliedKey,
+            @RequestHeader(value = "X-Service-Principal-Id", required = false) String serviceId,
+            @RequestHeader(value = "X-Service-Principal-Credential", required = false) String credential,
+            @RequestBody RoleRecipientsRequest request
+    ) {
+        requireInternalKey(suppliedKey);
+        requireInternalKey(credential);
+        if (serviceId == null || serviceId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Service identity required");
+        }
+        Permission permission = requirePermission(request.permission());
+        Long tenantId = requireTenantId(request.tenantId());
+        java.util.Set<String> targetRoles = request.roles() == null
+            ? java.util.Set.of()
+            : request.roles().stream().filter(r -> r != null && !r.isBlank()).collect(Collectors.toSet());
+        List<String> recipientIds = users.findByTenantIdOrTenantIdIsNull(tenantId).stream()
+            .filter(User::isActive)
+            .filter(user -> !user.isLocked())
+            .filter(user -> {
+                AccountPrincipal principal = AccountPrincipal.from(user);
+                if (!RolePermissions.allowed(principal.roles(), principal.grants(), permission)) {
+                    return false;
+                }
+                if (targetRoles.isEmpty()) {
+                    return true;
+                }
+                return user.getRoles().stream().anyMatch(role -> targetRoles.contains(role.name()));
+            })
+            .map(User::getId)
+            .sorted()
+            .map(String::valueOf)
+            .toList();
+        return new AuthorizationResponse("SERVICE", null, tenantId.toString(), recipientIds);
+    }
+
     private Long resolveUserTenant(AccountPrincipal actor, String requestedTenantId) {
         Long requested = requestedTenantId == null || requestedTenantId.isBlank()
             ? null : requireTenantId(requestedTenantId);
@@ -143,8 +180,11 @@ public class InternalNotificationAuthorizationController {
 
         Map<Long, User> recipients = users.findAllById(ids).stream()
             .collect(Collectors.toMap(User::getId, Function.identity()));
-        boolean invalid = ids.stream().map(recipients::get).anyMatch(user ->
-            user == null || !user.isActive() || user.isLocked() || !tenantId.equals(user.getTenantId()));
+        boolean invalid = ids.stream().map(recipients::get).anyMatch(user -> {
+            if (user == null || !user.isActive() || user.isLocked()) return true;
+            boolean platformAdmin = user.getTenantId() == null && user.getRoles().contains(Role.PLATFORM_SUPER_ADMIN);
+            return !platformAdmin && !tenantId.equals(user.getTenantId());
+        });
         if (invalid) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Recipient not found in tenant");
         }
@@ -184,6 +224,9 @@ public class InternalNotificationAuthorizationController {
     }
 
     public record AuthorizationRequest(String tenantId, String permission, List<String> recipientIds) {
+    }
+
+    public record RoleRecipientsRequest(String tenantId, String permission, List<String> roles) {
     }
 
     public record AuthorizationResponse(

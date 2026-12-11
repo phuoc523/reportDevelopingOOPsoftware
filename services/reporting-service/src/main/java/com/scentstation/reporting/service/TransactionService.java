@@ -16,13 +16,9 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Set;
 
 @Service
 public class TransactionService {
-
-    private static final Set<String> VALID_STATUSES =
-            Set.of("PENDING", "PAID", "FAILED", "EXPIRED", "REFUNDED");
 
     private final TransactionRepository transactionRepository;
 
@@ -199,16 +195,20 @@ public class TransactionService {
             String slotId, Long productId) {
         boolean changed = false;
         if (transaction.getTenantId() == null && tenantId != null && !tenantId.isBlank()) {
-            transaction.setTenantId(tenantId.trim()); changed = true;
+            transaction.setTenantId(tenantId.trim());
+            changed = true;
         }
         if (transaction.getMachineId() == null && machineId != null && !machineId.isBlank()) {
-            transaction.setMachineId(machineId.trim()); changed = true;
+            transaction.setMachineId(machineId.trim());
+            changed = true;
         }
         if (transaction.getSlotId() == null && slotId != null && !slotId.isBlank()) {
-            transaction.setSlotId(slotId.trim()); changed = true;
+            transaction.setSlotId(slotId.trim());
+            changed = true;
         }
         if (transaction.getProductId() == null && productId != null) {
-            transaction.setProductId(productId); changed = true;
+            transaction.setProductId(productId);
+            changed = true;
         }
         return changed;
     }

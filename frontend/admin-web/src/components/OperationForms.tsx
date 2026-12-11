@@ -302,11 +302,13 @@ export function InventoryWorkflowForm({ tenantId, principal, bottles, prefill, c
   })
   const [machines, setMachines] = useState<Machine[]>([])
   const [slots, setSlots] = useState<Slot[]>([])
+  const [products, setProducts] = useState<Product[]>([])
   const [error, setError] = useState(''); const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     let active = true
     void backend.machines(tenantId).then((list) => { if (active) setMachines(list) }).catch(() => undefined)
+    void backend.products(tenantId).then((list) => { if (active) setProducts(list) }).catch(() => undefined)
     return () => { active = false }
   }, [tenantId])
 
@@ -326,8 +328,25 @@ export function InventoryWorkflowForm({ tenantId, principal, bottles, prefill, c
       saved(); close()
     } catch (reason) { setError(errorText(reason)) } finally { setSaving(false) }
   }
-  const bottleOptions = bottles.map((bottle) => <option key={bottle.id} value={bottle.id}>{bottle.bottleCode} · SP #{bottle.productId} · {bottle.currentQuantity} ml · {bottle.status}</option>)
-  const availableBottleOptions = bottles.filter((bottle) => bottle.status.toUpperCase() === 'AVAILABLE').map((bottle) => <option key={bottle.id} value={bottle.id}>{bottle.bottleCode} · SP #{bottle.productId} · {bottle.currentQuantity} ml</option>)
+  const productNameOf = (productId?: number | string | null) => {
+    if (!productId) return 'Chưa gắn SP'
+    const found = products.find((p) => String(p.id) === String(productId))
+    return found ? found.name : `SP #${productId}`
+  }
+  const selectedSlot = slots.find((s) => String(s.id) === form.slotId) ?? null
+  const selectedOldBottle = bottles.find((b) => String(b.id) === form.oldBottleId) ?? null
+  const targetProductId = mode === 'install'
+    ? (selectedSlot?.productId ?? null)
+    : mode === 'replace'
+      ? (selectedOldBottle?.productId ?? null)
+      : null
+  const matchingAvailableBottles = bottles.filter((bottle) =>
+    bottle.status.toUpperCase() === 'AVAILABLE'
+    && Number(bottle.currentQuantity ?? 0) > 0
+    && (targetProductId == null || String(bottle.productId) === String(targetProductId))
+  )
+  const bottleOptions = bottles.map((bottle) => <option key={bottle.id} value={bottle.id}>{productNameOf(bottle.productId)} · {bottle.bottleCode} · Còn {bottle.currentQuantity} ml ({bottle.status})</option>)
+  const availableBottleOptions = matchingAvailableBottles.map((bottle) => <option key={bottle.id} value={bottle.id}>{productNameOf(bottle.productId)} · {bottle.bottleCode} · Còn {bottle.currentQuantity} ml</option>)
   const selectedRefillBottle = mode === 'refill' ? bottles.find((b) => String(b.id) === form.bottleId) ?? null : null
   const refillWarehouseSources = selectedRefillBottle
     ? bottles.filter((b) => b.id !== selectedRefillBottle.id && b.productId === selectedRefillBottle.productId && b.status.toUpperCase() === 'AVAILABLE' && Number(b.currentQuantity ?? 0) > 0)

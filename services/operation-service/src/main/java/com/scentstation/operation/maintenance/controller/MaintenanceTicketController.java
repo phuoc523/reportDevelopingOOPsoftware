@@ -4,6 +4,7 @@ import com.scentstation.operation.maintenance.dto.request.ApproveMaintenanceTick
 import com.scentstation.operation.maintenance.dto.request.CloseMaintenanceTicketRequest;
 import com.scentstation.operation.maintenance.dto.request.CreateMaintenanceTicketRequest;
 import com.scentstation.operation.maintenance.dto.request.ReopenMaintenanceTicketRequest;
+import com.scentstation.operation.maintenance.dto.request.ReportMaintenanceCompleteRequest;
 import com.scentstation.operation.maintenance.dto.request.UpdateMaintenanceTicketRequest;
 import com.scentstation.operation.maintenance.dto.response.MaintenanceTicketResponse;
 import com.scentstation.operation.maintenance.enums.MaintenanceStatus;
@@ -31,17 +32,32 @@ public class MaintenanceTicketController {
     private final OperationAuthorization authorization;
     private final HttpServletRequest httpRequest;
 
-    // Tạo một maintenance ticket mới.
+    // Tạo một maintenance ticket mới:
+    // - Kỹ thuật viên tạo: tự gán người đó đảm nhận sửa chữa (chờ Ops/Admin chấp nhận).
+    // - Ops/Admin tạo: tự động được chấp nhận sẵn (không cần bước chấp nhận phiếu).
     @PostMapping
     public ResponseEntity<MaintenanceTicketResponse> createTicket(
             @Valid @RequestBody CreateMaintenanceTicketRequest request
     ) {
+        IdentityPrincipal actor = currentActor();
+        boolean createdByOpsOrAdmin = actor != null
+                && (actor.roles().contains("OPERATIONS_MANAGER")
+                        || actor.roles().contains("BRAND_ADMIN")
+                        || actor.roles().contains("PLATFORM_SUPER_ADMIN"));
+        boolean createdByTechnician = actor != null
+                && actor.roles().contains("TECHNICIAN")
+                && !createdByOpsOrAdmin;
+        MaintenanceTicketResponse response;
+        if (createdByTechnician) {
+            response = maintenanceTicketService.createTicket(request, actor.id());
+        } else if (createdByOpsOrAdmin) {
+            response = maintenanceTicketService.createTicket(request, null, actor.id());
+        } else {
+            response = maintenanceTicketService.createTicket(request);
+        }
         return ResponseEntity
                 .status(HttpStatus.CREATED)
-                .body(
-                        maintenanceTicketService
-                                .createTicket(request)
-                );
+                .body(response);
     }
 
     // Lấy danh sách ticket theo tenant, có thể lọc theo trạng thái.
@@ -103,6 +119,17 @@ public class MaintenanceTicketController {
     ) {
         return ResponseEntity.ok(
                 maintenanceTicketService.approveTicket(ticketId, request)
+        );
+    }
+
+    // Kỹ thuật viên báo cáo hoàn thành bảo trì để Ops và Admin kiểm tra và đóng phiếu.
+    @PostMapping("/{ticketId}/report-complete")
+    public ResponseEntity<MaintenanceTicketResponse> reportComplete(
+            @PathVariable @Positive Long ticketId,
+            @Valid @RequestBody ReportMaintenanceCompleteRequest request
+    ) {
+        return ResponseEntity.ok(
+                maintenanceTicketService.reportComplete(ticketId, request)
         );
     }
 

@@ -599,9 +599,12 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
   const hasBrandProfile = !platform && can(principal, ['BRAND_PROFILE_READ'])
   const isOpsManager = principal.roles.includes('OPERATIONS_MANAGER')
   const isTechnician = principal.roles.includes('TECHNICIAN')
+  const isPureInventoryStaff = principal.roles.includes('INVENTORY_STAFF') && !isAdminRole && !isOpsManager
   const menu = useMemo(
-    () => pages.filter((item) => can(principal, item.permissions) && (platform || item.id !== 'tenants' || hasBrandProfile)),
-    [principal, platform, hasBrandProfile],
+    () => pages.filter((item) => can(principal, item.permissions)
+      && (platform || item.id !== 'tenants' || hasBrandProfile)
+      && !(item.id === 'transactions' && isPureInventoryStaff)),
+    [principal, platform, hasBrandProfile, isPureInventoryStaff],
   )
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const canAccessPage = useCallback(
@@ -1266,7 +1269,19 @@ function Admin({ principal, refreshPrincipal, exit }: { principal: Principal; re
           if (!note) { setCloseTicketError('Vui lòng nhập ghi chú đóng phiếu.'); return }
           setCloseTicketBusy(true); setCloseTicketError('')
           void backend.closeMaintenance(closingTicket.ticket.id, closingTicket.tenantId, principal.id, note)
-            .then(() => { setClosingTicket(null); setCloseTicketNote(''); setNotice('Đã đóng phiếu bảo trì.'); void load() })
+            .then(async () => {
+              const alerts = await backend.alerts(closingTicket.tenantId).catch(() => [])
+              const unresolved = alerts.filter((a) => String(a.status ?? '').toUpperCase() !== 'RESOLVED')
+              const titleMatch = closingTicket.ticket.title.match(/#(\d+)/)
+              const explicitAlertId = titleMatch ? Number(titleMatch[1]) : null
+              const matched = unresolved.filter((a) => {
+                if (explicitAlertId) return Number(a.id) === explicitAlertId
+                return String(a.machineId) === String(closingTicket.ticket.machineId)
+                  && String(a.type ?? '').toUpperCase() === String(closingTicket.ticket.category ?? '').toUpperCase()
+              })
+              await Promise.all(matched.map((a) => backend.alertAction(closingTicket.tenantId, a.id, 'resolve', `Tự động đóng khi hoàn tất phiếu bảo trì #${closingTicket.ticket.id}`).catch(() => undefined)))
+              setClosingTicket(null); setCloseTicketNote(''); setNotice('Đã đóng phiếu bảo trì.'); void load()
+            })
             .catch((reason) => setCloseTicketError(errorText(reason)))
             .finally(() => setCloseTicketBusy(false))
         }}>

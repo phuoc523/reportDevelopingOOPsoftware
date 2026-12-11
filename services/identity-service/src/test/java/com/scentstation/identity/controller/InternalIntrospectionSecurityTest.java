@@ -1,14 +1,14 @@
 package com.scentstation.identity.controller;
 
-import com.scentstation.identity.config.JwtAuthenticationFilter;
+import com.scentstation.identity.security.jwt.JwtAuthenticationFilter;
 import com.scentstation.identity.config.SecurityConfig;
 import com.scentstation.identity.entity.Role;
 import com.scentstation.identity.entity.User;
-import com.scentstation.identity.rbac.AccessPolicy;
+import com.scentstation.identity.security.rbac.AccessPolicy;
 import com.scentstation.identity.repository.UserRepository;
-import com.scentstation.identity.service.JwtService;
-import com.scentstation.identity.tenant.Tenant;
-import com.scentstation.identity.tenant.TenantRepository;
+import com.scentstation.identity.security.jwt.JwtService;
+import com.scentstation.identity.entity.Tenant;
+import com.scentstation.identity.repository.TenantRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

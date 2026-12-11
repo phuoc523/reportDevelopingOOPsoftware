@@ -80,7 +80,7 @@ public class PaymentController {
 
     @PostMapping("/api/v1/payments/{reference}/simulate")
     @Operation(summary = "Simulate successful payment",
-            description = "Development/demo only. Simulates a PAID callback through the same verification flow.")
+            description = "Requires ORDER_REVIEW. Development/demo only; simulates a PAID callback through the same verification flow.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Payment marked PAID"),
             @ApiResponse(responseCode = "404", description = "Payment reference does not exist",

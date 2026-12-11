@@ -4,14 +4,22 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "payment_callback_events")
+@Table(
+        name = "payment_callback_events",
+        indexes = @Index(name = "idx_callback_events_reference", columnList = "reference")
+)
 public class PaymentCallbackEvent {
 
     public enum Outcome {
@@ -41,6 +49,12 @@ public class PaymentCallbackEvent {
     private String message;
     @Column(name = "received_at", nullable = false)
     private LocalDateTime receivedAt;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(
+            name = "payment_reference",
+            foreignKey = @ForeignKey(name = "fk_callback_events_payment")
+    )
+    private Payment payment;
 
     protected PaymentCallbackEvent() {
     }
@@ -98,6 +112,10 @@ public class PaymentCallbackEvent {
 
     public LocalDateTime receivedAt() {
         return receivedAt;
+    }
+
+    public void associateWithPayment(Payment payment) {
+        this.payment = payment;
     }
 
     public boolean matches(String callbackReference, Long callbackOrderId, BigDecimal callbackAmount,

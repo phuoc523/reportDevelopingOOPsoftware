@@ -30,6 +30,7 @@ interface WifiNetwork {
 
 interface WifiSetupModalProps {
   open: boolean
+  machineId?: number
   onClose: () => void
   onSynced?: () => void
 }
@@ -41,7 +42,7 @@ function signalLabel(rssi: number): string {
   return 'Yếu'
 }
 
-export function WifiSetupModal({ open, onClose, onSynced }: WifiSetupModalProps) {
+export function WifiSetupModal({ open, machineId, onClose, onSynced }: WifiSetupModalProps) {
   const [statusLoading, setStatusLoading] = useState(false)
   const [scanLoading, setScanLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -123,7 +124,7 @@ export function WifiSetupModal({ open, onClose, onSynced }: WifiSetupModalProps)
       const res = await fetch('/__kiosk-esp32/wifi', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ssid: ssid.trim(), password, syncTls }),
+        body: JSON.stringify({ ssid: ssid.trim(), password, syncTls, machineId }),
       })
       const result = await res.json() as {
         ok?: boolean
@@ -176,7 +177,7 @@ export function WifiSetupModal({ open, onClose, onSynced }: WifiSetupModalProps)
             <strong>{statusLoading ? 'Đang kiểm tra…' : status?.port ? `Đã cắm (${status.port})` : 'Chưa cắm USB'}</strong>
             <small>
               {espData
-                ? `${espData.wifiConnected ? `Wi-Fi: ${espData.ssid} (${espData.ip})` : 'Chưa nối Wi-Fi'} · ${espData.mqttConnected ? 'MQTT OK' : 'MQTT offline'}`
+                ? `${espData.wifiConnected ? `Wi-Fi: ${espData.ssid} (${espData.ip})` : 'Chưa nối Wi-Fi'} · ${espData.mqttConnected ? 'MQTT OK' : 'MQTT offline'} · ID máy: #${espData.machineId ?? '?'}`
                 : (status?.error || 'Cắm USB ESP32 vào máy Kiosk để cấu hình Wi-Fi.')}
             </small>
           </div>

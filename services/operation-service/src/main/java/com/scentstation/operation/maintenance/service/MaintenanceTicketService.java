@@ -1,13 +1,17 @@
 package com.scentstation.operation.maintenance.service;
 
 import com.scentstation.operation.inventory.integration.MachineSlotClient;
+import com.scentstation.operation.maintenance.client.MaintenanceNotificationClient;
 import com.scentstation.operation.maintenance.dto.request.ApproveMaintenanceTicketRequest;
 import com.scentstation.operation.maintenance.dto.request.CloseMaintenanceTicketRequest;
 import com.scentstation.operation.maintenance.dto.request.CreateMaintenanceTicketRequest;
 import com.scentstation.operation.maintenance.dto.request.ReopenMaintenanceTicketRequest;
+import com.scentstation.operation.maintenance.dto.request.ReportMaintenanceCompleteRequest;
 import com.scentstation.operation.maintenance.dto.request.UpdateMaintenanceTicketRequest;
 import com.scentstation.operation.maintenance.dto.response.MaintenanceTicketResponse;
+import com.scentstation.operation.maintenance.entity.MaintenanceRepairLog;
 import com.scentstation.operation.maintenance.entity.MaintenanceTicket;
+import com.scentstation.operation.maintenance.enums.MaintenanceRepairResult;
 import com.scentstation.operation.maintenance.enums.MaintenanceStatus;
 import com.scentstation.operation.maintenance.enums.PostMaintenanceTestStatus;
 import com.scentstation.operation.maintenance.exception.InvalidMaintenanceTicketException;
@@ -46,9 +50,38 @@ public class MaintenanceTicketService {
     private final PostMaintenanceTestRepository postMaintenanceTestRepository;
     private final MaintenanceTicketMapper maintenanceTicketMapper;
 
+    @Autowired(required = false)
+    private MaintenanceNotificationClient maintenanceNotificationClient;
+
     @Transactional
     public MaintenanceTicketResponse createTicket(CreateMaintenanceTicketRequest request) {
+        return createTicket(request, null, null);
+    }
+
+    @Transactional
+    public MaintenanceTicketResponse createTicket(
+            CreateMaintenanceTicketRequest request,
+            Long autoAssignActorId
+    ) {
+        return createTicket(request, autoAssignActorId, null);
+    }
+
+    @Transactional
+    public MaintenanceTicketResponse createTicket(
+            CreateMaintenanceTicketRequest request,
+            Long autoAssignActorId,
+            Long autoApproveActorId
+    ) {
         MaintenanceTicket ticket = maintenanceTicketMapper.toEntity(request);
+        if (autoAssignActorId != null) {
+            ticket.setAssignedToActorId(autoAssignActorId);
+            ticket.setStatus(MaintenanceStatus.IN_PROGRESS);
+        }
+        if (autoApproveActorId != null) {
+            ticket.setApproved(true);
+            ticket.setApprovedByActorId(autoApproveActorId);
+            ticket.setApprovedAt(LocalDateTime.now());
+        }
         MaintenanceTicket saved = maintenanceTicketRepository.save(ticket);
         return maintenanceTicketMapper.toResponse(saved);
     }
@@ -108,9 +141,56 @@ public class MaintenanceTicketService {
     }
 
     @Transactional
+    public MaintenanceTicketResponse reportComplete(
+            Long ticketId,
+            ReportMaintenanceCompleteRequest request
+    ) {
+        MaintenanceTicket ticket = findTicketForTenant(request.getTenantId(), ticketId);
+        validateQuickClose(ticket);
+
+        ticket.setStatus(MaintenanceStatus.READY_FOR_TEST);
+        MaintenanceTicket saved = maintenanceTicketRepository.save(ticket);
+
+        String summaryNote = (request.getNote() != null && !request.getNote().isBlank())
+                ? request.getNote().trim()
+                : "Kỹ thuật viên đã hoàn thành bảo trì";
+        maintenanceRepairLogRepository.save(MaintenanceRepairLog.builder()
+                .tenantId(ticket.getTenantId())
+                .ticketId(ticket.getId())
+                .diagnosedByActorId(request.getCompletedByActorId())
+                .diagnosticResult(ticket.getTitle())
+                .correctiveAction(summaryNote)
+                .repairResult(MaintenanceRepairResult.SUCCESS)
+                .build());
+
+        if (maintenanceNotificationClient != null) {
+            maintenanceNotificationClient.notifyMaintenanceCompleted(saved, summaryNote);
+        }
+
+        return maintenanceTicketMapper.toResponse(saved);
+    }
+
+    @Transactional
     public MaintenanceTicketResponse closeTicket(Long ticketId, CloseMaintenanceTicketRequest request) {
         MaintenanceTicket ticket = findTicketForTenant(request.getTenantId(), ticketId);
-        validateClose(ticket);
+        if (Boolean.TRUE.equals(request.getQuickComplete())) {
+            validateQuickClose(ticket);
+            if (!maintenanceRepairLogRepository.existsByTenantIdAndTicketId(ticket.getTenantId(), ticket.getId())) {
+                String summaryNote = (request.getCloseNote() != null && !request.getCloseNote().isBlank())
+                        ? request.getCloseNote().trim()
+                        : "Hoàn thành bảo trì bởi kỹ thuật viên";
+                maintenanceRepairLogRepository.save(MaintenanceRepairLog.builder()
+                        .tenantId(ticket.getTenantId())
+                        .ticketId(ticket.getId())
+                        .diagnosedByActorId(request.getClosedByActorId())
+                        .diagnosticResult(ticket.getTitle())
+                        .correctiveAction(summaryNote)
+                        .repairResult(MaintenanceRepairResult.SUCCESS)
+                        .build());
+            }
+        } else {
+            validateClose(ticket);
+        }
 
         ticket.setStatus(MaintenanceStatus.COMPLETED);
         ticket.setClosedAt(LocalDateTime.now());
@@ -141,6 +221,15 @@ public class MaintenanceTicketService {
         ticket.setClosedAt(null);
         MaintenanceTicket saved = maintenanceTicketRepository.save(ticket);
         return maintenanceTicketMapper.toResponse(saved);
+    }
+
+    private void validateQuickClose(MaintenanceTicket ticket) {
+        if (ticket.getStatus() == MaintenanceStatus.COMPLETED) {
+            throw new InvalidMaintenanceTicketException("Maintenance ticket is already completed");
+        }
+        if (ticket.getStatus() == MaintenanceStatus.CANCELLED) {
+            throw new InvalidMaintenanceTicketException("Cancelled maintenance ticket cannot be closed");
+        }
     }
 
     private void validateClose(MaintenanceTicket ticket) {

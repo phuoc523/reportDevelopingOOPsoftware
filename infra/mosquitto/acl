@@ -7,12 +7,12 @@ topic read scentstation/+/event
 topic read scentstation/+/alert
 
 user device-ss-demo-9101
-topic read scentstation/9101/command
-topic write scentstation/9101/response
-topic write scentstation/9101/heartbeat
-topic write scentstation/9101/telemetry
-topic write scentstation/9101/event
-topic write scentstation/9101/alert
+topic read scentstation/+/command
+topic write scentstation/+/response
+topic write scentstation/+/heartbeat
+topic write scentstation/+/telemetry
+topic write scentstation/+/event
+topic write scentstation/+/alert
 
 user device-ch-demo-9102
 topic read scentstation/9102/command

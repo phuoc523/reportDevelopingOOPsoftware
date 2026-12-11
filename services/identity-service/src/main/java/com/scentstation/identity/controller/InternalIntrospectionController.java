@@ -1,7 +1,7 @@
 package com.scentstation.identity.controller;
 
-import com.scentstation.identity.rbac.AccessPolicy;
-import com.scentstation.identity.rbac.AccountPrincipal;
+import com.scentstation.identity.security.rbac.AccessPolicy;
+import com.scentstation.identity.security.rbac.AccountPrincipal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import org.springframework.beans.factory.annotation.Value;

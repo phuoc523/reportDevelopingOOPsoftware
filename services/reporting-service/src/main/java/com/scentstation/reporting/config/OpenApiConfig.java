@@ -1,10 +1,12 @@
 package com.scentstation.reporting.config;
 
+import java.util.List;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import io.swagger.v3.oas.models.servers.Server;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -17,12 +19,12 @@ public class OpenApiConfig {
     @Bean
     OpenAPI reportingOpenApi() {
         return new OpenAPI()
+                .servers(List.of(new Server().url("/")))
                 .info(new Info()
                         .title("ScentStation Reporting Service API")
                         .version("1.0.0")
                         .description("Swagger UI cho Reporting Service. Dùng BearerAuth (JWT) cho các API GET báo cáo và X-Internal-Api-Key cho các API POST đồng bộ nội bộ."))
                 .addSecurityItem(new SecurityRequirement().addList(BEARER_AUTH))
-                .addSecurityItem(new SecurityRequirement().addList(INTERNAL_API_KEY))
                 .components(new Components()
                         .addSecuritySchemes(BEARER_AUTH, new SecurityScheme()
                                 .name("Authorization")

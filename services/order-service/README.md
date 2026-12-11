@@ -5,10 +5,14 @@ returns order details, manages order status, and provides a simulated QR
 payment flow.
 
 Orders, item snapshots, payments, callback events, dispensing commands, and
-transaction reviews are persisted in MySQL through Spring Data JPA. The schema
-is initialized from `database/schema.sql` and validated by Hibernate at startup.
-Product name and price are captured from the create-order request; no
-catalog-service lookup is performed.
+transaction reviews are persisted in MySQL through Spring Data JPA. Hibernate
+creates and updates the database schema from the entity mappings at startup
+(`spring.jpa.hibernate.ddl-auto=update`). No SQL schema or migration files are
+used. The `reporting_payment_projection` view is not created by Hibernate; an
+existing database view is left untouched if present, but the NiFi
+Payment-to-Reporting flow now reads the source tables directly and does not
+depend on that view. Product name and price are captured from the create-order
+request.
 
 ## Run
 
@@ -21,9 +25,9 @@ needed.
 mvn spring-boot:run
 ```
 
-The default port is `8083`; override it with `ORDER_SERVICE_PORT`. The schema is
-defined in [`database/schema.sql`](./database/schema.sql) and initialized
-automatically when the service starts.
+The default port is `8083`; override it with `ORDER_SERVICE_PORT`. Hibernate
+creates and updates tables, columns, indexes, and foreign-key constraints from
+the JPA entity mappings when the service starts.
 
 To run the service and its MySQL database with Docker:
 

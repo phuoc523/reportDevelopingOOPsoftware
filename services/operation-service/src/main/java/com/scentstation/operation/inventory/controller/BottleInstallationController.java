@@ -4,6 +4,7 @@ import com.scentstation.operation.inventory.dto.request.InstallBottleRequest;
 import com.scentstation.operation.inventory.dto.request.RemoveBottleRequest;
 import com.scentstation.operation.inventory.dto.request.ReplaceBottleRequest;
 import com.scentstation.operation.inventory.dto.response.BottleInstallationResponse;
+import com.scentstation.operation.inventory.dto.response.SlotStockResponse;
 import com.scentstation.operation.inventory.service.BottleInstallationService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
@@ -30,6 +31,17 @@ public class BottleInstallationController {
     ) {
         return ResponseEntity.ok(
                 bottleInstallationService.getActiveInstallations(tenantId, machineId)
+        );
+    }
+
+    // Trả dung tích và trạng thái chai đang lắp trên từng đầu phun của máy (dùng cho đồng bộ Kiosk & Admin).
+    @GetMapping("/slot-stock")
+    public ResponseEntity<List<SlotStockResponse>> listActiveSlotStock(
+            @RequestParam @Positive Long tenantId,
+            @RequestParam @Positive Long machineId
+    ) {
+        return ResponseEntity.ok(
+                bottleInstallationService.getActiveSlotStock(tenantId, machineId)
         );
     }
 

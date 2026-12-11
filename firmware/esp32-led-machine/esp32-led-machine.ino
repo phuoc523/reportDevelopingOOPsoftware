@@ -79,17 +79,17 @@ String newMessageId() {
   return result;
 }
 
+bool clockReady() {
+  return time(nullptr) > 1700000000;
+}
+
 String timestampNow() {
-  time_t now = time(nullptr);
+  time_t now = clockReady() ? time(nullptr) : static_cast<time_t>(1767225600UL + (millis() / 1000UL));
   struct tm utc {};
   gmtime_r(&now, &utc);
   char value[25];
   strftime(value, sizeof(value), "%Y-%m-%dT%H:%M:%SZ", &utc);
   return value;
-}
-
-bool clockReady() {
-  return time(nullptr) > 1700000000;
 }
 
 time_t parseTimestamp(const char* value) {
@@ -210,7 +210,7 @@ void handleCommand(byte* bytes, unsigned int length) {
     publishResponse(commandId, "FAILED", "Invalid slot, action, or duration");
     return;
   }
-  if (!clockReady() || expiresAt == 0 || time(nullptr) > expiresAt) {
+  if (clockReady() && (expiresAt == 0 || time(nullptr) > expiresAt)) {
     rememberResult(commandId, "EXPIRED", "Command expired before execution");
     publishResponse(commandId, "EXPIRED", "Command expired before execution");
     return;
@@ -244,7 +244,7 @@ void mqttCallback(int messageSize) {
 }
 
 void publishHeartbeat() {
-  if (!mqtt.connected() || !clockReady()) return;
+  if (!mqtt.connected()) return;
   JsonDocument document;
   document["schemaVersion"] = 1;
   document["messageId"] = newMessageId();
@@ -262,7 +262,7 @@ void publishHeartbeat() {
 }
 
 void publishTelemetry() {
-  if (!mqtt.connected() || !clockReady()) return;
+  if (!mqtt.connected()) return;
   JsonDocument document;
   document["schemaVersion"] = 1;
   document["messageId"] = newMessageId();
@@ -283,7 +283,7 @@ void publishTelemetry() {
 }
 
 void publishDeviceEvent(const char* eventType, const char* details) {
-  if (!mqtt.connected() || !clockReady()) return;
+  if (!mqtt.connected()) return;
   JsonDocument document;
   document["schemaVersion"] = 1;
   document["messageId"] = newMessageId();
@@ -303,7 +303,7 @@ void publishDeviceEvent(const char* eventType, const char* details) {
 
 void publishDeviceAlert(const String& alertType, const String& severity,
                         const String& slotId, const String& summary) {
-  if (!mqtt.connected() || !clockReady()) return;
+  if (!mqtt.connected()) return;
   JsonDocument document;
   document["schemaVersion"] = 1;
   document["messageId"] = newMessageId();

@@ -65,6 +65,7 @@ public class PaymentJpaAdapter implements PaymentRepository {
     @Transactional
     public void saveCallbackEvent(PaymentCallbackEvent event) {
         if (callbackEvents.findById(event.eventId()).isEmpty()) {
+            payments.findById(event.reference()).ifPresent(event::associateWithPayment);
             callbackEvents.save(event);
         }
     }

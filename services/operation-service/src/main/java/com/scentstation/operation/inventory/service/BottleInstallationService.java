@@ -5,6 +5,7 @@ import com.scentstation.operation.inventory.exception.BottleNotFoundException;
 import com.scentstation.operation.inventory.repository.BottleRepository;
 import com.scentstation.operation.inventory.dto.request.InstallBottleRequest;
 import com.scentstation.operation.inventory.dto.response.BottleInstallationResponse;
+import com.scentstation.operation.inventory.dto.response.SlotStockResponse;
 import com.scentstation.operation.inventory.entity.BottleInstallation;
 import com.scentstation.operation.inventory.exception.BottleAlreadyInstalledException;
 import com.scentstation.operation.inventory.exception.BottleNotInstallableException;
@@ -31,6 +32,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class BottleInstallationService {
@@ -51,6 +56,40 @@ public class BottleInstallationService {
                 ? bottleInstallationRepository.findAllByTenantIdAndMachineIdAndActiveTrue(tenantId, machineId)
                 : bottleInstallationRepository.findAllByTenantIdAndActiveTrue(tenantId);
         return items.stream().map(bottleInstallationMapper::toResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<SlotStockResponse> getActiveSlotStock(Long tenantId, Long machineId) {
+        List<BottleInstallation> installations =
+                bottleInstallationRepository.findAllByTenantIdAndMachineIdAndActiveTrue(tenantId, machineId);
+        if (installations.isEmpty()) {
+            return List.of();
+        }
+        List<Long> bottleIds = installations.stream()
+                .map(BottleInstallation::getBottleId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, Bottle> bottleById = bottleRepository.findAllById(bottleIds).stream()
+                .collect(Collectors.toMap(Bottle::getId, Function.identity(), (a, b) -> a));
+
+        return installations.stream()
+                .map(inst -> {
+                    Bottle bottle = bottleById.get(inst.getBottleId());
+                    if (bottle == null) return null;
+                    return SlotStockResponse.builder()
+                            .slotId(inst.getSlotId())
+                            .bottleId(bottle.getId())
+                            .bottleCode(bottle.getBottleCode())
+                            .productId(bottle.getProductId())
+                            .currentQuantity(bottle.getCurrentQuantity())
+                            .initialQuantity(bottle.getInitialQuantity())
+                            .calibratedConsumptionPerSpray(bottle.getCalibratedConsumptionPerSpray())
+                            .status(bottle.getStatus())
+                            .build();
+                })
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     // Lắp chai vào slot trống, đổi trạng thái chai và ghi lịch sử INSTALL.
@@ -203,7 +242,7 @@ public class BottleInstallationService {
                 request.getOldBottleMeasuredQuantityAfter()
         );
 
-        bottleInstallationRepository.save(oldInstallation);
+        bottleInstallationRepository.saveAndFlush(oldInstallation);
 
         updateBottleStatusAfterRemoval(oldBottle);
         bottleRepository.save(oldBottle);

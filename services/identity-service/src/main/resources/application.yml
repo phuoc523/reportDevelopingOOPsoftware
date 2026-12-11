@@ -1,6 +1,7 @@
 server:
   port: 8081
 springdoc:
+  paths-to-match: /api/**
   swagger-ui:
     path: /swagger-ui.html
     disable-swagger-default-url: true
@@ -53,3 +54,8 @@ identity:
   cache:
     enabled: ${IDENTITY_CACHE_ENABLED:true}
     ttl: ${IDENTITY_CACHE_TTL:60s}
+
+tv1:
+  docs:
+    username: ${TV1_DOCS_USERNAME:}
+    password-hash: ${TV1_DOCS_PASSWORD_HASH:}

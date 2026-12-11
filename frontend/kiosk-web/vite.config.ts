@@ -59,8 +59,8 @@ function sendJson(res: ServerResponse, status: number, body: unknown) {
 }
 
 async function runEsp32Bridge(
-  action: 'STATUS' | 'SCAN_WIFI' | 'WIFI',
-  options: { ssid?: string; password?: string; broker?: string } = {},
+  action: 'STATUS' | 'SCAN_WIFI' | 'WIFI' | 'MACHINE',
+  options: { ssid?: string; password?: string; broker?: string; machineId?: string } = {},
 ) {
   const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ESP32_BRIDGE_SCRIPT, '-Action', action]
 
@@ -73,6 +73,9 @@ async function runEsp32Bridge(
   }
   if (options.broker !== undefined) {
     env.ESP32_MQTT_BROKER = options.broker
+  }
+  if (options.machineId !== undefined) {
+    env.ESP32_MACHINE_ID = options.machineId
   }
 
   const { stdout } = await execFileAsync('powershell.exe', args, {
@@ -153,6 +156,28 @@ export default defineConfig(({ mode }) => {
             }
           })
 
+          server.middlewares.use('/__kiosk-esp32/machine', async (req, res) => {
+            if (req.method !== 'POST') {
+              sendJson(res, 405, { ok: false, error: 'Method Not Allowed' })
+              return
+            }
+            try {
+              const body = await readJsonBody(req)
+              const machineId = String(body.machineId ?? '').trim()
+              if (!/^\d+$/.test(machineId)) {
+                sendJson(res, 400, { ok: false, error: 'Mã máy (machineId) không hợp lệ.' })
+                return
+              }
+              const bridge = await runEsp32Bridge('MACHINE', { machineId })
+              sendJson(res, 200, bridge)
+            } catch (err) {
+              sendJson(res, 500, {
+                ok: false,
+                error: err instanceof Error ? err.message : 'Không thể đồng bộ ID máy cho ESP32',
+              })
+            }
+          })
+
           server.middlewares.use('/__kiosk-esp32/wifi', async (req, res) => {
             if (req.method !== 'POST') {
               sendJson(res, 405, { ok: false, error: 'Method Not Allowed' })
@@ -163,6 +188,7 @@ export default defineConfig(({ mode }) => {
               const ssid = typeof body.ssid === 'string' ? body.ssid.trim() : ''
               const password = typeof body.password === 'string' ? body.password : ''
               const syncTls = body.syncTls !== false
+              const machineId = body.machineId !== undefined && body.machineId !== null ? String(body.machineId).trim() : ''
               if (!ssid) {
                 sendJson(res, 400, { ok: false, error: 'Vui lòng nhập tên Wi-Fi (SSID).' })
                 return
@@ -173,6 +199,9 @@ export default defineConfig(({ mode }) => {
                 password,
                 broker: hostIp ?? undefined,
               })
+              if (esp32.ok && /^\d+$/.test(machineId)) {
+                await runEsp32Bridge('MACHINE', { machineId }).catch(() => undefined)
+              }
               let tlsSync: { ok: boolean; output?: string; error?: string } | null = null
               if (syncTls) {
                 tlsSync = await runLanTlsSync()

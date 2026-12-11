@@ -10,11 +10,14 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 public interface MachineAlertRepository extends JpaRepository<MachineAlert, Long> {
+    long countByTenantIdAndAssignedToAndAssignedAtGreaterThanEqual(
+        String tenantId, String assignedTo, Instant assignedAt);
     Optional<MachineAlert> findFirstByDedupeKeyAndStatusInOrderByFirstSeenAtDesc(
         String dedupeKey, Collection<MachineAlertStatus> statuses);
 
