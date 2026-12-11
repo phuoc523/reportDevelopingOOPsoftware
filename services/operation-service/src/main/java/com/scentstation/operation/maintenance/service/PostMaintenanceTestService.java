@@ -13,7 +13,6 @@ import com.scentstation.operation.maintenance.exception.PostMaintenanceTestNotFo
 import com.scentstation.operation.maintenance.integration.PostMaintenanceMachineClient;
 import com.scentstation.operation.maintenance.mapper.PostMaintenanceTestMapper;
 import com.scentstation.operation.maintenance.repository.MaintenanceChecklistRepository;
-import com.scentstation.operation.maintenance.repository.MaintenanceRepairLogRepository;
 import com.scentstation.operation.maintenance.repository.MaintenanceTicketRepository;
 import com.scentstation.operation.maintenance.repository.PostMaintenanceTestRepository;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +28,6 @@ import java.util.Optional;
 public class PostMaintenanceTestService {
 
     private final MaintenanceTicketRepository maintenanceTicketRepository;
-    private final MaintenanceRepairLogRepository maintenanceRepairLogRepository;
     private final MaintenanceChecklistRepository maintenanceChecklistRepository;
     private final PostMaintenanceTestRepository postMaintenanceTestRepository;
     private final Optional<PostMaintenanceMachineClient> postMaintenanceMachineClient;
@@ -142,15 +140,6 @@ public class PostMaintenanceTestService {
                 || ticket.getStatus() == MaintenanceStatus.CANCELLED) {
             throw new InvalidMaintenanceTicketException(
                     "Completed or cancelled ticket cannot request a post-maintenance test"
-            );
-        }
-
-        if (!maintenanceRepairLogRepository.existsByTenantIdAndTicketId(
-                ticket.getTenantId(),
-                ticket.getId()
-        )) {
-            throw new InvalidMaintenanceTicketException(
-                    "Post-maintenance test requires a repair result"
             );
         }
 

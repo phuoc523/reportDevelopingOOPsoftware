@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import { backend } from '../api/scentStation'
@@ -45,9 +45,9 @@ function generateBatchCode(productId?: string): string {
 }
 
 export function InventoryForm({ tenantId, principal, bottles, initialProductId, close, saved }: { tenantId: number; principal: Principal; batches?: InventoryBatch[]; bottles: Bottle[]; initialProductId?: number; close: () => void; saved: (message?: string) => void }) {
-  const canManage = principal.grants.includes('INVENTORY_MANAGE'); const canAdjust = principal.grants.includes('INVENTORY_ADJUST')
+  const canManage = principal.grants.includes('INVENTORY_MANAGE')
   const canNotify = principal.grants.includes('NOTIFICATION_CONFIGURE')
-  const [mode, setMode] = useState<'batch' | 'adjust'>(canManage ? 'batch' : 'adjust')
+  const mode: 'batch' | 'adjust' = canManage ? 'batch' : 'adjust'
   const [products, setProducts] = useState<Product[]>([])
   const [form, setForm] = useState(() => ({
     productId: initialProductId ? String(initialProductId) : '',
@@ -160,7 +160,7 @@ export function InventoryForm({ tenantId, principal, bottles, initialProductId, 
       saved(successMessage); close()
     } catch (reason) { setError(errorText(reason)) } finally { setSaving(false) }
   }
-  return <Modal title="Nghiệp vụ kho" close={close}><form className="form-grid" onSubmit={submit}><label className="full">Nghiệp vụ<select value={mode} onChange={(event) => setMode(event.target.value as typeof mode)}>{canManage && <option value="batch">Nhập lô hàng</option>}{canAdjust && <option value="adjust">Điều chỉnh dung tích thực tế</option>}</select></label>
+  return <Modal title="Nhập lô hàng" close={close}><form className="form-grid" onSubmit={submit}>
     {mode === 'batch' && <>
       <label className="full">
         Sản phẩm nước hoa
@@ -193,7 +193,7 @@ export function InventoryForm({ tenantId, principal, bottles, initialProductId, 
   </form></Modal>
 }
 
-export function MaintenanceForm({ ticket, prefill, tenantId, principal, close, saved }: { ticket?: MaintenanceTicket; prefill?: { machineId?: number; title?: string; description?: string; category?: string; priority?: string }; tenantId: number; principal: Principal; close: () => void; saved: () => void }) {
+export function MaintenanceForm({ ticket, prefill, hideSlotSelect = false, tenantId, principal, close, saved }: { ticket?: MaintenanceTicket; prefill?: { machineId?: number; title?: string; description?: string; category?: string; priority?: string }; hideSlotSelect?: boolean; tenantId: number; principal: Principal; close: () => void; saved: () => void }) {
   const initialCategory = ticket?.category ?? prefill?.category ?? 'NOZZLE_CLOG'
   const isPresetCategory = MAINTENANCE_CATEGORIES.some(([code]) => code === initialCategory && code !== 'OTHER')
   const [form, setForm] = useState({
@@ -226,13 +226,13 @@ export function MaintenanceForm({ ticket, prefill, tenantId, principal, close, s
   }, [tenantId, ticket])
 
   useEffect(() => {
-    if (ticket || !form.machineId) { setSlots([]); return }
+    if (ticket || hideSlotSelect || !form.machineId) { setSlots([]); return }
     let active = true
     void backend.slots(Number(form.machineId)).catch(() => []).then((slotList) => {
       if (active) setSlots(slotList)
     })
     return () => { active = false }
-  }, [form.machineId, ticket])
+  }, [form.machineId, ticket, hideSlotSelect])
 
   async function submit(event: FormEvent) {
     event.preventDefault(); setSaving(true); setError('')
@@ -241,7 +241,7 @@ export function MaintenanceForm({ ticket, prefill, tenantId, principal, close, s
     const common = { title: form.title.trim(), description: form.description.trim(), category: finalCategory, priority: form.priority }
     try {
       if (ticket) await backend.updateMaintenance(ticket.id, tenantId, common)
-      else await backend.createMaintenance({ tenantId, machineId: Number(form.machineId), slotId: numberOrNull(form.slotId), ...common, reportedByActorId: principal.id })
+      else await backend.createMaintenance({ tenantId, machineId: Number(form.machineId), slotId: hideSlotSelect ? null : numberOrNull(form.slotId), ...common, reportedByActorId: principal.id })
       saved(); close()
     } catch (reason) { setError(errorText(reason)) } finally { setSaving(false) }
   }
@@ -249,7 +249,7 @@ export function MaintenanceForm({ ticket, prefill, tenantId, principal, close, s
   return <Modal title={ticket ? `Cập nhật phiếu #${ticket.id}` : 'Tạo phiếu bảo trì'} close={close}><form className="form-grid" onSubmit={submit}>
     {!ticket && (
       <>
-        <label>
+        <label className={hideSlotSelect ? 'full' : undefined}>
           Máy Kiosk
           <select required value={form.machineId} disabled={loadingOptions} onChange={(event) => setForm({ ...form, machineId: event.target.value, slotId: '' })}>
             <option value="">{loadingOptions ? 'Đang tải danh sách máy…' : '— Chọn máy Kiosk —'}</option>
@@ -260,17 +260,19 @@ export function MaintenanceForm({ ticket, prefill, tenantId, principal, close, s
             ))}
           </select>
         </label>
-        <label>
-          Đầu phun liên quan (tùy chọn)
-          <select value={form.slotId} disabled={!form.machineId} onChange={(event) => setForm({ ...form, slotId: event.target.value })}>
-            <option value="">— Toàn máy / không chỉ định đầu phun —</option>
-            {slots.map((slot) => (
-              <option key={slot.id} value={String(slot.id)}>
-                Đầu phun #{slot.slotNumber} · {slot.slotCode} {slot.productId ? `(SP #${slot.productId})` : '(Trống)'}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!hideSlotSelect && (
+          <label>
+            Đầu phun liên quan (tùy chọn)
+            <select value={form.slotId} disabled={!form.machineId} onChange={(event) => setForm({ ...form, slotId: event.target.value })}>
+              <option value="">— Toàn máy / không chỉ định đầu phun —</option>
+              {slots.map((slot) => (
+                <option key={slot.id} value={String(slot.id)}>
+                  Đầu phun #{slot.slotNumber} · {slot.slotCode} {slot.productId ? `(SP #${slot.productId})` : '(Trống)'}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </>
     )}
     <label className="full">Tiêu đề<input required placeholder="VD: Đầu phun #1 không ra hương / kiểm tra van phun" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label>
@@ -495,8 +497,8 @@ export function MaintenanceWorkflowForm({ ticket, tenantId, principal, close, sa
   const [editCheck, setEditCheck] = useState({ itemName: '', description: '', required: true })
   const [deletingItemId, setDeletingItemId] = useState<number | null>(null)
   const [repair, setRepair] = useState({ diagnosticResult: '', correctiveAction: '', replacedPart: '', repairResult: 'SUCCESS' })
-  const load = async () => { try { setHistory(await backend.maintenanceHistory(ticket.id, tenantId)) } catch (reason) { setError(errorText(reason)) } }
-  const loadTechnicians = async () => {
+  const load = useCallback(async () => { try { setHistory(await backend.maintenanceHistory(ticket.id, tenantId)) } catch (reason) { setError(errorText(reason)) } }, [ticket.id, tenantId])
+  const loadTechnicians = useCallback(async () => {
     setTechLoading(true)
     try {
       const list = await backend.technicians()
@@ -512,11 +514,11 @@ export function MaintenanceWorkflowForm({ ticket, tenantId, principal, close, sa
     } finally {
       setTechLoading(false)
     }
-  }
+  }, [principal.roles, principal.grants, tenantId])
   useEffect(() => {
     void load()
     void loadTechnicians()
-  }, [])
+  }, [load, loadTechnicians])
   async function run(job: () => Promise<unknown>, message: string) { setBusy(true); setError(''); setNotice(''); try { await job(); await load(); setNotice(message); saved() } catch (reason) { setError(errorText(reason)) } finally { setBusy(false) } }
   const isAdmin = principal.roles.includes('PLATFORM_SUPER_ADMIN') || principal.roles.includes('BRAND_ADMIN')
   const isOps = principal.roles.includes('OPERATIONS_MANAGER')
@@ -539,6 +541,9 @@ export function MaintenanceWorkflowForm({ ticket, tenantId, principal, close, sa
   const checklistItems = history?.checklist ?? []
   const completedChecklistCount = checklistItems.filter((item) => item.completed).length
   const checklistPct = checklistItems.length ? Math.round((completedChecklistCount / checklistItems.length) * 100) : 0
+  const postTests = history?.postMaintenanceTests ?? []
+  const latestPostTest = postTests.length ? postTests[postTests.length - 1] : null
+  const hasPassedPostTest = latestPostTest?.status === 'PASSED'
 
   async function applyChecklistTemplate(template: typeof CHECKLIST_TEMPLATES[number]) {
     await run(async () => {
@@ -644,11 +649,6 @@ export function MaintenanceWorkflowForm({ ticket, tenantId, principal, close, sa
       {canAddChecklist && <div className="inline-form"><input placeholder="Tên bước kiểm tra tùy chỉnh" value={check.itemName} onChange={(event) => setCheck({ ...check, itemName: event.target.value })} /><input placeholder="Mô tả (tùy chọn)" value={check.description} onChange={(event) => setCheck({ ...check, description: event.target.value })} /><button type="button" disabled={busy || !check.itemName.trim()} onClick={() => { const name = check.itemName.trim(); const desc = check.description.trim(); setCheck({ itemName: '', description: '', required: true }); void run(() => backend.createChecklistItem(ticket.id, tenantId, name, desc, check.required), 'Đã thêm bước checklist.') }}>＋ Thêm bước</button></div>}
     </section>
     <section>
-      <h4>Kết quả sửa chữa</h4>
-      {canTechAct && <div className="compact-form"><textarea placeholder="Kết quả chẩn đoán" value={repair.diagnosticResult} onChange={(event) => setRepair({ ...repair, diagnosticResult: event.target.value })} /><textarea placeholder="Hành động sửa chữa" value={repair.correctiveAction} onChange={(event) => setRepair({ ...repair, correctiveAction: event.target.value })} /><input placeholder="Linh kiện thay thế (tùy chọn)" value={repair.replacedPart} onChange={(event) => setRepair({ ...repair, replacedPart: event.target.value })} /><select value={repair.repairResult} onChange={(event) => setRepair({ ...repair, repairResult: event.target.value })}><option value="SUCCESS">Hoàn thành</option><option value="PARTIAL">Hoàn thành một phần</option><option value="FAILED">Không thành công</option></select><button className="primary" disabled={busy || !repair.diagnosticResult.trim() || !repair.correctiveAction.trim()} onClick={() => void run(() => backend.createRepairLog(ticket.id, { tenantId, diagnosedByActorId: principal.id, diagnosticResult: repair.diagnosticResult.trim(), correctiveAction: repair.correctiveAction.trim(), replacedPart: repair.replacedPart.trim() || null, repairResult: repair.repairResult }), 'Đã ghi kết quả sửa chữa.')}>Ghi kết quả</button></div>}
-      {history?.repairLogs.length ? history.repairLogs.map((log) => <div className="workflow-item" key={log.id}><span><strong>{log.repairResult}</strong><small>{log.diagnosticResult} · {log.correctiveAction}</small></span></div>) : <small style={{ color: '#6e7872' }}>Chưa có nhật ký sửa chữa.</small>}
-    </section>
-    <section>
       <h4>Test spray sau bảo trì</h4>
       {canTest && <button disabled={busy} onClick={() => void run(() => backend.requestPostMaintenanceTest(ticket.id, tenantId, principal.id), 'Đã gửi yêu cầu test spray.')}>Yêu cầu test spray có kiểm soát</button>}
       {history?.postMaintenanceTests.length ? history.postMaintenanceTests.map((test) => <div className="workflow-item" key={test.id}>
@@ -660,6 +660,11 @@ export function MaintenanceWorkflowForm({ ticket, tenantId, principal, close, sa
           </div>
         )}
       </div>) : <small style={{ color: '#6e7872' }}>Chưa có lần test spray nào.</small>}
+    </section>
+    <section>
+      <h4>Kết quả sửa chữa</h4>
+      {canTechAct && <div className="compact-form"><textarea placeholder="Kết quả chẩn đoán" value={repair.diagnosticResult} onChange={(event) => setRepair({ ...repair, diagnosticResult: event.target.value })} /><textarea placeholder="Hành động sửa chữa" value={repair.correctiveAction} onChange={(event) => setRepair({ ...repair, correctiveAction: event.target.value })} /><input placeholder="Linh kiện thay thế (tùy chọn)" value={repair.replacedPart} onChange={(event) => setRepair({ ...repair, replacedPart: event.target.value })} /><select value={repair.repairResult} onChange={(event) => setRepair({ ...repair, repairResult: event.target.value })}><option value="SUCCESS">Hoàn thành</option><option value="PARTIAL">Hoàn thành một phần</option><option value="FAILED">Không thành công</option></select><button type="button" className="primary" disabled={busy} onClick={() => { if (!hasPassedPostTest) { setNotice(''); setError('Yêu cầu test spray trước khi ghi kết quả'); return } if (!repair.diagnosticResult.trim() || !repair.correctiveAction.trim()) { setNotice(''); setError('Vui lòng nhập kết quả chẩn đoán và hành động sửa chữa.'); return } void run(() => backend.createRepairLog(ticket.id, { tenantId, diagnosedByActorId: principal.id, diagnosticResult: repair.diagnosticResult.trim(), correctiveAction: repair.correctiveAction.trim(), replacedPart: repair.replacedPart.trim() || null, repairResult: repair.repairResult }), 'Đã ghi kết quả sửa chữa.') }}>Ghi kết quả</button></div>}
+      {history?.repairLogs.length ? history.repairLogs.map((log) => <div className="workflow-item" key={log.id}><span><strong>{log.repairResult}</strong><small>{log.diagnosticResult} · {log.correctiveAction}</small></span></div>) : <small style={{ color: '#6e7872' }}>Chưa có nhật ký sửa chữa.</small>}
     </section>
     {history?.alertLink && <section><h4>Cảnh báo liên kết</h4><p style={{ margin: 0, fontSize: 13 }}>{history.alertLink.alertType} · #{history.alertLink.sourceAlertId} · Máy {history.alertLink.machineId}</p></section>}
     {notice && <div className="notice">✓ {notice}</div>}

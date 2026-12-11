@@ -102,7 +102,7 @@ class MaintenanceWorkflowEndToEndTest {
                                   "repairResult": "SUCCESS"
                                 }
                                 """))
-                .andExpect(status().isCreated());
+                .andExpect(status().isBadRequest());
 
         mockMvc.perform(post("/api/maintenance/tickets/{id}/post-tests", ticketId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -117,6 +117,19 @@ class MaintenanceWorkflowEndToEndTest {
                                 {"tenantId": 1, "externalTestId": "EXT-E2E-1", "status": "PASSED", "resultMessage": "OK"}
                                 """))
                 .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/maintenance/tickets/{id}/repair-logs", ticketId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "tenantId": 1,
+                                  "diagnosedByActorId": 20,
+                                  "diagnosticResult": "Clogged",
+                                  "correctiveAction": "Cleaned",
+                                  "repairResult": "SUCCESS"
+                                }
+                                """))
+                .andExpect(status().isCreated());
 
         mockMvc.perform(post("/api/maintenance/tickets/{id}/close", ticketId)
                         .contentType(MediaType.APPLICATION_JSON)

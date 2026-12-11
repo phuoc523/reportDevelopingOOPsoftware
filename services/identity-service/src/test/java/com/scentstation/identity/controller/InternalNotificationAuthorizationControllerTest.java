@@ -49,20 +49,37 @@ class InternalNotificationAuthorizationControllerTest {
     }
 
     @Test
-    void resolvesOnlyActiveRecipientsWithRequestedPermission() {
+    void resolvesOnlyActiveBrandRecipientsInRequestedTenant() {
+        User brandAdmin = user(5L, "brandadmin", Role.BRAND_ADMIN, true, false);
+        User ops = user(6L, "ops", Role.OPERATIONS_MANAGER, true, false);
         User reader = user(7L, "reader", Role.TECHNICIAN, true, false);
         User customer = user(8L, "customer", Role.CUSTOMER, true, false);
         User lockedReader = user(9L, "locked", Role.TECHNICIAN, true, true);
         User platformAdmin = user(10L, "platform", Role.PLATFORM_SUPER_ADMIN, true, false);
         platformAdmin.setTenantId(null);
-        when(users.findByTenantIdOrTenantIdIsNull(2L))
-            .thenReturn(List.of(reader, customer, lockedReader, platformAdmin));
+        User otherTenantOps = user(11L, "otherops", Role.OPERATIONS_MANAGER, true, false);
+        otherTenantOps.setTenantId(3L);
+        when(users.findByTenantId(2L))
+            .thenReturn(List.of(brandAdmin, ops, reader, customer, lockedReader, platformAdmin, otherTenantOps));
 
         var response = controller.resolveRecipients("private-key", "notification-service", "private-key",
             new InternalNotificationAuthorizationController.AuthorizationRequest(
                 "2", "NOTIFICATION_READ", List.of()));
 
-        assertEquals(List.of("7", "10"), response.validatedRecipientIds());
+        assertEquals(List.of("5", "6", "7"), response.validatedRecipientIds());
+    }
+
+    @Test
+    void rejectsPlatformSuperAdminFromReadingBrandNotifications() {
+        AccountPrincipal platformActor = new AccountPrincipal(99L, "platform", null,
+            Set.of(Role.PLATFORM_SUPER_ADMIN), Set.of(Permission.NOTIFICATION_READ), Set.of(), Set.of());
+        when(access.current()).thenReturn(platformActor);
+
+        var exception = assertThrows(ResponseStatusException.class,
+            () -> controller.authorizeUser("private-key",
+                new InternalNotificationAuthorizationController.AuthorizationRequest(
+                    "2", "NOTIFICATION_READ", List.of())));
+        assertEquals(403, exception.getStatusCode().value());
     }
 
     private User user(Long id, String username, Role role, boolean active, boolean locked) {

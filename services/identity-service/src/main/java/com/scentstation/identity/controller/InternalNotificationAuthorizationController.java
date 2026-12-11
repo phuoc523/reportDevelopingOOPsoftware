@@ -97,9 +97,11 @@ public class InternalNotificationAuthorizationController {
         }
         Permission permission = requirePermission(request.permission());
         Long tenantId = requireTenantId(request.tenantId());
-        List<String> recipientIds = users.findByTenantIdOrTenantIdIsNull(tenantId).stream()
+        List<String> recipientIds = users.findByTenantId(tenantId).stream()
             .filter(User::isActive)
             .filter(user -> !user.isLocked())
+            .filter(user -> tenantId.equals(user.getTenantId()))
+            .filter(user -> !user.getRoles().contains(Role.PLATFORM_SUPER_ADMIN))
             .filter(user -> {
                 AccountPrincipal principal = AccountPrincipal.from(user);
                 return RolePermissions.allowed(principal.roles(), principal.grants(), permission);
@@ -128,9 +130,11 @@ public class InternalNotificationAuthorizationController {
         java.util.Set<String> targetRoles = request.roles() == null
             ? java.util.Set.of()
             : request.roles().stream().filter(r -> r != null && !r.isBlank()).collect(Collectors.toSet());
-        List<String> recipientIds = users.findByTenantIdOrTenantIdIsNull(tenantId).stream()
+        List<String> recipientIds = users.findByTenantId(tenantId).stream()
             .filter(User::isActive)
             .filter(user -> !user.isLocked())
+            .filter(user -> tenantId.equals(user.getTenantId()))
+            .filter(user -> !user.getRoles().contains(Role.PLATFORM_SUPER_ADMIN))
             .filter(user -> {
                 AccountPrincipal principal = AccountPrincipal.from(user);
                 if (!RolePermissions.allowed(principal.roles(), principal.grants(), permission)) {
@@ -152,10 +156,7 @@ public class InternalNotificationAuthorizationController {
         Long requested = requestedTenantId == null || requestedTenantId.isBlank()
             ? null : requireTenantId(requestedTenantId);
         if (actor.roles().contains(Role.PLATFORM_SUPER_ADMIN)) {
-            if (requested == null) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "tenantId is required");
-            }
-            return requested;
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only brand roles may access brand notifications");
         }
         if (actor.tenantId() == null || (requested != null && !requested.equals(actor.tenantId()))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tenant access denied");
@@ -180,11 +181,10 @@ public class InternalNotificationAuthorizationController {
 
         Map<Long, User> recipients = users.findAllById(ids).stream()
             .collect(Collectors.toMap(User::getId, Function.identity()));
-        boolean invalid = ids.stream().map(recipients::get).anyMatch(user -> {
-            if (user == null || !user.isActive() || user.isLocked()) return true;
-            boolean platformAdmin = user.getTenantId() == null && user.getRoles().contains(Role.PLATFORM_SUPER_ADMIN);
-            return !platformAdmin && !tenantId.equals(user.getTenantId());
-        });
+        boolean invalid = ids.stream().map(recipients::get).anyMatch(user ->
+            user == null || !user.isActive() || user.isLocked()
+                || user.getRoles().contains(Role.PLATFORM_SUPER_ADMIN)
+                || !tenantId.equals(user.getTenantId()));
         if (invalid) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Recipient not found in tenant");
         }

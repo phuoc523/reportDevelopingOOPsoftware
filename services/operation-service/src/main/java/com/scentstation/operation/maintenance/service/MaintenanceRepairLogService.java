@@ -5,11 +5,13 @@ import com.scentstation.operation.maintenance.dto.response.MaintenanceRepairLogR
 import com.scentstation.operation.maintenance.entity.MaintenanceRepairLog;
 import com.scentstation.operation.maintenance.entity.MaintenanceTicket;
 import com.scentstation.operation.maintenance.enums.MaintenanceStatus;
+import com.scentstation.operation.maintenance.enums.PostMaintenanceTestStatus;
 import com.scentstation.operation.maintenance.exception.InvalidMaintenanceTicketException;
 import com.scentstation.operation.maintenance.exception.MaintenanceNotFoundException;
 import com.scentstation.operation.maintenance.mapper.MaintenanceRepairLogMapper;
 import com.scentstation.operation.maintenance.repository.MaintenanceRepairLogRepository;
 import com.scentstation.operation.maintenance.repository.MaintenanceTicketRepository;
+import com.scentstation.operation.maintenance.repository.PostMaintenanceTestRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +27,9 @@ public class MaintenanceRepairLogService {
 
     private final MaintenanceTicketRepository
             maintenanceTicketRepository;
+
+    private final PostMaintenanceTestRepository
+            postMaintenanceTestRepository;
 
     private final MaintenanceRepairLogMapper
             maintenanceRepairLogMapper;
@@ -44,6 +49,8 @@ public class MaintenanceRepairLogService {
         validateTicketAllowsRepairLog(ticket);
 
         validateRepairActor(ticket, request.getDiagnosedByActorId());
+
+        validatePassedPostMaintenanceTest(ticket);
 
         MaintenanceRepairLog repairLog =
                 maintenanceRepairLogMapper.toEntity(
@@ -144,6 +151,25 @@ public class MaintenanceRepairLogService {
 
             throw new InvalidMaintenanceTicketException(
                     "Repair result can only be recorded by assigned technician"
+            );
+        }
+    }
+
+    // Bắt buộc yêu cầu test spray đạt PASSED trước khi ghi kết quả sửa chữa.
+    private void validatePassedPostMaintenanceTest(
+            MaintenanceTicket ticket
+    ) {
+        boolean latestPassed = postMaintenanceTestRepository
+                .findFirstByTenantIdAndTicketIdOrderByRequestedAtDescIdDesc(
+                        ticket.getTenantId(),
+                        ticket.getId()
+                )
+                .filter(test -> test.getStatus() == PostMaintenanceTestStatus.PASSED)
+                .isPresent();
+
+        if (!latestPassed) {
+            throw new InvalidMaintenanceTicketException(
+                    "Yêu cầu test spray trước khi ghi kết quả"
             );
         }
     }

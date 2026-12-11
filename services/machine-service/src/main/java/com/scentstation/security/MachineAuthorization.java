@@ -54,6 +54,13 @@ public class MachineAuthorization {
         }
     }
 
+    public void requireBrandAlertTenant(IdentityPrincipal actor, String tenantId) {
+        long requestedTenant = MachineIdentifiers.requestTenant(tenantId);
+        if (platform(actor) || actor.tenantId() == null || actor.tenantId() != requestedTenant) {
+            throw forbidden("Only brand roles may access brand alerts");
+        }
+    }
+
     public void requireMachineCreation(IdentityPrincipal actor) {
         if (technician(actor)) {
             throw forbidden("Technicians may access only already assigned machines");
@@ -117,16 +124,28 @@ public class MachineAuthorization {
             if (requestedTenantId != null) requireTenant(actor, requestedTenantId);
         }
         return machines.findAllByTenantIdOrderByIdAsc(targetTenant).stream()
-            .filter(machine -> allowed(actor, machine)).toList();
+            .filter(machine -> allowedForList(actor, permission, machine)).toList();
+    }
+
+    private boolean allowedForList(IdentityPrincipal actor, String permission, Machine machine) {
+        if (MACHINE_READ.equals(permission) && technician(actor)
+                && actor.machineIds().isEmpty() && actor.locationIds().isEmpty()) {
+            try {
+                requirePersistedTenant(actor, machine.getTenantId());
+                return true;
+            } catch (ResponseStatusException exception) {
+                return false;
+            }
+        }
+        return allowed(actor, machine);
     }
 
     public void requireAlert(IdentityPrincipal actor, MachineAlert alert, String permission) {
         require(actor, permission);
-        requirePersistedTenant(actor, alert.getTenantId());
+        requirePersistedBrandAlertTenant(actor, alert.getTenantId());
         Machine machine = machines.findById(alert.getMachineId())
             .orElseThrow(() -> forbidden("Alert access is not allowed"));
-        requirePersistedTenant(actor, machine.getTenantId());
-        requireMachineScope(actor, machine);
+        requirePersistedBrandAlertTenant(actor, machine.getTenantId());
     }
 
     public boolean allowed(IdentityPrincipal actor, Machine machine) {
@@ -170,6 +189,13 @@ public class MachineAuthorization {
         }
         if (!platform(actor) && (actor.tenantId() == null || actor.tenantId() != storedTenant)) {
             throw forbidden("Tenant access is not allowed");
+        }
+    }
+
+    private void requirePersistedBrandAlertTenant(IdentityPrincipal actor, String tenantId) {
+        long storedTenant = MachineIdentifiers.storedTenant(tenantId);
+        if (platform(actor) || actor.tenantId() == null || actor.tenantId() != storedTenant) {
+            throw forbidden("Only brand roles may access brand alerts");
         }
     }
 

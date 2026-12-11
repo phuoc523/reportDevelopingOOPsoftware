@@ -117,6 +117,34 @@ class MachineSecurityIntegrationTest extends MachineServiceIntegrationTestBase {
     }
 
     @Test
+    void brandRolesInSameTenantSeeSynchronizedAlertsWhileOtherBrandAndPlatformAreBlocked() {
+        MachineAlert offlineAlert = alert();
+        Long machineId = offlineAlert.getMachineId();
+        alertRepository.save(new MachineAlert("security-low-stock-" + machineId,
+            MachineAlertType.LOW_STOCK, MachineAlertSeverity.MEDIUM, MachineAlertSource.INVENTORY,
+            machineRepository.findById(machineId).orElseThrow(), null, "Low stock", Instant.now()));
+
+        stub("brand-admin", principal(1, Set.of("ALERT_READ"), Set.of(), Set.of(), "BRAND_ADMIN"));
+        stub("brand-ops", principal(1, Set.of("ALERT_READ", "ALERT_MANAGE"), Set.of(), Set.of(), "OPERATIONS_MANAGER"));
+        stub("brand-tech", principal(1, Set.of("ALERT_READ"), Set.of(), Set.of(), "TECHNICIAN"));
+        stub("other-brand-ops", principal(2, Set.of("ALERT_READ", "ALERT_MANAGE"), Set.of(), Set.of(), "OPERATIONS_MANAGER"));
+        stub("platform-admin", new IdentityPrincipal(303L, "platform", null,
+            Set.of("PLATFORM_SUPER_ADMIN"), Set.of("ALERT_READ"), Set.of(), Set.of()));
+
+        for (String token : List.of("brand-admin", "brand-ops", "brand-tech")) {
+            ResponseEntity<List<Map<String, Object>>> response = rest.exchange("/api/alerts?tenantId=1",
+                HttpMethod.GET, new HttpEntity<>(bearer(token)), new ParameterizedTypeReference<>() {});
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertEquals(2, requireListBody(response).size());
+        }
+
+        assertEquals(HttpStatus.FORBIDDEN, get("/api/alerts?tenantId=1", "other-brand-ops").getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, get("/api/alerts/" + offlineAlert.getId() + "?tenantId=1", "other-brand-ops").getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, get("/api/alerts?tenantId=1", "platform-admin").getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, get("/api/alerts/" + offlineAlert.getId() + "?tenantId=1", "platform-admin").getStatusCode());
+    }
+
+    @Test
     void crossTenantMachineReadIsBlocked() {
         Long machineId = createMachine("1");
         stub("tenant-2", principal(2, Set.of("MACHINE_READ"), Set.of(), Set.of(), "ADMIN"));
@@ -163,6 +191,20 @@ class MachineSecurityIntegrationTest extends MachineServiceIntegrationTestBase {
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(1, requireListBody(response).size());
         assertEquals(allowed.longValue(), ((Number) requireListBody(response).getFirst().get("id")).longValue());
+    }
+
+    @Test
+    void unassignedBrandTechnicianCanListOwnBrandMachinesOnly() {
+        Long first = createMachine("1");
+        Long second = createMachine("1");
+        stub("tech-brand-list", principal(1, Set.of("MACHINE_READ"), Set.of(), Set.of(), "TECHNICIAN"));
+        ResponseEntity<List<Map<String, Object>>> response = rest.exchange("/api/machines?tenantId=1",
+            HttpMethod.GET, new HttpEntity<>(bearer("tech-brand-list")), new ParameterizedTypeReference<>() {});
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(2, requireListBody(response).size());
+        assertEquals(List.of(first.longValue(), second.longValue()),
+            requireListBody(response).stream().map(m -> ((Number) m.get("id")).longValue()).toList());
+        assertEquals(HttpStatus.FORBIDDEN, get("/api/machines?tenantId=2", "tech-brand-list").getStatusCode());
     }
 
     @Test

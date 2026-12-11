@@ -11,7 +11,6 @@ import com.scentstation.operation.maintenance.exception.PostMaintenanceTestNotFo
 import com.scentstation.operation.maintenance.integration.PostMaintenanceMachineClient;
 import com.scentstation.operation.maintenance.mapper.PostMaintenanceTestMapper;
 import com.scentstation.operation.maintenance.repository.MaintenanceChecklistRepository;
-import com.scentstation.operation.maintenance.repository.MaintenanceRepairLogRepository;
 import com.scentstation.operation.maintenance.repository.MaintenanceTicketRepository;
 import com.scentstation.operation.maintenance.repository.PostMaintenanceTestRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,7 +28,6 @@ import static org.mockito.Mockito.*;
 class PostMaintenanceTestServiceTest {
 
     private MaintenanceTicketRepository ticketRepository;
-    private MaintenanceRepairLogRepository repairLogRepository;
     private MaintenanceChecklistRepository checklistRepository;
     private PostMaintenanceTestRepository testRepository;
     private PostMaintenanceMachineClient machineClient;
@@ -38,13 +36,11 @@ class PostMaintenanceTestServiceTest {
     @BeforeEach
     void setUp() {
         ticketRepository = mock(MaintenanceTicketRepository.class);
-        repairLogRepository = mock(MaintenanceRepairLogRepository.class);
         checklistRepository = mock(MaintenanceChecklistRepository.class);
         testRepository = mock(PostMaintenanceTestRepository.class);
         machineClient = mock(PostMaintenanceMachineClient.class);
         service = new PostMaintenanceTestService(
                 ticketRepository,
-                repairLogRepository,
                 checklistRepository,
                 testRepository,
                 Optional.of(machineClient),
@@ -57,8 +53,6 @@ class PostMaintenanceTestServiceTest {
         MaintenanceTicket ticket = ticket(MaintenanceStatus.IN_PROGRESS);
         when(ticketRepository.findByIdAndTenantId(7L, 1L))
                 .thenReturn(Optional.of(ticket));
-        when(repairLogRepository.existsByTenantIdAndTicketId(1L, 7L))
-                .thenReturn(true);
         when(checklistRepository
                 .existsByTenantIdAndTicketIdAndRequiredTrueAndCompletedFalse(1L, 7L))
                 .thenReturn(false);
@@ -82,18 +76,8 @@ class PostMaintenanceTestServiceTest {
     }
 
     @Test
-    void shouldRejectRequestWithoutRepairResult() {
-        stubTicket(MaintenanceStatus.IN_PROGRESS);
-        assertThrows(
-                InvalidMaintenanceTicketException.class,
-                () -> service.requestTest(7L, request())
-        );
-        verifyNoInteractions(machineClient);
-    }
-
-    @Test
     void shouldRejectRequestWithIncompleteRequiredChecklist() {
-        stubEligibleRepair(MaintenanceStatus.IN_PROGRESS);
+        stubTicket(MaintenanceStatus.IN_PROGRESS);
         when(checklistRepository
                 .existsByTenantIdAndTicketIdAndRequiredTrueAndCompletedFalse(1L, 7L))
                 .thenReturn(true);
@@ -111,7 +95,7 @@ class PostMaintenanceTestServiceTest {
                 InvalidMaintenanceTicketException.class,
                 () -> service.requestTest(7L, request())
         );
-        verifyNoInteractions(repairLogRepository, machineClient);
+        verifyNoInteractions(machineClient);
     }
 
     @ParameterizedTest
@@ -185,12 +169,6 @@ class PostMaintenanceTestServiceTest {
     private void stubTicket(MaintenanceStatus status) {
         when(ticketRepository.findByIdAndTenantId(7L, 1L))
                 .thenReturn(Optional.of(ticket(status)));
-    }
-
-    private void stubEligibleRepair(MaintenanceStatus status) {
-        stubTicket(status);
-        when(repairLogRepository.existsByTenantIdAndTicketId(1L, 7L))
-                .thenReturn(true);
     }
 
     private MaintenanceTicket ticket(MaintenanceStatus status) {

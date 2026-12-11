@@ -4,13 +4,16 @@ import com.scentstation.operation.maintenance.dto.request.CreateMaintenanceRepai
 import com.scentstation.operation.maintenance.dto.response.MaintenanceRepairLogResponse;
 import com.scentstation.operation.maintenance.entity.MaintenanceRepairLog;
 import com.scentstation.operation.maintenance.entity.MaintenanceTicket;
+import com.scentstation.operation.maintenance.entity.PostMaintenanceTest;
 import com.scentstation.operation.maintenance.enums.MaintenancePriority;
 import com.scentstation.operation.maintenance.enums.MaintenanceRepairResult;
 import com.scentstation.operation.maintenance.enums.MaintenanceStatus;
+import com.scentstation.operation.maintenance.enums.PostMaintenanceTestStatus;
 import com.scentstation.operation.maintenance.exception.InvalidMaintenanceTicketException;
 import com.scentstation.operation.maintenance.mapper.MaintenanceRepairLogMapper;
 import com.scentstation.operation.maintenance.repository.MaintenanceRepairLogRepository;
 import com.scentstation.operation.maintenance.repository.MaintenanceTicketRepository;
+import com.scentstation.operation.maintenance.repository.PostMaintenanceTestRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,6 +37,9 @@ class MaintenanceRepairLogServiceTest {
 
     @Mock
     private MaintenanceTicketRepository maintenanceTicketRepository;
+
+    @Mock
+    private PostMaintenanceTestRepository postMaintenanceTestRepository;
 
     @Mock
     private MaintenanceRepairLogMapper maintenanceRepairLogMapper;
@@ -149,6 +155,21 @@ class MaintenanceRepairLogServiceTest {
         ).thenReturn(Optional.of(ticket));
 
         when(
+                postMaintenanceTestRepository
+                        .findFirstByTenantIdAndTicketIdOrderByRequestedAtDescIdDesc(
+                                10L,
+                                1L
+                        )
+        ).thenReturn(Optional.of(
+                PostMaintenanceTest.builder()
+                        .id(9L)
+                        .tenantId(10L)
+                        .ticketId(1L)
+                        .status(PostMaintenanceTestStatus.PASSED)
+                        .build()
+        ));
+
+        when(
                 maintenanceRepairLogMapper
                         .toEntity(
                                 1L,
@@ -179,6 +200,32 @@ class MaintenanceRepairLogServiceTest {
                 MaintenanceRepairResult.SUCCESS,
                 result.getRepairResult()
         );
+    }
+
+    @Test
+    void shouldRejectRepairLogWithoutPassedPostMaintenanceTest() {
+        CreateMaintenanceRepairLogRequest request =
+                new CreateMaintenanceRepairLogRequest();
+
+        request.setTenantId(10L);
+        request.setDiagnosedByActorId(200L);
+        request.setDiagnosticResult("Pump pressure is low");
+        request.setCorrectiveAction("Replace pump seal");
+        request.setRepairResult(MaintenanceRepairResult.SUCCESS);
+
+        when(maintenanceTicketRepository.findByIdAndTenantId(1L, 10L))
+                .thenReturn(Optional.of(ticket));
+        when(postMaintenanceTestRepository
+                .findFirstByTenantIdAndTicketIdOrderByRequestedAtDescIdDesc(10L, 1L))
+                .thenReturn(Optional.empty());
+
+        InvalidMaintenanceTicketException exception = assertThrows(
+                InvalidMaintenanceTicketException.class,
+                () -> maintenanceRepairLogService.createRepairLog(1L, request)
+        );
+
+        assertEquals("Yêu cầu test spray trước khi ghi kết quả", exception.getMessage());
+        verify(maintenanceRepairLogRepository, never()).save(any());
     }
 
     @Test

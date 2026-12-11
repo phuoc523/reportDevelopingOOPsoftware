@@ -6,6 +6,10 @@ export const roles: Role[] = [
 ]
 
 export const brandAssignableRoles: Role[] = [
+  'OPERATIONS_MANAGER', 'TECHNICIAN', 'INVENTORY_STAFF',
+]
+
+const brandManageableRoles: Role[] = [
   'OPERATIONS_MANAGER', 'TECHNICIAN', 'INVENTORY_STAFF', 'CUSTOMER',
 ]
 
@@ -54,11 +58,60 @@ export const roleLabel: Record<Role, string> = {
   ADMIN: 'Quản trị viên cũ', STAFF: 'Nhân viên cũ',
 }
 
+/** True when the account operates strictly as a technician (no admin, ops, or inventory role). */
+export function isPureTechnician(principal: Pick<Principal, 'roles'>): boolean {
+  return principal.roles.includes('TECHNICIAN')
+    && !principal.roles.includes('PLATFORM_SUPER_ADMIN')
+    && !principal.roles.includes('BRAND_ADMIN')
+    && !principal.roles.includes('OPERATIONS_MANAGER')
+    && !principal.roles.includes('INVENTORY_STAFF')
+}
+
+export function canAccessInventoryNavigation(principal: Pick<Principal, 'roles' | 'grants'>): boolean {
+  return principal.grants.includes('INVENTORY_READ') && !isPureTechnician(principal)
+}
+
+/** True when the account operates strictly as inventory staff (no admin, ops, or technician role). */
+export function isPureInventoryStaff(principal: Pick<Principal, 'roles'>): boolean {
+  return principal.roles.includes('INVENTORY_STAFF')
+    && !principal.roles.includes('PLATFORM_SUPER_ADMIN')
+    && !principal.roles.includes('BRAND_ADMIN')
+    && !principal.roles.includes('OPERATIONS_MANAGER')
+    && !principal.roles.includes('TECHNICIAN')
+}
+
+export function canAccessAlertsNavigation(
+  principal: Pick<Principal, 'roles' | 'grants'> & { tenantId?: number | null },
+): boolean {
+  if (principal.roles.includes('PLATFORM_SUPER_ADMIN')) return false
+  if ('tenantId' in principal && (principal.tenantId === null || principal.tenantId === undefined)) return false
+  return principal.grants.includes('ALERT_READ') && !isPureInventoryStaff(principal)
+}
+
+export function canAccessBrandNotifications(
+  principal: Pick<Principal, 'roles' | 'grants' | 'tenantId'>,
+): boolean {
+  return !principal.roles.includes('PLATFORM_SUPER_ADMIN')
+    && principal.tenantId !== null
+    && principal.tenantId !== undefined
+    && principal.grants.includes('NOTIFICATION_READ')
+}
+
+export function isPendingStaffApproval(principal: Pick<Principal, 'roles' | 'grants' | 'tenantId'> | null): boolean {
+  return Boolean(
+    principal
+    && !principal.roles.includes('PLATFORM_SUPER_ADMIN')
+    && principal.tenantId
+    && principal.grants.length === 0,
+  )
+}
+
 /** Match AccountAdminService.target; self-management is via account settings. */
 export function canManageAccount(principal: Principal, account: Account): boolean {
-  if (account.id === principal.id) return false
+  if (!account || account.id === principal.id) return false
   if (principal.roles.includes('PLATFORM_SUPER_ADMIN')) return true
   return principal.grants.includes('BRAND_USER_MANAGE')
     && principal.tenantId !== null && account.tenantId === principal.tenantId
-    && account.roles.length > 0 && account.roles.every((role) => brandAssignableRoles.includes(role))
+    && Array.isArray(account.roles) && account.roles.length > 0
+    && account.roles.every((role) => brandManageableRoles.includes(role))
 }
