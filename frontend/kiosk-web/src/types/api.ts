@@ -76,10 +76,23 @@ export interface Slot {
   price: number
 }
 
+export interface SlotStock {
+  slotId: number
+  bottleId: number
+  bottleCode: string
+  productId: number
+  currentQuantity: number
+  initialQuantity: number
+  calibratedConsumptionPerSpray: number | null
+  status: 'INSTALLED' | 'NEARLY_EMPTY' | 'EMPTY' | string
+}
+
 export interface KioskItem {
   product: Product
   slot: Slot
   pricing: EffectivePrice
+  stock?: SlotStock | null
+  stockChecked?: boolean
 }
 
 export interface EffectivePrice {

@@ -60,10 +60,10 @@ public class Machine {
     private Instant lastSeenAt;
 
     @Column(name = "maintenance_checklist_complete", nullable = false)
-    private boolean maintenanceChecklistComplete = false;
+    private boolean maintenanceChecklistComplete = true;
 
     @Column(name = "post_maintenance_test_passed", nullable = false)
-    private boolean postMaintenanceTestPassed = false;
+    private boolean postMaintenanceTestPassed = true;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

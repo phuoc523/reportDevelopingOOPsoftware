@@ -5,7 +5,7 @@ import './App.css'
 import { WifiSetupModal } from './components/WifiSetupModal'
 import { ApiError, authToken, clearKioskCache, kioskApi } from './services/api'
 import type { DispensingResponse, KioskItem, LocationSummary, Machine, OrderResponse, PaymentResponse, Principal, TenantSummary, TrialConfirmationResponse } from './types/api'
-import { availabilityText, dispensingStatusText, formatCountdown } from './utils/kioskHelpers.ts'
+import { availabilityText, dispensingStatusText, formatCountdown, slotEffectiveDose, slotEstimatedSprays, slotStockIssue } from './utils/kioskHelpers.ts'
 
 type Screen = 'catalog' | 'confirm' | 'payment' | 'dispensing' | 'result'
 const configuredMachineId = Number(import.meta.env.VITE_KIOSK_MACHINE_ID || '9101')
@@ -184,14 +184,23 @@ function App() {
     if (actor.tenantId && !actor.roles.includes('CUSTOMER') && machineTenantId !== actor.tenantId) {
       throw new Error('Máy Kiosk không thuộc thương hiệu của tài khoản đang đăng nhập.')
     }
-    const productData = await kioskApi.products(machineTenantId)
+    const [productData, slotStockData] = await Promise.all([
+      kioskApi.products(machineTenantId),
+      kioskApi.slotStock(machineTenantId, targetMachine.id).catch(() => null),
+    ])
     const products = new Map(productData.map((product) => [String(product.id), product]))
+    const stockBySlot = new Map((slotStockData ?? []).map((stock) => [stock.slotId, stock]))
+    const stockChecked = slotStockData !== null
     const linked = slotData.flatMap((slot) => {
       const product = slot.productId ? products.get(slot.productId) : undefined
       return product ? [{ slot, product }] : []
     })
     const kioskItems = await Promise.all(linked.map(async ({ slot, product }) => ({
-      slot, product, pricing: await kioskApi.pricing(machineTenantId, product.id),
+      slot,
+      product,
+      pricing: await kioskApi.pricing(machineTenantId, product.id),
+      stock: stockBySlot.get(slot.id) ?? null,
+      stockChecked,
     })))
     setMachine(machineData); setItems(kioskItems); setBackendOffline(false)
     setSelected((current) => kioskItems.find((item) => item.slot.id === current?.slot.id) || null)
@@ -369,18 +378,42 @@ function App() {
     return () => { active = false; window.clearInterval(timer) }
   }, [order, screen])
 
-  const availableCount = useMemo(() => items.filter(({ slot, product }) => machineReady && product.available && slot.available && slot.enabled && slot.status === 'AVAILABLE').length, [items, machineReady])
+  const isItemReady = useCallback((item: KioskItem) => Boolean(
+    machineReady
+    && item.product.available
+    && item.slot.available
+    && item.slot.enabled
+    && item.slot.status === 'AVAILABLE'
+    && !slotStockIssue(item.slot, item.stock, item.stockChecked),
+  ), [machineReady])
+
+  const availableCount = useMemo(() => items.filter((item) => isItemReady(item)).length, [items, isItemReady])
   const visibleItems = useMemo(() => {
     const query = catalogQuery.trim().toLocaleLowerCase('vi')
     const filtered = items.filter((item) => {
-      const ready = Boolean(machineReady && item.product.available && item.slot.available && item.slot.enabled && item.slot.status === 'AVAILABLE')
+      const ready = isItemReady(item)
       const searchable = [item.product.name, item.product.fragranceNotes, item.product.description, item.slot.slotCode].filter(Boolean).join(' ').toLocaleLowerCase('vi')
       return (!onlyAvailable || ready) && (!query || searchable.includes(query))
     })
     if (catalogSort === 'price-asc') return [...filtered].sort((a, b) => a.pricing.effectivePrice - b.pricing.effectivePrice)
     if (catalogSort === 'price-desc') return [...filtered].sort((a, b) => b.pricing.effectivePrice - a.pricing.effectivePrice)
     return filtered
-  }, [catalogQuery, catalogSort, items, machineReady, onlyAvailable])
+  }, [catalogQuery, catalogSort, items, isItemReady, onlyAvailable])
+
+  useEffect(() => {
+    if (!principal || screen !== 'catalog') return
+    const syncOnFocus = () => {
+      if (document.visibilityState === 'hidden') return
+      clearKioskCache()
+      void loadCatalog(principal).catch(() => undefined)
+    }
+    window.addEventListener('focus', syncOnFocus)
+    document.addEventListener('visibilitychange', syncOnFocus)
+    return () => {
+      window.removeEventListener('focus', syncOnFocus)
+      document.removeEventListener('visibilitychange', syncOnFocus)
+    }
+  }, [principal, screen, loadCatalog])
   const resumablePayment = Boolean(payment?.status === 'PENDING' && order && selected && String(order.slotId) === String(selected.slot.id))
 
   async function submitLogin(event: FormEvent) {
@@ -683,19 +716,27 @@ function App() {
           </div>
           <section className="product-grid">{visibleItems.map((item) => {
         const index = items.findIndex((candidate) => candidate.slot.id === item.slot.id)
-        const ready = Boolean(machineReady && item.product.available && item.slot.available && item.slot.enabled && item.slot.status === 'AVAILABLE')
+        const ready = isItemReady(item)
+        const effectiveDose = slotEffectiveDose(item.slot, item.stock)
+        const estimatedSprays = slotEstimatedSprays(item.slot, item.stock)
+        const unavailableReason = availabilityText(item.slot, Boolean(machineReady), item.product, machine, item.stock, item.stockChecked)
         return <article className={`product-card ${ready ? '' : 'unavailable'}`} key={item.slot.id}>
           <div className="product-image">
             {item.product.imageUrl ? <img src={item.product.imageUrl} alt={item.product.name} /> : <div className="bottle-art">S.</div>}
             <span className="slot-number">Đầu phun {index + 1}</span>
-            <span className="dose-badge">1 lượt · {item.slot.doseMl ?? 0.12} ml</span>
+            <span className="dose-badge">1 lượt · {effectiveDose} ml</span>
           </div>
           <div className="product-copy">
-            <p className="eyebrow product-code">{item.slot.slotCode}</p>
+            <p className="eyebrow product-code">
+              {item.slot.slotCode}
+              {item.stock
+                ? ` · Còn ${Number(item.stock.currentQuantity)} / ${Number(item.stock.initialQuantity)} ml (~${estimatedSprays ?? 0} lượt)`
+                : item.stockChecked ? ' · Chưa lắp chai' : ''}
+            </p>
             <h2 className="product-name" title={item.product.name}>{item.product.name}</h2>
             <p className="product-description">{item.product.fragranceNotes || item.product.description || 'Thông tin hương thơm đang được cập nhật.'}</p>
             {item.pricing.promotionApplied && <div className="promotion">{item.pricing.campaignName || 'Ưu đãi đang áp dụng'}</div>}
-            {!ready && <div className="availability-note" role="status">{availabilityText(item.slot, Boolean(machineReady), item.product, machine)}</div>}
+            {!ready && <div className="availability-note" role="status">{unavailableReason}</div>}
             <div className="card-footer">
               <div className={`card-price ${item.pricing.promotionApplied ? 'has-promo' : ''}`}>
                 <small>Phí trải nghiệm</small>
@@ -714,7 +755,7 @@ function App() {
                 </div>
               </div>
               <div className="card-buttons">
-                <button className="primary" disabled={!ready} title={!ready ? availabilityText(item.slot, Boolean(machineReady), item.product, machine) : 'Bắt đầu lượt thử hương'} onClick={() => { setSelected(item); setError(''); setScreen('confirm') }}>{ready ? 'Thử hương' : 'Chưa thể thử'}</button>
+                <button className="primary" disabled={!ready} title={!ready ? unavailableReason : 'Bắt đầu lượt thử hương'} onClick={() => { setSelected(item); setError(''); setScreen('confirm') }}>{ready ? 'Thử hương' : 'Chưa thể thử'}</button>
               </div>
             </div>
           </div>

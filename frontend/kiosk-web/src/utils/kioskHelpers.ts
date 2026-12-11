@@ -1,4 +1,4 @@
-import type { DispensingResponse, Machine, Product, Slot } from '../types/api.ts'
+import type { DispensingResponse, Machine, Product, Slot, SlotStock } from '../types/api.ts'
 
 export const formatCountdown = (seconds: number) => {
   const safe = Math.max(0, seconds)
@@ -20,10 +20,44 @@ export const dispensingStatusText = (status?: DispensingResponse['status']) => {
   }
 }
 
-export const availabilityText = (slot: Slot, machineReady: boolean, product: Product, machine: Machine | null) => {
+export const slotEffectiveDose = (slot: Slot, stock?: SlotStock | null): number => {
+  const raw = slot.doseMl ?? stock?.calibratedConsumptionPerSpray ?? 0.12
+  return Number.isFinite(raw) && raw > 0 ? raw : 0.12
+}
+
+export const slotEstimatedSprays = (slot: Slot, stock?: SlotStock | null): number | null => {
+  if (!stock) return null
+  const dose = slotEffectiveDose(slot, stock)
+  const qty = Number(stock.currentQuantity ?? 0)
+  if (!Number.isFinite(qty) || qty <= 0) return 0
+  return Math.floor(qty / dose)
+}
+
+export const slotStockIssue = (slot: Slot, stock?: SlotStock | null, stockChecked?: boolean): string | null => {
+  if (stockChecked && !stock) return 'Đầu phun chưa được lắp chai nước hoa'
+  if (stock) {
+    const qty = Number(stock.currentQuantity ?? 0)
+    const dose = slotEffectiveDose(slot, stock)
+    if (String(stock.status ?? '').toUpperCase() === 'EMPTY' || !Number.isFinite(qty) || qty < dose) {
+      return 'Chai trên đầu phun đã hết dung dịch'
+    }
+  }
+  return null
+}
+
+export const availabilityText = (
+  slot: Slot,
+  machineReady: boolean,
+  product: Product,
+  machine: Machine | null,
+  stock?: SlotStock | null,
+  stockChecked?: boolean,
+) => {
   if (!machineReady) return 'Máy đang ngoại tuyến hoặc chưa sẵn sàng'
   if (!product.available) return 'Sản phẩm đang tạm ngừng phục vụ'
   if (!slot.enabled || slot.status === 'DISABLED') return 'Đầu phun đang bị khóa'
+  const stockProblem = slotStockIssue(slot, stock, stockChecked)
+  if (stockProblem) return stockProblem
   if (slot.status === 'EMPTY') return 'Đã hết nước hoa'
   if (slot.status === 'ERROR') return 'Đầu phun đang gặp lỗi'
   const reason = slot.availabilityReason

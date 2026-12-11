@@ -26,9 +26,12 @@ const MAINTENANCE_CATEGORIES = [
 
 export type InventoryWorkflowPrefill = {
   mode?: 'refill' | 'install' | 'replace'
+  bottleId?: number
   machineId?: number
   slotId?: number
   oldBottleId?: number
+  productId?: number
+  oldQuantity?: number
 }
 
 function localTodayIso(): string {
@@ -380,15 +383,16 @@ export function MaintenanceForm({ ticket, prefill, tenantId, principal, close, s
 
 export function InventoryWorkflowForm({ tenantId, principal, bottles, prefill, close, saved }: { tenantId: number; principal: Principal; bottles: Bottle[]; prefill?: InventoryWorkflowPrefill; close: () => void; saved: () => void }) {
   const [mode, setMode] = useState<'refill' | 'install' | 'replace'>(prefill?.mode ?? 'refill')
+  const initialOldBottle = prefill?.oldBottleId ? bottles.find((b) => b.id === prefill.oldBottleId) : undefined
   const [form, setForm] = useState({
-    bottleId: '',
+    bottleId: prefill?.bottleId ? String(prefill.bottleId) : '',
     oldBottleId: prefill?.oldBottleId ? String(prefill.oldBottleId) : '',
     newBottleId: '',
     machineId: prefill?.machineId ? String(prefill.machineId) : '',
     slotId: prefill?.slotId ? String(prefill.slotId) : '',
     quantity: '',
-    oldQuantity: '',
-    reason: prefill?.mode === 'replace' ? 'Thay chai mới trên đầu phun Kiosk' : '',
+    oldQuantity: prefill?.oldQuantity != null ? String(prefill.oldQuantity) : initialOldBottle ? String(initialOldBottle.currentQuantity) : '',
+    reason: prefill?.mode === 'replace' ? 'Thay chai mới trên đầu phun Kiosk' : prefill?.mode === 'refill' ? 'Nạp thêm dung dịch từ chai dự phòng trong kho' : '',
   })
   const [machines, setMachines] = useState<Machine[]>([])
   const [slots, setSlots] = useState<Slot[]>([])
@@ -420,6 +424,44 @@ export function InventoryWorkflowForm({ tenantId, principal, bottles, prefill, c
     return () => { active = false }
   }, [form.machineId])
 
+  const selectedSlot = slots.find((s) => String(s.id) === form.slotId) ?? null
+  const selectedOldBottle = bottles.find((b) => String(b.id) === form.oldBottleId) ?? null
+  const targetProductId = mode === 'install'
+    ? (selectedSlot?.productId ?? prefill?.productId ?? null)
+    : mode === 'replace'
+      ? (selectedOldBottle?.productId ?? prefill?.productId ?? null)
+      : null
+
+  const matchingAvailableBottles = bottles.filter((bottle) =>
+    bottle.status.toUpperCase() === 'AVAILABLE'
+    && Number(bottle.currentQuantity ?? 0) > 0
+    && (targetProductId == null || String(bottle.productId) === String(targetProductId))
+  )
+
+  useEffect(() => {
+    if (mode === 'install') {
+      const stillValid = matchingAvailableBottles.some((b) => String(b.id) === form.bottleId)
+      if (!stillValid) {
+        const first = matchingAvailableBottles[0]
+        setForm((prev) => ({
+          ...prev,
+          bottleId: first ? String(first.id) : '',
+          quantity: first ? String(first.currentQuantity) : '',
+        }))
+      }
+    } else if (mode === 'replace') {
+      const stillValid = matchingAvailableBottles.some((b) => String(b.id) === form.newBottleId)
+      if (!stillValid) {
+        const first = matchingAvailableBottles[0]
+        setForm((prev) => ({
+          ...prev,
+          newBottleId: first ? String(first.id) : '',
+          quantity: first ? String(first.currentQuantity) : '',
+        }))
+      }
+    }
+  }, [mode, targetProductId, bottles.length, form.slotId, form.oldBottleId])
+
   async function submit(event: FormEvent) {
     event.preventDefault(); setError(''); setSaving(true)
     try {
@@ -430,17 +472,26 @@ export function InventoryWorkflowForm({ tenantId, principal, bottles, prefill, c
     } catch (reason) { setError(errorText(reason)) } finally { setSaving(false) }
   }
   const bottleOptions = bottles.map((bottle) => <option key={bottle.id} value={bottle.id}>{productNameOf(bottle.productId)} · {bottle.bottleCode} · Còn {bottle.currentQuantity} ml ({bottle.status})</option>)
-  const availableBottleOptions = bottles.filter((bottle) => bottle.status.toUpperCase() === 'AVAILABLE').map((bottle) => <option key={bottle.id} value={bottle.id}>{productNameOf(bottle.productId)} · {bottle.bottleCode} · Còn {bottle.currentQuantity} ml</option>)
+  const availableBottleOptions = matchingAvailableBottles.map((bottle) => <option key={bottle.id} value={bottle.id}>{productNameOf(bottle.productId)} · {bottle.bottleCode} · Còn {bottle.currentQuantity} ml</option>)
   const selectedRefillBottle = mode === 'refill' ? bottles.find((b) => String(b.id) === form.bottleId) ?? null : null
   const refillWarehouseSources = selectedRefillBottle
     ? bottles.filter((b) => b.id !== selectedRefillBottle.id && b.productId === selectedRefillBottle.productId && b.status.toUpperCase() === 'AVAILABLE' && Number(b.currentQuantity ?? 0) > 0)
     : []
   const refillWarehouseMl = Math.round(refillWarehouseSources.reduce((sum, b) => sum + Number(b.currentQuantity ?? 0), 0) * 1000) / 1000
-  return <Modal title="Nạp thêm, lắp hoặc thay chai" close={close}><form className="form-grid" onSubmit={submit}>
-    <label className="full">Nghiệp vụ<select value={mode} onChange={(event) => setMode(event.target.value as typeof mode)}><option value="refill">Nạp thêm dung dịch vào chai</option><option value="install">Lắp chai vào máy/đầu phun</option><option value="replace">Thay chai cũ bằng chai mới</option></select></label>
+  const modalTitle = prefill?.mode === 'install'
+    ? 'Lắp chai vào đầu phun'
+    : prefill?.mode === 'replace'
+      ? 'Thay chai trên đầu phun'
+      : prefill?.mode === 'refill'
+        ? 'Nạp thêm dung dịch vào chai'
+        : 'Nạp thêm, lắp hoặc thay chai'
+  return <Modal title={modalTitle} close={close}><form className="form-grid" onSubmit={submit}>
+    {!prefill?.mode && (
+      <label className="full">Nghiệp vụ<select value={mode} onChange={(event) => setMode(event.target.value as typeof mode)}><option value="refill">Nạp thêm dung dịch vào chai</option><option value="install">Lắp chai vào máy/đầu phun</option><option value="replace">Thay chai cũ bằng chai mới</option></select></label>
+    )}
     {mode === 'refill' && <>
       <label className="full">Chai cần nạp thêm<select required value={form.bottleId} onChange={(event) => setForm({ ...form, bottleId: event.target.value })}><option value="">Chọn chai</option>{bottleOptions}</select></label>
-      {selectedRefillBottle && ['INSTALLED', 'NEARLY_EMPTY'].includes(selectedRefillBottle.status.toUpperCase()) && (
+      {selectedRefillBottle && ['INSTALLED', 'NEARLY_EMPTY', 'EMPTY'].includes(selectedRefillBottle.status.toUpperCase()) && (
         <div className="full" style={{ padding: '10px 12px', borderRadius: 8, background: refillWarehouseMl > 0 ? '#f4f8f5' : '#fff5f5', border: `1px solid ${refillWarehouseMl > 0 ? '#cfe3d5' : '#f1c4c4'}`, fontSize: 13 }}>
           Tồn kho sẵn sàng cùng sản phẩm: <strong>{refillWarehouseMl} ml</strong> ({refillWarehouseSources.length} chai). Khi nạp, hệ thống tự động trừ hao lượng tương ứng từ kho và ghi nhận biến động xuất kho.
         </div>
@@ -448,21 +499,33 @@ export function InventoryWorkflowForm({ tenantId, principal, bottles, prefill, c
     </>}
     {mode === 'install' && (
       <>
-        <label className="full">Chai sẵn sàng trong kho<select required value={form.bottleId} onChange={(event) => { const b = bottles.find((item) => String(item.id) === event.target.value); setForm({ ...form, bottleId: event.target.value, quantity: b ? String(b.currentQuantity) : form.quantity }) }}><option value="">Chọn chai khả dụng</option>{availableBottleOptions}</select></label>
         <label>Máy Kiosk<select required value={form.machineId} onChange={(event) => setForm({ ...form, machineId: event.target.value, slotId: '' })}><option value="">Chọn máy Kiosk</option>{machines.map((m) => <option key={m.id} value={m.id}>#{m.id} · {m.name}</option>)}</select></label>
-        <label>Đầu phun (Slot)<select required value={form.slotId} disabled={!form.machineId} onChange={(event) => setForm({ ...form, slotId: event.target.value })}><option value="">Chọn đầu phun</option>{slots.map((s) => <option key={s.id} value={s.id}>Đầu phun #{s.slotNumber} · {s.slotCode} {s.productId ? `(SP #${s.productId})` : '(Trống)'}</option>)}</select></label>
+        <label>Đầu phun (Slot)<select required value={form.slotId} disabled={!form.machineId} onChange={(event) => setForm({ ...form, slotId: event.target.value })}><option value="">Chọn đầu phun</option>{slots.map((s) => <option key={s.id} value={s.id}>Đầu phun #{s.slotNumber} · {s.slotCode} {s.productId ? `(${productNameOf(s.productId)})` : '(Trống)'}</option>)}</select></label>
+        {targetProductId != null && (
+          <div className="full" style={{ padding: '10px 12px', borderRadius: 8, background: matchingAvailableBottles.length > 0 ? '#f4f8f5' : '#fff5f5', border: `1px solid ${matchingAvailableBottles.length > 0 ? '#cfe3d5' : '#f1c4c4'}`, fontSize: 13 }}>
+            {matchingAvailableBottles.length > 0
+              ? <>Đang lọc chai khả dụng khớp sản phẩm <strong>{productNameOf(targetProductId)}</strong> ({matchingAvailableBottles.length} chai sẵn sàng trong kho).</>
+              : <>Kho hiện không còn chai khả dụng nào cho sản phẩm <strong>{productNameOf(targetProductId)}</strong>. Vui lòng vào <strong>Kho → Lô hàng</strong> để nhập thêm trước khi lắp.</>}
+          </div>
+        )}
+        <label className="full">Chai sẵn sàng trong kho<select required value={form.bottleId} onChange={(event) => { const b = bottles.find((item) => String(item.id) === event.target.value); setForm({ ...form, bottleId: event.target.value, quantity: b ? String(b.currentQuantity) : form.quantity }) }}><option value="">Chọn chai khả dụng</option>{availableBottleOptions}</select></label>
       </>
     )}
     {mode === 'replace' && (
       <>
         <label>Chai cũ đang lắp<select required value={form.oldBottleId} onChange={(event) => { const b = bottles.find((item) => String(item.id) === event.target.value); setForm({ ...form, oldBottleId: event.target.value, oldQuantity: b ? String(b.currentQuantity) : form.oldQuantity }) }}><option value="">Chọn chai cũ</option>{bottleOptions}</select></label>
         <label>Chai mới trong kho<select required value={form.newBottleId} onChange={(event) => { const b = bottles.find((item) => String(item.id) === event.target.value); setForm({ ...form, newBottleId: event.target.value, quantity: b ? String(b.currentQuantity) : form.quantity }) }}><option value="">Chọn chai mới</option>{availableBottleOptions}</select></label>
+        {targetProductId != null && matchingAvailableBottles.length === 0 && (
+          <div className="full" style={{ padding: '10px 12px', borderRadius: 8, background: '#fff5f5', border: '1px solid #f1c4c4', fontSize: 13 }}>
+            Kho hiện không còn chai khả dụng nào cho sản phẩm <strong>{productNameOf(targetProductId)}</strong>. Vui lòng vào <strong>Kho → Lô hàng</strong> để nhập thêm trước khi thay.
+          </div>
+        )}
         <label>Lượng còn lại chai cũ (ml)<input required min="0" step="0.001" type="number" value={form.oldQuantity} onChange={(event) => setForm({ ...form, oldQuantity: event.target.value })} /></label>
       </>
     )}
     <label>{mode === 'refill' ? 'Lượng nạp thêm (ml)' : 'Lượng đo chai mới trước khi lắp (ml)'}<input required min="0.001" step="0.001" type="number" value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} /></label>
     {mode !== 'install' && <label className="full">Lý do<textarea required maxLength={500} value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} /></label>}
-    {error && <div className="error-box full">{error}</div>}<div className="modal-actions full"><button type="button" onClick={close}>Hủy</button><button className="primary" disabled={saving}>{saving ? 'Đang xử lý…' : 'Xác nhận nghiệp vụ'}</button></div>
+    {error && <div className="error-box full">{error}</div>}<div className="modal-actions full"><button type="button" onClick={close}>Hủy</button><button className="primary" disabled={saving || ((mode === 'install' || mode === 'replace') && matchingAvailableBottles.length === 0)}>{saving ? 'Đang xử lý…' : 'Xác nhận nghiệp vụ'}</button></div>
   </form></Modal>
 }
 
@@ -540,6 +603,52 @@ export function InventoryDisposeForm({ target, principal, close, saved }: { targ
   )
 }
 
+export async function resolveLinkedAlertsAfterMaintenance(
+  tenantId: number,
+  ticket: MaintenanceTicket,
+  note: string,
+  linkedAlertId?: number | string | null,
+): Promise<number> {
+  const explicitIds = new Set<number>()
+  if (linkedAlertId != null && String(linkedAlertId).trim() !== '') {
+    const parsedLinked = Number(linkedAlertId)
+    if (Number.isFinite(parsedLinked) && parsedLinked > 0) explicitIds.add(parsedLinked)
+  }
+  const text = `${ticket.title ?? ''} ${ticket.description ?? ''}`
+  for (const match of text.matchAll(/(?:cảnh báo|sự cố máy)\s*#(\d+)/gi)) {
+    const parsed = Number(match[1])
+    if (Number.isFinite(parsed) && parsed > 0) explicitIds.add(parsed)
+  }
+
+  const alerts = await backend.alerts(tenantId).catch(() => [])
+  const unresolved = alerts.filter((alert) => String(alert.status ?? '').toUpperCase() !== 'RESOLVED')
+  const matched = unresolved.filter((alert) => {
+    if (explicitIds.size > 0) return explicitIds.has(Number(alert.id))
+    const sameMachine = String(alert.machineId) === String(ticket.machineId)
+    const alertType = String(alert.type ?? '').toUpperCase()
+    const ticketCat = String(ticket.category ?? '').toUpperCase()
+    const ticketTitle = String(ticket.title ?? '').toUpperCase()
+    return sameMachine && Boolean(alertType) && (alertType === ticketCat || ticketTitle.includes(alertType))
+  })
+
+  if (matched.length === 0) return 0
+  let resolvedCount = 0
+  await Promise.all(matched.map(async (alert) => {
+    try {
+      await backend.alertAction(
+        tenantId,
+        alert.id,
+        'resolve',
+        `Tự động xác nhận sau khi hoàn thành phiếu bảo trì #${ticket.id}: ${note}`,
+      )
+      resolvedCount += 1
+    } catch {
+      // Không làm gián đoạn việc đóng phiếu bảo trì nếu cảnh báo đã đóng trước đó hoặc thiếu quyền
+    }
+  }))
+  return resolvedCount
+}
+
 export function MaintenanceWorkflowForm({ ticket, tenantId, principal, close, saved }: { ticket: MaintenanceTicket; tenantId: number; principal: Principal; close: () => void; saved: () => void }) {
   const [history, setHistory] = useState<MaintenanceHistory | null>(null); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [busy, setBusy] = useState(false)
   const [technicianId, setTechnicianId] = useState(String(ticket.assignedToActorId ?? ''))
@@ -614,7 +723,9 @@ export function MaintenanceWorkflowForm({ ticket, tenantId, principal, close, sa
           <button className="primary" disabled={busy} onClick={() => void (async () => {
             setBusy(true); setError(''); setNotice('')
             try {
-              await backend.closeMaintenance(ticket.id, tenantId, principal.id, closeNote.trim() || 'Đã kiểm tra và đóng phiếu bảo trì', true)
+              const finalCloseNote = closeNote.trim() || 'Đã kiểm tra và đóng phiếu bảo trì'
+              await backend.closeMaintenance(ticket.id, tenantId, principal.id, finalCloseNote, true)
+              await resolveLinkedAlertsAfterMaintenance(tenantId, ticket, finalCloseNote, history?.alertLink?.sourceAlertId)
               saved()
               close()
             } catch (reason) {

@@ -79,15 +79,25 @@ public class OperationSecurityFilter extends OncePerRequestFilter {
             }
 
             IdentityPrincipal actor = identity.introspect(bearer(request));
+            boolean kioskSlotStockRead = "GET".equals(request.getMethod())
+                    && "/api/inventory/installations/slot-stock".equals(path)
+                    && (actor.grants().contains("KIOSK_BROWSE")
+                            || actor.grants().contains("KIOSK_ORDER")
+                            || actor.grants().contains(OperationAuthorization.INVENTORY_READ));
             boolean adminClosingTicket = "POST".equals(request.getMethod())
                     && path.matches("^/api/maintenance/tickets/\\d+/close$")
                     && (actor.roles().contains("BRAND_ADMIN") || actor.roles().contains("PLATFORM_SUPER_ADMIN"))
                     && actor.grants().contains(OperationAuthorization.MAINTENANCE_READ);
-            if (!adminClosingTicket) {
+            if (!adminClosingTicket && !kioskSlotStockRead) {
                 authorization.requirePermission(actor, requiredPermission(request.getMethod(), path));
             }
             requireManagerForRestrictedMaintenanceAction(actor, request.getMethod(), path);
-            requireQueryTenant(actor, request.getParameter("tenantId"));
+            boolean globalCustomerSlotStock = kioskSlotStockRead
+                    && actor.roles().contains("CUSTOMER")
+                    && actor.tenantId() == null;
+            if (!globalCustomerSlotStock) {
+                requireQueryTenant(actor, request.getParameter("tenantId"));
+            }
             request.setAttribute(OperationAuthorization.PRINCIPAL_ATTRIBUTE, actor);
 
             HttpServletRequest secured = secureBody(request, actor);

@@ -9,6 +9,7 @@ import type {
   Principal,
   Product,
   Slot,
+  SlotStock,
   TenantSummary,
   TrialConfirmationResponse,
 } from '../types/api'
@@ -169,6 +170,7 @@ export const kioskApi = {
   locations: (tenantId: number) => request<LocationSummary[]>(`/api/locations?tenantId=${tenantId}`),
   machine: (machineId: number) => request<Machine>(`/api/machines/${machineId}`),
   slots: (machineId: number) => request<Slot[]>(`/api/machines/${machineId}/slots`),
+  slotStock: (tenantId: number, machineId: number) => request<SlotStock[]>(`/api/inventory/installations/slot-stock?tenantId=${tenantId}&machineId=${machineId}`),
   products: (tenantId: number) => request<Product[]>(`/api/products?tenantId=${tenantId}`),
   pricing: (tenantId: number, productId: number) => request<EffectivePrice>(`/api/pricing/products/${productId}?tenantId=${tenantId}`),
   createOrder: (payload: {
