@@ -560,7 +560,7 @@ export function MaintenanceWorkflowForm({ ticket, tenantId, principal, close, sa
   const canAssign = isOps && !isReadOnlyReview && !isTechCreated
   const canTechAct = isTech && !isReadOnlyReview
   const canAddChecklist = !isReadOnlyReview && (isTech || (isOps && !isTechCreated))
-  const canTest = !isReadOnlyReview && (isTech || (isOps && !isTechCreated))
+  const canTest = !isReadOnlyReview && isTech
   const approved = history?.ticket.approved ?? ticket.approved ?? false
   const assignedTech = technicians.find((t) => t.id === assignedTechId)
   const filteredTechnicians = technicians.filter((tech) => {
@@ -590,10 +590,14 @@ export function MaintenanceWorkflowForm({ ticket, tenantId, principal, close, sa
     <section>
       <h4>Thông tin, phê duyệt & phân công</h4>
       <div className="workflow-item">
-        <span><strong>{ticket.title}</strong><small>Máy #{ticket.machineId}{(!isTech || approved) ? ` · Duyệt: ${approved ? 'Đã chấp nhận' : 'Chờ chấp nhận'}` : ''} · Kỹ thuật viên: {assignedTech ? `${assignedTech.fullName} (#${assignedTech.id})` : (assignedTechId ? `#${assignedTechId}` : 'Chưa phân công')}</small></span>
+        <span><strong>{ticket.title}</strong><small>Máy #{ticket.machineId}{!approved && !isTech ? ' · Chờ chấp nhận' : ''} · Kỹ thuật viên: {assignedTech ? `${assignedTech.fullName} (#${assignedTech.id})` : (assignedTechId ? `#${assignedTechId}` : 'Chưa phân công')}</small></span>
         <div className="actions">
-          {approved ? <span className="badge active">Đã chấp nhận</span> : canApprove ? <button className="primary" disabled={busy} onClick={() => void run(() => backend.approveMaintenance(ticket.id, tenantId, principal.id, 'Đã chấp nhận phiếu bảo trì'), 'Đã chấp nhận phiếu bảo trì.')}>Chấp nhận phiếu</button> : !isTech ? <span className="badge pending">Chờ chấp nhận</span> : null}
-          {canAssign && <button type="button" className="primary" disabled={busy} onClick={() => { setTechSearch(''); setTechPickerOpen(true); if (!technicians.length) void loadTechnicians() }}>Phân công kỹ thuật viên</button>}
+          {approved ? null : canApprove ? <button className="primary" disabled={busy} onClick={() => void run(() => backend.approveMaintenance(ticket.id, tenantId, principal.id, 'Đã chấp nhận phiếu bảo trì'), 'Đã chấp nhận phiếu bảo trì.')}>Chấp nhận phiếu</button> : !isTech ? <span className="badge pending">Chờ chấp nhận</span> : null}
+          {canAssign && (assignedTechId ? (
+            <span className="badge active">Đã phân công: {assignedTech ? `${assignedTech.fullName || assignedTech.username} (#${assignedTech.id})` : `#${assignedTechId}`}</span>
+          ) : (
+            <button type="button" className="primary" disabled={busy} onClick={() => { setTechSearch(''); setTechPickerOpen(true); if (!technicians.length) void loadTechnicians() }}>Phân công kỹ thuật viên</button>
+          ))}
           {canTechAct && !ticketClosed && !isAcknowledged && (
             <button type="button" className="primary" disabled={busy} onClick={() => void run(() => backend.acknowledgeMaintenance(ticket.id, tenantId, principal.id), 'Đã xác nhận nhận việc.')}>Xác nhận nhận việc</button>
           )}

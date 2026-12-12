@@ -2415,7 +2415,7 @@ function Admin({
             const productMap = new Map(products.map((p) => [p.id, p.name]));
             const groupedCampaigns = new Map<
               string,
-              { representative: Campaign; productNames: Set<string>; campaignIds: number[] }
+              { representative: Campaign; productNames: Set<string>; campaignIds: number[]; groupCampaigns: Campaign[] }
             >();
             for (const campaign of groups.flatMap((group) => group.campaigns)) {
               const key = [
@@ -2433,19 +2433,22 @@ function Admin({
               if (existing) {
                 existing.productNames.add(pName);
                 existing.campaignIds.push(campaign.id);
+                existing.groupCampaigns.push(campaign);
               } else {
                 groupedCampaigns.set(key, {
                   representative: campaign,
                   productNames: new Set([pName]),
                   campaignIds: [campaign.id],
+                  groupCampaigns: [campaign],
                 });
               }
             }
             data = Array.from(groupedCampaigns.values()).map(
-              ({ representative, productNames }) => ({
+              ({ representative, productNames, groupCampaigns }) => ({
                 ...representative,
                 tenantName: tenantNameOf(representative.tenantId),
                 productName: Array.from(productNames).join(", "),
+                groupCampaigns,
               }),
             ) as unknown as Row[];
             break;
@@ -2667,11 +2670,31 @@ function Admin({
               data = [];
               break;
             }
-            const brandAlerts = await backend.alerts(principal.tenantId);
-            data = brandAlerts.map((alert) => ({
-              ...alert,
-              tenantName: tenantNameOf(alert.tenantId),
-            })) as unknown as Row[];
+            const [brandAlerts, brandTickets] = await Promise.all([
+              backend.alerts(principal.tenantId),
+              can(principal, ["MAINTENANCE_READ"])
+                ? backend.maintenance(principal.tenantId).catch(() => [])
+                : Promise.resolve([]),
+            ]);
+            data = brandAlerts.map((alert) => {
+              const linkedTicket = brandTickets.find((ticket) => {
+                const status = String(ticket.status ?? "").toUpperCase();
+                if (status === "CANCELLED") return false;
+                const bySource =
+                  Number((ticket as unknown as { sourceAlertId?: number }).sourceAlertId) ===
+                  Number(alert.id);
+                const title = String(ticket.title ?? "");
+                const byTitle =
+                  title.includes(`[Cảnh báo #${alert.id}]`) ||
+                  title.includes(`[Sự cố máy #${alert.id}]`);
+                return bySource || byTitle;
+              });
+              return {
+                ...alert,
+                tenantName: tenantNameOf(alert.tenantId),
+                linkedTicketId: linkedTicket?.id ?? null,
+              };
+            }) as unknown as Row[];
             break;
           }
           case "maintenance": {
@@ -3382,7 +3405,8 @@ function Admin({
       tenantId &&
       can(principal, ["CAMPAIGN_MANAGE"])
     ) {
-      const campaign = row as unknown as Campaign;
+      const campaign = row as unknown as Campaign & { groupCampaigns?: Campaign[] };
+      const groupItems = campaign.groupCampaigns?.length ? campaign.groupCampaigns : [campaign];
       return (
         <>
           <button onClick={() => setCampaignEditor(campaign)}>Chỉnh sửa</button>
@@ -3391,12 +3415,12 @@ function Admin({
             onClick={() => {
               if (
                 !window.confirm(
-                  `Bạn có chắc chắn muốn xóa chiến dịch "${campaign.name}"?`,
+                  `Bạn có chắc chắn muốn xóa chiến dịch "${campaign.name}" (${groupItems.length} sản phẩm)?`,
                 )
               )
                 return;
               void mutate(
-                () => backend.deleteCampaign(campaign.id, tenantId),
+                () => Promise.all(groupItems.map((item) => backend.deleteCampaign(item.id, tenantId))),
                 "Đã xóa chiến dịch.",
               );
             }}
@@ -3716,6 +3740,7 @@ function Admin({
           <>
             {alert.status === "OPEN" && (
               <button
+                className="primary"
                 onClick={() =>
                   void mutate(
                     () =>
@@ -3731,9 +3756,16 @@ function Admin({
                 Xác nhận
               </button>
             )}
-            {alert.status !== "RESOLVED" &&
-              can(principal, ["MAINTENANCE_MANAGE"]) && (
+            {alert.status !== "OPEN" &&
+              alert.status !== "RESOLVED" &&
+              can(principal, ["MAINTENANCE_MANAGE"]) &&
+              ((row.linkedTicketId as number | null | undefined) ? (
+                <button disabled>
+                  ✓ Đã tạo phiếu #{String(row.linkedTicketId)}
+                </button>
+              ) : (
                 <button
+                  className="primary"
                   onClick={() => {
                     setMaintenancePrefill({
                       machineId: alert.machineId,
@@ -3754,25 +3786,7 @@ function Admin({
                 >
                   Tạo phiếu bảo trì
                 </button>
-              )}
-            {alert.status !== "RESOLVED" && (
-              <button
-                onClick={() =>
-                  void mutate(
-                    () =>
-                      backend.alertAction(
-                        alertTenantId,
-                        alert.id,
-                        "resolve",
-                        "Đã xử lý bởi quản lý vận hành",
-                      ),
-                    "Đã xử lý cảnh báo.",
-                  )
-                }
-              >
-                Xử lý
-              </button>
-            )}
+              ))}
             {alert.status === "RESOLVED" && (
               <button
                 onClick={() =>
@@ -4713,6 +4727,11 @@ function Admin({
       {campaignEditor && tenantId && (
         <CampaignForm
           campaign={campaignEditor === "new" ? undefined : campaignEditor}
+          groupCampaigns={
+            campaignEditor === "new"
+              ? undefined
+              : (campaignEditor as Campaign & { groupCampaigns?: Campaign[] }).groupCampaigns
+          }
           tenantId={tenantId}
           products={catalogProducts}
           close={() => setCampaignEditor(null)}
@@ -4835,7 +4854,12 @@ function Admin({
             setMaintenancePrefill(undefined);
           }}
           saved={() => {
-            setNotice("Đã lưu phiếu bảo trì.");
+            clearApiCache();
+            setNotice(
+              maintenanceEditor === "new"
+                ? "Đã tạo thành công phiếu bảo trì."
+                : "Đã lưu phiếu bảo trì.",
+            );
             setMaintenancePrefill(undefined);
             void load();
           }}

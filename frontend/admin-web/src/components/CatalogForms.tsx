@@ -25,9 +25,10 @@ export function ProductPriceForm({ product, close, saved }: {
   </form></Modal>
 }
 
-export function CampaignForm({ campaign, tenantId, products, close, saved }: {
-  campaign?: Campaign; tenantId: number; products: Product[]; close: () => void; saved: (campaign?: Campaign, message?: string) => void
+export function CampaignForm({ campaign, groupCampaigns, tenantId, products, close, saved }: {
+  campaign?: Campaign; groupCampaigns?: Campaign[]; tenantId: number; products: Product[]; close: () => void; saved: (campaign?: Campaign, message?: string) => void
 }) {
+  const existingGroup = groupCampaigns && groupCampaigns.length ? groupCampaigns : (campaign ? [campaign] : [])
   const [form, setForm] = useState<CampaignInput>({
     tenantId, productId: campaign?.productId ?? products[0]?.id ?? 0, name: campaign?.name ?? '',
     discountType: campaign?.discountType === 'FIXED_AMOUNT' ? 'FIXED_AMOUNT' : 'PERCENTAGE',
@@ -35,18 +36,21 @@ export function CampaignForm({ campaign, tenantId, products, close, saved }: {
     endAt: localDateTime(campaign?.endAt), active: campaign?.active ?? true,
   })
   const [selectedProductIds, setSelectedProductIds] = useState<number[]>(() =>
-    campaign ? [campaign.productId] : products.map((product) => product.id),
+    existingGroup.length
+      ? Array.from(new Set(existingGroup.map((item) => item.productId)))
+      : [],
   )
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [pickerQuery, setPickerQuery] = useState('')
   const [error, setError] = useState(''); const [saving, setSaving] = useState(false)
 
-  const allSelected = products.length > 0 && selectedProductIds.length === products.length
-  const fragranceGroups = Array.from(new Set(
-    products.map((product) => (product.fragranceNotes || '').split(/[·,–-]/)[0]?.trim()).filter(Boolean),
-  ))
-
-  function toggleAll(checked: boolean) {
-    setSelectedProductIds(checked ? products.map((product) => product.id) : [])
-  }
+  const selectedProducts = products.filter((product) => selectedProductIds.includes(product.id))
+  const filteredProducts = products.filter((product) => {
+    const q = pickerQuery.trim().toLowerCase()
+    if (!q) return true
+    return [product.name, product.fragranceNotes, product.description, String(product.id)]
+      .some((v) => String(v ?? '').toLowerCase().includes(q))
+  })
 
   function toggleProduct(productId: number) {
     setSelectedProductIds((current) =>
@@ -54,51 +58,60 @@ export function CampaignForm({ campaign, tenantId, products, close, saved }: {
     )
   }
 
-  function toggleGroup(groupLabel: string) {
-    const groupIds = products
-      .filter((product) => (product.fragranceNotes || '').toLowerCase().includes(groupLabel.toLowerCase()))
-      .map((product) => product.id)
-    if (!groupIds.length) return
-    const everyInGroup = groupIds.every((id) => selectedProductIds.includes(id))
-    setSelectedProductIds((current) =>
-      everyInGroup
-        ? current.filter((id) => !groupIds.includes(id))
-        : Array.from(new Set([...current, ...groupIds])),
-    )
-  }
-
   async function submit(event: FormEvent) {
     event.preventDefault(); if (saving) return; setError('')
     const uniqueProductIds = Array.from(new Set(selectedProductIds))
-    if (campaign) {
-      if (!form.productId) { setError('Vui lòng chọn sản phẩm áp dụng chiến dịch.'); return }
-    } else if (!uniqueProductIds.length) {
-      setError('Vui lòng chọn ít nhất 1 sản phẩm (hoặc tick Tất cả sản phẩm).'); return
+    if (!uniqueProductIds.length) {
+      setError('Vui lòng chọn ít nhất 1 sản phẩm áp dụng chiến dịch.'); return
     }
     if (form.discountValue <= 0) { setError('Giá trị giảm phải lớn hơn 0.'); return }
     if (form.discountType === 'PERCENTAGE' && form.discountValue > 100) { setError('Phần trăm giảm không được vượt quá 100.'); return }
     if (new Date(form.endAt) <= new Date(form.startAt)) { setError('Thời gian kết thúc phải sau thời gian bắt đầu.'); return }
     setSaving(true)
     try {
-      if (campaign) {
-        const result = await backend.updateCampaign(campaign.id, tenantId, {
-          productId: form.productId,
-          name: form.name.trim(),
-          discountType: form.discountType,
-          discountValue: Number(form.discountValue),
-          startAt: form.startAt,
-          endAt: form.endAt,
-          active: form.active,
-        })
-        saved(result, 'Đã cập nhật chiến dịch.')
+      const basePayload = {
+        name: form.name.trim(),
+        discountType: form.discountType,
+        discountValue: Number(form.discountValue),
+        startAt: form.startAt,
+        endAt: form.endAt,
+        active: form.active,
+      }
+      if (existingGroup.length) {
+        const existingByProduct = new Map<number, Campaign>()
+        const duplicatesToDelete: Campaign[] = []
+        for (const item of existingGroup) {
+          if (existingByProduct.has(item.productId)) {
+            duplicatesToDelete.push(item)
+          } else {
+            existingByProduct.set(item.productId, item)
+          }
+        }
+        const selectedSet = new Set(uniqueProductIds)
+        const toDelete = [
+          ...duplicatesToDelete,
+          ...Array.from(existingByProduct.values()).filter((item) => !selectedSet.has(item.productId)),
+        ]
+        const toUpdate = uniqueProductIds
+          .map((pid) => existingByProduct.get(pid))
+          .filter((item): item is Campaign => Boolean(item))
+        const toCreate = uniqueProductIds.filter((pid) => !existingByProduct.has(pid))
+
+        const updated = await Promise.all(
+          toUpdate.map((item) => backend.updateCampaign(item.id, tenantId, { ...basePayload, productId: item.productId })),
+        )
+        const created = await Promise.all(
+          toCreate.map((productId) => backend.createCampaign({ tenantId, productId, ...basePayload })),
+        )
+        await Promise.all(toDelete.map((item) => backend.deleteCampaign(item.id, tenantId)))
+        saved(updated[0] ?? created[0], `Đã cập nhật chiến dịch cho ${uniqueProductIds.length} sản phẩm.`)
       } else {
         const created = await Promise.all(
           uniqueProductIds.map((productId) =>
             backend.createCampaign({
-              ...form,
+              tenantId,
               productId,
-              name: form.name.trim(),
-              discountValue: Number(form.discountValue),
+              ...basePayload,
             }),
           ),
         )
@@ -107,39 +120,81 @@ export function CampaignForm({ campaign, tenantId, products, close, saved }: {
       close()
     } catch (reason) { setError(errorText(reason)) } finally { setSaving(false) }
   }
-  return <Modal title={campaign ? `Cập nhật chiến dịch: ${campaign.name}` : 'Tạo chiến dịch'} close={close}><form className="form-grid" onSubmit={submit}>
-    <label className="full">Tên chiến dịch<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
-    {campaign ? (
-      <label className="full">Sản phẩm áp dụng<select required value={form.productId} onChange={(event) => setForm({ ...form, productId: Number(event.target.value) })}><option value={0}>Chọn sản phẩm</option>{products.map((product) => <option key={product.id} value={product.id}>{product.name} ({new Intl.NumberFormat('vi-VN').format(product.defaultPrice)} đ)</option>)}</select></label>
-    ) : (
-      <fieldset className="full">
-        <legend>Sản phẩm áp dụng ({selectedProductIds.length}/{products.length} đã chọn)</legend>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 10 }}>
-          <label className="switch" style={{ margin: 0 }}>
-            <input type="checkbox" checked={allSelected} onChange={(event) => toggleAll(event.target.checked)} />
-            <strong>Tất cả sản phẩm ({products.length})</strong>
-          </label>
-          {fragranceGroups.slice(0, 6).map((group) => (
-            <button key={group} type="button" style={{ fontSize: 11, padding: '4px 8px', borderRadius: 999, border: '1px solid #d7d6cf', background: '#faf9f5' }} onClick={() => toggleGroup(group)}>
-              Nhóm: {group}
-            </button>
-          ))}
+  return <>
+    <Modal title={campaign ? `Cập nhật chiến dịch: ${campaign.name}` : 'Tạo chiến dịch'} close={close}><form className="form-grid" onSubmit={submit}>
+      <label className="full">Tên chiến dịch<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
+      <div className="full campaign-picker-field">
+        <div className="campaign-picker-head">
+          <div>
+            <strong>Sản phẩm áp dụng ({selectedProductIds.length}/{products.length})</strong>
+            <small>Mở danh sách để thêm hoặc bỏ tùy ý các sản phẩm áp dụng chiến dịch</small>
+          </div>
+          <button type="button" className="campaign-picker-btn primary" onClick={() => { setPickerQuery(''); setPickerOpen(true) }}>
+            Chọn sản phẩm áp dụng chiến dịch
+          </button>
         </div>
-        <div className="check-grid permissions">
-          {products.map((product) => (
-            <label key={product.id}>
-              <input type="checkbox" checked={selectedProductIds.includes(product.id)} onChange={() => toggleProduct(product.id)} />
-              <span>{product.name} ({new Intl.NumberFormat('vi-VN').format(product.defaultPrice)} đ)</span>
+        {selectedProducts.length > 0 ? (
+          <div className="campaign-picker-chips">
+            {selectedProducts.map((product) => (
+              <span key={product.id} className="campaign-picker-chip">
+                <span>{product.name}</span>
+                <button type="button" aria-label={`Bỏ ${product.name}`} onClick={() => toggleProduct(product.id)}>×</button>
+              </span>
+            ))}
+          </div>
+        ) : (
+          <span className="campaign-picker-empty">Chưa chọn sản phẩm nào. Hãy nhấn nút "Chọn sản phẩm áp dụng chiến dịch".</span>
+        )}
+      </div>
+      <label>Loại giảm<select value={form.discountType} onChange={(event) => setForm({ ...form, discountType: event.target.value as CampaignInput['discountType'] })}><option value="PERCENTAGE">Phần trăm (%)</option><option value="FIXED_AMOUNT">Số tiền cố định (VND)</option></select></label>
+      <label>Giá trị giảm<input required type="number" min="1" step="1" value={form.discountValue} onChange={(event) => setForm({ ...form, discountValue: Number(event.target.value) })} /></label>
+      <label className="switch full"><input type="checkbox" checked={form.active} onChange={(event) => setForm({ ...form, active: event.target.checked })} />Đang hoạt động</label>
+      <label>Bắt đầu<input required type="datetime-local" value={form.startAt} onChange={(event) => setForm({ ...form, startAt: event.target.value })} /></label>
+      <label>Kết thúc<input required type="datetime-local" value={form.endAt} onChange={(event) => setForm({ ...form, endAt: event.target.value })} /></label>
+      {error && <div className="error-box full">{error}</div>}<div className="modal-actions full"><button type="button" onClick={close}>Hủy</button><button className="primary" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu chiến dịch'}</button></div>
+    </form></Modal>
+    {pickerOpen && (
+      <Modal title="Chọn sản phẩm áp dụng chiến dịch" close={() => setPickerOpen(false)}>
+        <div className="campaign-picker-body">
+          <div className="campaign-picker-toolbar">
+            <label className="search">
+              ⌕
+              <input
+                autoFocus
+                value={pickerQuery}
+                onChange={(event) => setPickerQuery(event.target.value)}
+                placeholder="Tìm nước hoa theo tên hoặc nhóm hương…"
+              />
             </label>
-          ))}
+            <button type="button" onClick={() => setSelectedProductIds(products.map((p) => p.id))}>Chọn tất cả ({products.length})</button>
+            <button type="button" onClick={() => setSelectedProductIds([])}>Bỏ chọn hết</button>
+          </div>
+          <div className="campaign-picker-list">
+            {filteredProducts.length ? filteredProducts.map((product) => {
+              const picked = selectedProductIds.includes(product.id)
+              return (
+                <div key={product.id} className={`campaign-picker-row${picked ? ' picked' : ''}`}>
+                  <span>
+                    <strong>{product.name}</strong>
+                    <small>{new Intl.NumberFormat('vi-VN').format(product.defaultPrice)} đ{product.fragranceNotes ? ` · ${product.fragranceNotes}` : ''}</small>
+                  </span>
+                  <button
+                    type="button"
+                    className={picked ? 'danger' : 'primary'}
+                    onClick={() => toggleProduct(product.id)}
+                  >
+                    {picked ? 'Bỏ chọn' : '＋ Thêm'}
+                  </button>
+                </div>
+              )
+            }) : <div className="empty">Không tìm thấy sản phẩm phù hợp.</div>}
+          </div>
+          <div className="modal-actions">
+            <span className="campaign-picker-count">Đã chọn <strong>{selectedProductIds.length}</strong> sản phẩm</span>
+            <button type="button" className="primary" onClick={() => setPickerOpen(false)}>Xong</button>
+          </div>
         </div>
-      </fieldset>
+      </Modal>
     )}
-    <label>Loại giảm<select value={form.discountType} onChange={(event) => setForm({ ...form, discountType: event.target.value as CampaignInput['discountType'] })}><option value="PERCENTAGE">Phần trăm (%)</option><option value="FIXED_AMOUNT">Số tiền cố định (VND)</option></select></label>
-    <label>Giá trị giảm<input required type="number" min="1" step="1" value={form.discountValue} onChange={(event) => setForm({ ...form, discountValue: Number(event.target.value) })} /></label>
-    <label className="switch full"><input type="checkbox" checked={form.active} onChange={(event) => setForm({ ...form, active: event.target.checked })} />Đang hoạt động</label>
-    <label>Bắt đầu<input required type="datetime-local" value={form.startAt} onChange={(event) => setForm({ ...form, startAt: event.target.value })} /></label>
-    <label>Kết thúc<input required type="datetime-local" value={form.endAt} onChange={(event) => setForm({ ...form, endAt: event.target.value })} /></label>
-    {error && <div className="error-box full">{error}</div>}<div className="modal-actions full"><button type="button" onClick={close}>Hủy</button><button className="primary" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu chiến dịch'}</button></div>
-  </form></Modal>
+  </>
 }

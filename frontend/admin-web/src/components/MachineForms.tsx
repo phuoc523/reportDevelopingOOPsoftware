@@ -14,15 +14,8 @@ export function LocationForm({ tenantId, close, saved }: { tenantId: number; clo
   return <Modal title="Tạo địa điểm" close={close}><form className="form-grid" onSubmit={submit}><label>Mã địa điểm<input required maxLength={100} value={form.locationId} onChange={(event) => setForm({ ...form, locationId: event.target.value })} /></label><label>Tên địa điểm<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label className="full">Địa chỉ<input value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} /></label>{error && <div className="error-box full">{error}</div>}<div className="modal-actions full"><button type="button" onClick={close}>Hủy</button><button className="primary" disabled={saving}>Tạo địa điểm</button></div></form></Modal>
 }
 
-const PHYSICAL_DEVICE_PRESETS = [
-  { label: 'ESP32 Kiosk 4 đầu phun — Mẫu #01 (SS-KSC-001)', serialNumber: 'SS-KSC-001', deviceIdentity: 'esp32-ss-ksc-001' },
-  { label: 'ESP32 Kiosk 4 đầu phun — Mẫu #02 (SS-KSC-002)', serialNumber: 'SS-KSC-002', deviceIdentity: 'esp32-ss-ksc-002' },
-  { label: 'ESP32 Kiosk 4 đầu phun — Mẫu #03 (SS-KSC-003)', serialNumber: 'SS-KSC-003', deviceIdentity: 'esp32-ss-ksc-003' },
-]
-
 export function MachineForm({ machine, tenantId, locations, close, saved }: { machine?: Machine; tenantId: number; locations: Location[]; close: () => void; saved: (machine: Machine) => void }) {
   const [form, setForm] = useState({ serialNumber: machine?.serialNumber ?? '', deviceIdentity: machine?.deviceIdentity ?? '', locationId: machine?.locationId ?? locations[0]?.locationId ?? '', name: machine?.name ?? '' })
-  const [devicePreset, setDevicePreset] = useState('')
   const [autoInit4Slots, setAutoInit4Slots] = useState(true)
   const [bringOnlineAfterRegister, setBringOnlineAfterRegister] = useState(true)
   const [error, setError] = useState(''); const [saving, setSaving] = useState(false)
@@ -67,18 +60,6 @@ export function MachineForm({ machine, tenantId, locations, close, saved }: { ma
   }
   return <Modal title={machine ? `Cập nhật máy: ${machine.name}` : 'Đăng ký máy phun'} close={close}><form className="form-grid" onSubmit={submit}>
     {!machine && <>
-      <label className="full">
-        Chọn nhanh thiết bị vật lý khả dụng (hoặc tự nhập bên dưới)
-        <select value={devicePreset} onChange={(event) => {
-          const val = event.target.value
-          setDevicePreset(val)
-          const found = PHYSICAL_DEVICE_PRESETS.find((item) => item.deviceIdentity === val)
-          if (found) setForm((cur) => ({ ...cur, serialNumber: found.serialNumber, deviceIdentity: found.deviceIdentity }))
-        }}>
-          <option value="">— Tự nhập thủ công bên dưới —</option>
-          {PHYSICAL_DEVICE_PRESETS.map((item) => <option key={item.deviceIdentity} value={item.deviceIdentity}>{item.label}</option>)}
-        </select>
-      </label>
       <label>Số sê-ri<input required maxLength={100} value={form.serialNumber} onChange={(event) => setForm({ ...form, serialNumber: event.target.value })} /></label>
       <label>Mã định danh thiết bị<input required maxLength={150} value={form.deviceIdentity} onChange={(event) => setForm({ ...form, deviceIdentity: event.target.value })} /></label>
     </>}

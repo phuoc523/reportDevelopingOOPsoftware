@@ -2049,3 +2049,159 @@ tbody tr.row-clickable:hover {
     border-radius: 14px;
   }
 }
+
+.campaign-picker-field {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #faf9f5;
+}
+.campaign-picker-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.campaign-picker-head > div {
+  display: grid;
+  gap: 3px;
+}
+.campaign-picker-head strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.campaign-picker-head small {
+  font-size: 12px;
+  color: #6e7872;
+}
+.campaign-picker-btn,
+.campaign-picker-toolbar button,
+.campaign-picker-row button {
+  border: 1px solid #d7d6cf;
+  background: #fff;
+  color: #343c46;
+  border-radius: 8px;
+  padding: 8px 13px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.15s ease;
+  white-space: nowrap;
+}
+.campaign-picker-btn:hover,
+.campaign-picker-toolbar button:hover,
+.campaign-picker-row button:hover {
+  border-color: #a7b0ba;
+  background: #f7f8fa;
+}
+.campaign-picker-btn.primary,
+.campaign-picker-row button.primary {
+  background: var(--emerald-900);
+  border-color: var(--emerald-900);
+  color: #fff;
+}
+.campaign-picker-btn.primary:hover,
+.campaign-picker-row button.primary:hover {
+  background: var(--emerald-950);
+  border-color: var(--emerald-950);
+}
+.campaign-picker-row button.danger {
+  border-color: #e6c6c6;
+  background: #fff7f7;
+  color: #a13232;
+}
+.campaign-picker-row button.danger:hover {
+  background: #feecec;
+  border-color: #d99b9b;
+}
+.campaign-picker-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.campaign-picker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid #cfd8d2;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.campaign-picker-chip button {
+  border: 0;
+  background: transparent;
+  color: #6e7872;
+  font-size: 15px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+}
+.campaign-picker-chip button:hover {
+  color: #a13232;
+}
+.campaign-picker-empty {
+  font-size: 12.5px;
+  color: #89671e;
+}
+.campaign-picker-body {
+  display: grid;
+  gap: 14px;
+}
+.campaign-picker-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.campaign-picker-toolbar .search {
+  flex: 1;
+  min-width: 210px;
+}
+.campaign-picker-list {
+  max-height: 360px;
+  overflow-y: auto;
+  display: grid;
+  gap: 8px;
+  padding-right: 2px;
+}
+.campaign-picker-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 1px solid #e4e2da;
+  border-radius: 9px;
+  background: #fff;
+  transition: 0.15s ease;
+}
+.campaign-picker-row.picked {
+  border-color: #b7cfc1;
+  background: #f4f9f6;
+}
+.campaign-picker-row > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.campaign-picker-row strong {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.campaign-picker-row small {
+  font-size: 12px;
+  color: #6e7872;
+}
+.campaign-picker-count {
+  margin-right: auto;
+  font-size: 13px;
+  color: #4c5751;
+}

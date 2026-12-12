@@ -152,6 +152,7 @@ services:
       CATALOG_PRODUCT_LIST_TTL: "${CATALOG_PRODUCT_LIST_TTL:-60s}"
       CATALOG_CACHE_ENABLED: "true"
       CATALOG_DB_URL: "jdbc:mysql://catalog-db:3306/scentstation_catalog?allowPublicKeyRetrieval=true&sslMode=DISABLED"
+      TZ: "Asia/Ho_Chi_Minh"
       CATALOG_DB_USERNAME: "catalog_app"
       CATALOG_DB_PASSWORD: "catalog_local_password"
       SPRING_PROFILES_ACTIVE: "local"

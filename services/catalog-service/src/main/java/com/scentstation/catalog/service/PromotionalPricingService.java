@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 
@@ -48,7 +49,7 @@ public class PromotionalPricingService {
     public EffectivePriceResponse getInternalEffectivePrice(Product product) {
         Long verifiedTenantId = product.getTenantId();
         Long productId = product.getId();
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh"));
 
         List<Campaign> campaigns =
                 campaignRepository
