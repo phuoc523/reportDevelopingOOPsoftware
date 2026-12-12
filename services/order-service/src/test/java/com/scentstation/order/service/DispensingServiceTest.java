@@ -98,6 +98,31 @@ class DispensingServiceTest {
     }
 
     @Test
+    void acknowledgedMachineStatusMapsToProcessingUntilDispensed() {
+        machineServiceClient.submitResponse = request -> response(request, "ACCEPTED");
+        DispensingResponse accepted = dispensingService.requestDispensing(order.getId());
+        machineServiceClient.resultResponse = new MachineCommandResponse(
+                order.getId(), accepted.commandId(), "ACKNOWLEDGED", "Dispensing is in progress"
+        );
+
+        DispensingResponse processing = dispensingService.getDispensingResult(order.getId());
+
+        assertEquals(DispensingStatus.PROCESSING, processing.status());
+        assertEquals(OrderStatus.CONFIRMED, order.getStatus());
+        assertFalse(processing.manualReviewRequired());
+
+        machineServiceClient.resultResponse = new MachineCommandResponse(
+                order.getId(), accepted.commandId(), "DISPENSED", "Dispensing completed successfully"
+        );
+
+        DispensingResponse done = dispensingService.getDispensingResult(order.getId());
+
+        assertEquals(DispensingStatus.DISPENSED, done.status());
+        assertEquals(OrderStatus.DISPENSED, order.getStatus());
+        assertFalse(done.manualReviewRequired());
+    }
+
+    @Test
     void confirmedMachineSuccessMarksOrderDispensed() {
         machineServiceClient.submitResponse = request -> response(request, "ACCEPTED");
         DispensingResponse accepted = dispensingService.requestDispensing(order.getId());

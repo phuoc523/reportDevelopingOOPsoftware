@@ -17,15 +17,28 @@
 #endif
 
 namespace {
-constexpr char FIRMWARE_VERSION[] = "esp32-led-1.2.0";
+constexpr char FIRMWARE_VERSION[] = "esp32-relay-1.3.3";
 constexpr unsigned long HEARTBEAT_INTERVAL_MS = 5000;
 constexpr unsigned long TELEMETRY_INTERVAL_MS = 30000;
 constexpr unsigned long MQTT_RECONNECT_INTERVAL_MS = 3000;
 constexpr unsigned long WIFI_RECONNECT_INTERVAL_MS = 10000;
 constexpr unsigned long WIFI_CONNECT_TIMEOUT_MS = 15000;
 constexpr int MIN_DURATION_MS = 50;
-constexpr int MAX_DURATION_MS = 10000;
+constexpr int MAX_DURATION_MS = 120000;
 constexpr size_t RESULT_HISTORY_SIZE = 8;
+
+// 4-channel optocoupler relay module configured as Active-HIGH (jumpers on H):
+// - OFF: OUTPUT + LOW  (0V)   -> relay de-energized (OFF)
+// - ON : OUTPUT + HIGH (3.3V) -> relay energized (ON)
+void setRelayOn(uint8_t pin) {
+  pinMode(pin, OUTPUT);
+  digitalWrite(pin, HIGH);
+}
+
+void setRelayOff(uint8_t pin) {
+  pinMode(pin, OUTPUT);
+  digitalWrite(pin, LOW);
+}
 
 struct SlotPin {
   const char* slotId;
@@ -54,6 +67,27 @@ String currentWifiSsid = WIFI_SSID;
 String currentWifiPassword = WIFI_PASSWORD;
 String currentMqttHost = MQTT_HOST;
 String currentMachineId = MACHINE_ID;
+struct PendingCommand {
+  bool ready = false;
+  String commandId;
+  String slotId;
+  int slotNumber = 0;
+  String action;
+  int durationMs = 0;
+  time_t expiresAt = 0;
+};
+
+struct ActiveDispense {
+  bool active = false;
+  String commandId;
+  int pin = -1;
+  int slotNumber = 0;
+  unsigned long startedAt = 0;
+  unsigned long durationMs = 0;
+};
+
+PendingCommand pendingCommand;
+ActiveDispense activeDispense;
 float remainingPercent[] = {100.0F, 100.0F, 100.0F, 100.0F};
 
 String topic(const char* channel) {
@@ -106,9 +140,16 @@ time_t parseTimestamp(const char* value) {
   return mktime(&parsed);
 }
 
-int pinForSlot(const String& slotId) {
+int pinForSlot(const String& slotId, int slotNumber = 0) {
+  if (slotNumber >= 1 && slotNumber <= static_cast<int>(SLOT_COUNT)) {
+    return SLOT_PINS[slotNumber - 1].pin;
+  }
   for (const SlotPin& slot : SLOT_PINS) {
     if (slotId == slot.slotId) return slot.pin;
+  }
+  long numericId = slotId.toInt();
+  if (numericId >= 1) {
+    return SLOT_PINS[static_cast<size_t>((numericId - 1) % SLOT_COUNT)].pin;
   }
   return -1;
 }
@@ -172,7 +213,7 @@ void replayIfDuplicate(const String& commandId, bool& duplicate) {
   publishResponse(commandId, status.c_str(), details);
 }
 
-void handleCommand(byte* bytes, unsigned int length) {
+void queueCommandFromMqtt(byte* bytes, unsigned int length) {
   JsonDocument document;
   if (deserializeJson(document, bytes, length) != DeserializationError::Ok) return;
   if (document["schemaVersion"].as<int>() != 1
@@ -181,52 +222,90 @@ void handleCommand(byte* bytes, unsigned int length) {
 
   JsonObject payload = document["payload"];
   String commandId = payload["commandId"].as<String>();
-  String slotId = payload["slotId"].as<String>();
-  String action = payload["action"].as<String>();
-  int durationMs = payload["durationMs"].as<int>();
-  time_t expiresAt = parseTimestamp(payload["expiresAt"].as<const char*>());
   if (commandId.isEmpty()) return;
-  Serial.printf("Command received: id=%s slot=%s duration=%dms\n",
-      commandId.c_str(), slotId.c_str(), durationMs);
+
+  // Ignore duplicate of currently running or already queued command immediately
+  if (activeDispense.active && activeDispense.commandId == commandId) return;
+  if (pendingCommand.ready && pendingCommand.commandId == commandId) return;
+
+  pendingCommand.commandId = commandId;
+  pendingCommand.slotId = payload["slotId"].as<String>();
+  pendingCommand.slotNumber = payload["slotNumber"] | 0;
+  pendingCommand.action = payload["action"].as<String>();
+  pendingCommand.durationMs = payload["durationMs"].as<int>();
+  pendingCommand.expiresAt = parseTimestamp(payload["expiresAt"].as<const char*>());
+  pendingCommand.ready = true;
+}
+
+void processPendingCommand() {
+  if (!pendingCommand.ready) return;
+  PendingCommand cmd = pendingCommand;
+  pendingCommand.ready = false;
+
+  Serial.printf("Command received: id=%s slot=%s slotNumber=%d duration=%dms\n",
+      cmd.commandId.c_str(), cmd.slotId.c_str(), cmd.slotNumber, cmd.durationMs);
 
   bool duplicate = false;
-  replayIfDuplicate(commandId, duplicate);
+  replayIfDuplicate(cmd.commandId, duplicate);
   if (duplicate) return;
 
-  if (action == "ALL_ON" || action == "ALL_OFF") {
-    int level = (action == "ALL_ON") ? HIGH : LOW;
+  if (cmd.action == "ALL_ON" || cmd.action == "ALL_OFF") {
     for (const SlotPin& slot : SLOT_PINS) {
-      digitalWrite(slot.pin, level);
+      if (cmd.action == "ALL_ON") setRelayOn(slot.pin);
+      else setRelayOff(slot.pin);
     }
-    Serial.printf("ALL LEDS %s\n", level == HIGH ? "ON" : "OFF");
-    publishResponse(commandId, "DISPENSED", level == HIGH ? "All LEDs turned ON" : "All LEDs turned OFF");
+    Serial.printf("ALL RELAYS %s\n", cmd.action == "ALL_ON" ? "ON" : "OFF");
+    publishResponse(cmd.commandId, "DISPENSED",
+        cmd.action == "ALL_ON" ? "All relays turned ON" : "All relays turned OFF");
     return;
   }
 
-  int pin = pinForSlot(slotId);
-  if (action != "DISPENSE" || pin < 0 || durationMs < MIN_DURATION_MS
-      || durationMs > MAX_DURATION_MS) {
-    rememberResult(commandId, "FAILED", "Invalid slot, action, or duration");
-    publishResponse(commandId, "FAILED", "Invalid slot, action, or duration");
-    return;
-  }
-  if (clockReady() && (expiresAt == 0 || time(nullptr) > expiresAt)) {
-    rememberResult(commandId, "EXPIRED", "Command expired before execution");
-    publishResponse(commandId, "EXPIRED", "Command expired before execution");
+  if (activeDispense.active) {
+    publishResponse(cmd.commandId, "FAILED", "Another dispense cycle is already in progress");
     return;
   }
 
-  publishResponse(commandId, "ACKNOWLEDGED", "ESP32 accepted LED command");
-  rememberResult(commandId, "UNKNOWN", "ESP32 restarted during LED command");
+  int pin = pinForSlot(cmd.slotId, cmd.slotNumber);
+  if (cmd.action != "DISPENSE" || pin < 0 || cmd.durationMs < MIN_DURATION_MS
+      || cmd.durationMs > MAX_DURATION_MS) {
+    rememberResult(cmd.commandId, "FAILED", "Invalid slot, action, or duration");
+    publishResponse(cmd.commandId, "FAILED", "Invalid slot, action, or duration");
+    return;
+  }
+  if (clockReady() && (cmd.expiresAt == 0 || time(nullptr) > cmd.expiresAt)) {
+    rememberResult(cmd.commandId, "EXPIRED", "Command expired before execution");
+    publishResponse(cmd.commandId, "EXPIRED", "Command expired before execution");
+    return;
+  }
 
-  Serial.printf("LED ON: GPIO %d\n", pin);
-  digitalWrite(pin, HIGH);
-  delay(durationMs);
-  digitalWrite(pin, LOW);
-  Serial.printf("LED OFF: GPIO %d\n", pin);
+  // Record in NVS BEFORE publishing ACK so any retry is guaranteed to be deduplicated
+  rememberResult(cmd.commandId, "UNKNOWN", "ESP32 restarted during dispense command");
+  activeDispense.active = true;
+  activeDispense.commandId = cmd.commandId;
+  activeDispense.pin = pin;
+  activeDispense.slotNumber = cmd.slotNumber;
+  activeDispense.startedAt = millis();
+  activeDispense.durationMs = static_cast<unsigned long>(cmd.durationMs);
 
-  rememberResult(commandId, "DISPENSED", "LED cycle completed");
-  publishResponse(commandId, "DISPENSED", "LED cycle completed");
+  Serial.printf("RELAY ON: slotNumber=%d GPIO %d (%dms)\n", cmd.slotNumber, pin, cmd.durationMs);
+  setRelayOn(pin);
+  publishResponse(cmd.commandId, "ACKNOWLEDGED", "ESP32 accepted relay dispense command");
+}
+
+void updateActiveDispense() {
+  if (!activeDispense.active) return;
+  if (millis() - activeDispense.startedAt < activeDispense.durationMs) return;
+
+  setRelayOff(activeDispense.pin);
+  Serial.printf("RELAY OFF: slotNumber=%d GPIO %d\n", activeDispense.slotNumber, activeDispense.pin);
+
+  String finishedId = activeDispense.commandId;
+  activeDispense.active = false;
+  activeDispense.commandId = "";
+  activeDispense.pin = -1;
+
+  rememberResult(finishedId, "DISPENSED", "Relay dispense cycle completed");
+  publishResponse(finishedId, "DISPENSED", "Relay dispense cycle completed");
 }
 
 void mqttCallback(int messageSize) {
@@ -240,7 +319,7 @@ void mqttCallback(int messageSize) {
   while (mqtt.available() && length < sizeof(payload)) {
     payload[length++] = static_cast<byte>(mqtt.read());
   }
-  if (receivedTopic == topic("command")) handleCommand(payload, length);
+  if (receivedTopic == topic("command")) queueCommandFromMqtt(payload, length);
 }
 
 void publishHeartbeat() {
@@ -451,16 +530,34 @@ void handleSerialDemo() {
   if (line.isEmpty()) return;
   if (line == "ALL_ON") {
     for (const SlotPin& slot : SLOT_PINS) {
-      digitalWrite(slot.pin, HIGH);
+      setRelayOn(slot.pin);
     }
-    Serial.println("ALL_ON: 4 LEDs ON");
+    Serial.println("ALL_ON: 4 Relays ON");
     return;
   }
   if (line == "ALL_OFF") {
     for (const SlotPin& slot : SLOT_PINS) {
-      digitalWrite(slot.pin, LOW);
+      setRelayOff(slot.pin);
     }
-    Serial.println("ALL_OFF: 4 LEDs OFF");
+    Serial.println("ALL_OFF: 4 Relays OFF");
+    return;
+  }
+  if (line.startsWith("TEST ")) {
+    String args = line.substring(5);
+    args.trim();
+    int space = args.indexOf(' ');
+    int channel = (space < 0 ? args : args.substring(0, space)).toInt();
+    int ms = space < 0 ? 2000 : args.substring(space + 1).toInt();
+    if (channel < 1 || channel > static_cast<int>(SLOT_COUNT) || ms < MIN_DURATION_MS || ms > MAX_DURATION_MS) {
+      Serial.println("Use: TEST <1-4> [durationMs]");
+      return;
+    }
+    uint8_t pin = SLOT_PINS[channel - 1].pin;
+    Serial.printf("TEST channel %d (GPIO %d) ON for %dms\n", channel, pin, ms);
+    setRelayOn(pin);
+    delay(ms);
+    setRelayOff(pin);
+    Serial.printf("TEST channel %d (GPIO %d) OFF\n", channel, pin);
     return;
   }
   if (line == "STATUS") {
@@ -643,8 +740,7 @@ void setup() {
   setenv("TZ", "UTC0", 1);
   tzset();
   for (const SlotPin& slot : SLOT_PINS) {
-    pinMode(slot.pin, OUTPUT);
-    digitalWrite(slot.pin, LOW);
+    setRelayOff(slot.pin);
   }
   preferences.begin("scentstation", false);
   String storedSsid = preferences.getString("wifiSsid", "");
@@ -676,10 +772,13 @@ void setup() {
 }
 
 void loop() {
+  updateActiveDispense();
   handleSerialDemo();
   ensureWifiConnected();
   connectMqtt();
   mqtt.poll();
+  processPendingCommand();
+  updateActiveDispense();
   if (!rebootEventPublished && mqtt.connected() && clockReady()) {
     publishDeviceEvent("DEVICE_REBOOTED", "ESP32 booted and connected to MQTT");
     rebootEventPublished = true;

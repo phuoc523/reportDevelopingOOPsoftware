@@ -117,7 +117,7 @@ public final class MachineRequests {
 
         @NotNull
         @Min(1)
-        @Max(5000)
+        @Max(120000)
         private Integer calibratedSprayDurationMs;
 
         @Positive
@@ -397,7 +397,7 @@ public final class MachineRequests {
 
         @NotNull
         @Min(1)
-        @Max(5000)
+        @Max(120000)
         private Integer calibratedSprayDurationMs;
 
         @Positive

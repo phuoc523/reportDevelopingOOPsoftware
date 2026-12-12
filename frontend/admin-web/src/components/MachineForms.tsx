@@ -7,6 +7,10 @@ import { Modal } from './IdentityForms'
 
 const errorText = (error: unknown) => error instanceof ApiError || error instanceof Error ? error.message : 'Không thể hoàn thành yêu cầu.'
 const optional = (value: string) => value.trim() || null
+// Hiệu chuẩn thực tế đầu phun sương: 1 ml = 2 phút (120.000 ms)
+const SPRAY_MS_PER_ML = 120000
+const DEFAULT_DOSE_ML = 0.042
+const durationMsFromDose = (doseMl: number) => Math.max(50, Math.min(120000, Math.round(doseMl * SPRAY_MS_PER_ML)))
 
 export function LocationForm({ tenantId, close, saved }: { tenantId: number; close: () => void; saved: (location: Location) => void }) {
   const [form, setForm] = useState({ locationId: '', name: '', address: '' }); const [error, setError] = useState(''); const [saving, setSaving] = useState(false)
@@ -37,8 +41,8 @@ export function MachineForm({ machine, tenantId, locations, close, saved }: { ma
                 cartridgeId: null,
                 enabled: true,
                 stockThreshold: 15,
-                calibratedSprayDurationMs: 1500,
-                doseMl: 0.12,
+                calibratedSprayDurationMs: durationMsFromDose(DEFAULT_DOSE_ML),
+                doseMl: DEFAULT_DOSE_ML,
                 price: 0,
               })
             } catch { /* ignore if slot already exists */ }
@@ -107,8 +111,10 @@ export function SlotForm({
     bottleId: activeInstallation ? String(activeInstallation.bottleId) : '',
     enabled: slot?.enabled ?? true,
     stockThreshold: String(slot?.stockThreshold ?? 50),
-    calibratedSprayDurationMs: String(slot?.calibratedSprayDurationMs ?? 1500),
-    doseMl: String(slot?.doseMl ?? installedBottle?.calibratedConsumptionPerSpray ?? 0.12),
+    doseMl: String(slot?.doseMl ?? installedBottle?.calibratedConsumptionPerSpray ?? DEFAULT_DOSE_ML),
+    calibratedSprayDurationMs: String(
+      durationMsFromDose(Number(slot?.doseMl ?? installedBottle?.calibratedConsumptionPerSpray ?? DEFAULT_DOSE_ML)),
+    ),
     price: String(slot?.price ?? 0),
   })
   const [error, setError] = useState('')
@@ -173,16 +179,17 @@ export function SlotForm({
       return
     }
     const parsedDose = form.doseMl ? Number(form.doseMl) : null
-    if (parsedDose !== null && (!Number.isFinite(parsedDose) || parsedDose <= 0)) {
-      setError('Lưu lượng mỗi lượt xịt (ml) phải lớn hơn 0.')
+    if (parsedDose === null || !Number.isFinite(parsedDose) || parsedDose <= 0 || parsedDose > 1) {
+      setError('Lưu lượng mỗi lượt xịt (ml) phải nằm trong khoảng 0.01 – 1.00 ml.')
       return
     }
+    const computedDurationMs = durationMsFromDose(parsedDose)
     const data: SlotInput = {
       productId: optional(form.productId),
       cartridgeId: optional(form.cartridgeId),
       enabled: form.enabled,
       stockThreshold: Number(form.stockThreshold),
-      calibratedSprayDurationMs: Number(form.calibratedSprayDurationMs),
+      calibratedSprayDurationMs: computedDurationMs,
       doseMl: parsedDose,
       price: Number(form.price),
     }
@@ -291,8 +298,16 @@ export function SlotForm({
 
         <label>Mã hộp hương (Cartridge)<input value={form.cartridgeId} onChange={(event) => setForm({ ...form, cartridgeId: event.target.value })} placeholder="VD: CART-SS-91001" /></label>
         <label>Giá xịt thử (VND)<input required type="number" min="0" step="1" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label>
-        <label>Lưu lượng mỗi lượt xịt (ml)<input required type="number" min="0.01" max="5" step="0.01" value={form.doseMl} onChange={(event) => setForm({ ...form, doseMl: event.target.value })} /></label>
-        <label>Thời gian phun (ms)<input required type="number" min="50" max="5000" step="10" value={form.calibratedSprayDurationMs} onChange={(event) => setForm({ ...form, calibratedSprayDurationMs: event.target.value })} /></label>
+        <label>Lưu lượng mỗi lượt xịt (ml) · mặc định 0.042 ml (5.0 giây)<input required type="number" min="0.005" max="1" step="0.001" value={form.doseMl} onChange={(event) => {
+          const raw = event.target.value
+          const n = Number(raw)
+          setForm({
+            ...form,
+            doseMl: raw,
+            calibratedSprayDurationMs: Number.isFinite(n) && n > 0 ? String(durationMsFromDose(n)) : form.calibratedSprayDurationMs,
+          })
+        }} /></label>
+        <label>Thời gian phun tự tính (1 ml = 2 phút)<input readOnly disabled value={`${form.calibratedSprayDurationMs} ms (${(Number(form.calibratedSprayDurationMs) / 1000).toFixed(1)} giây)`} /></label>
         <label>Ngưỡng cảnh báo tồn (lượt)<input required type="number" min="0" step="1" value={form.stockThreshold} onChange={(event) => setForm({ ...form, stockThreshold: event.target.value })} /></label>
         <label className="switch"><input type="checkbox" checked={form.enabled} onChange={(event) => setForm({ ...form, enabled: event.target.checked })} />Đầu phun đang bật</label>
 

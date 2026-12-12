@@ -116,13 +116,7 @@ public class MachineMqttGateway {
             Long.toString(event.machineId()),
             "DISPENSE_COMMAND",
             event.issuedAt(),
-            objectMapper.valueToTree(Map.of(
-                "commandId", event.commandId(),
-                "action", "DISPENSE",
-                "slotId", event.slotId(),
-                "durationMs", event.durationMs(),
-                "expiresAt", event.expiresAt()
-            ))
+            objectMapper.valueToTree(buildCommandPayload(event))
         );
         try {
             MqttMessage message = new MqttMessage(objectMapper.writeValueAsBytes(envelope));
@@ -132,6 +126,19 @@ public class MachineMqttGateway {
         } catch (Exception exception) {
             logger.error("Unable to publish MQTT command {}", event.commandId(), exception);
         }
+    }
+
+    private Map<String, Object> buildCommandPayload(DispenseCommandCreatedEvent event) {
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("commandId", event.commandId());
+        payload.put("action", "DISPENSE");
+        payload.put("slotId", event.slotId());
+        if (event.slotNumber() != null) {
+            payload.put("slotNumber", event.slotNumber());
+        }
+        payload.put("durationMs", event.durationMs());
+        payload.put("expiresAt", event.expiresAt());
+        return payload;
     }
 
     @Scheduled(fixedDelayString = "${machine.mqtt.command-retry-interval-ms:3000}")
@@ -149,8 +156,8 @@ public class MachineMqttGateway {
                     continue;
                 }
                 publish(new DispenseCommandCreatedEvent(command.getCommandId(), command.getMachineId(),
-                    command.getSlotId(), slot.getCalibratedSprayDurationMs(), command.getIssuedAt(),
-                    command.getExpiresAt()));
+                    command.getSlotId(), slot.getSlotNumber(), slot.getCalibratedSprayDurationMs(),
+                    command.getIssuedAt(), command.getExpiresAt()));
             } catch (NumberFormatException exception) {
                 logger.error("Cannot retry MQTT command {} because slot ID is invalid",
                     command.getCommandId(), exception);

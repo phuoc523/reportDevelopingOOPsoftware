@@ -104,8 +104,8 @@ public class DispenseCommandService {
             command = commands.save(command);
         } else {
             events.publishEvent(new DispenseCommandCreatedEvent(command.getCommandId(), machineId,
-                command.getSlotId(), slot.getCalibratedSprayDurationMs(), command.getIssuedAt(),
-                command.getExpiresAt()));
+                command.getSlotId(), slot.getSlotNumber(), slot.getCalibratedSprayDurationMs(),
+                command.getIssuedAt(), command.getExpiresAt()));
         }
         return toResponse(command);
     }

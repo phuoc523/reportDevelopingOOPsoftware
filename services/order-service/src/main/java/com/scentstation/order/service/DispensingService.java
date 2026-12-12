@@ -166,8 +166,15 @@ public class DispensingService {
         if (status == null) {
             return null;
         }
+        String normalized = status.trim().toUpperCase(Locale.ROOT);
+        if ("ACKNOWLEDGED".equals(normalized)) {
+            return DispensingStatus.PROCESSING;
+        }
+        if ("EXPIRED".equals(normalized)) {
+            return DispensingStatus.UNKNOWN;
+        }
         try {
-            return DispensingStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
+            return DispensingStatus.valueOf(normalized);
         } catch (IllegalArgumentException exception) {
             return null;
         }
