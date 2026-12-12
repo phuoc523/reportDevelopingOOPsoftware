@@ -12,12 +12,19 @@ import {
 
 const priorityLabels: Record<string, string> = {
   CRITICAL: "Khẩn cấp",
+  URGENT: "Khẩn cấp",
   HIGH: "Cao",
+  MEDIUM: "Trung bình",
   NORMAL: "Bình thường",
   LOW: "Thấp",
 };
 const typeLabels: Record<string, string> = {
   MACHINE_ALERT: "Cảnh báo kiosk",
+  ALERT: "Cảnh báo",
+  MAINTENANCE: "Bảo trì",
+  MAINTENANCE_TICKET: "Phiếu bảo trì",
+  MAINTENANCE_ALERT: "Thông báo bảo trì",
+  MAINTENANCE_COMPLETED: "Hoàn thành bảo trì",
   SYSTEM: "Hệ thống",
   SYSTEM_ALERT: "Cảnh báo hệ thống",
   INVENTORY_ALERT: "Tồn kho",

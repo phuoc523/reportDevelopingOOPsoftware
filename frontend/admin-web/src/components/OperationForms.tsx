@@ -241,7 +241,18 @@ export function MaintenanceForm({ ticket, prefill, hideSlotSelect = false, tenan
     const common = { title: form.title.trim(), description: form.description.trim(), category: finalCategory, priority: form.priority }
     try {
       if (ticket) await backend.updateMaintenance(ticket.id, tenantId, common)
-      else await backend.createMaintenance({ tenantId, machineId: Number(form.machineId), slotId: hideSlotSelect ? null : numberOrNull(form.slotId), ...common, reportedByActorId: principal.id })
+      else {
+        const selectedMachine = machines.find((m) => String(m.id) === form.machineId)
+        const locationId = selectedMachine ? numberOrNull(String(selectedMachine.locationId ?? '')) : null
+        await backend.createMaintenance({
+          tenantId,
+          machineId: Number(form.machineId),
+          ...(locationId ? { locationId } : {}),
+          slotId: hideSlotSelect ? null : numberOrNull(form.slotId),
+          ...common,
+          reportedByActorId: principal.id,
+        })
+      }
       saved(); close()
     } catch (reason) { setError(errorText(reason)) } finally { setSaving(false) }
   }
@@ -484,6 +495,20 @@ const CHECKLIST_TEMPLATES: Array<{ label: string; items: Array<{ itemName: strin
   },
 ]
 
+const POST_TEST_STATUS_LABELS: Record<string, string> = {
+  REQUESTED: 'Đang chờ kết quả',
+  PENDING: 'Đang chờ kết quả',
+  IN_PROGRESS: 'Đang kiểm thử',
+  PASSED: 'Đạt',
+  FAILED: 'Không đạt',
+}
+
+const REPAIR_RESULT_LABELS: Record<string, string> = {
+  SUCCESS: 'Hoàn thành',
+  PARTIAL: 'Hoàn thành một phần',
+  FAILED: 'Không thành công',
+}
+
 export function MaintenanceWorkflowForm({ ticket, tenantId, principal, close, saved }: { ticket: MaintenanceTicket; tenantId: number; principal: Principal; close: () => void; saved: () => void }) {
   const [history, setHistory] = useState<MaintenanceHistory | null>(null); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [busy, setBusy] = useState(false)
   const [technicians, setTechnicians] = useState<Account[]>([])
@@ -497,6 +522,7 @@ export function MaintenanceWorkflowForm({ ticket, tenantId, principal, close, sa
   const [editCheck, setEditCheck] = useState({ itemName: '', description: '', required: true })
   const [deletingItemId, setDeletingItemId] = useState<number | null>(null)
   const [repair, setRepair] = useState({ diagnosticResult: '', correctiveAction: '', replacedPart: '', repairResult: 'SUCCESS' })
+  const [completionNote, setCompletionNote] = useState('Đã hoàn thành toàn bộ công việc bảo trì')
   const load = useCallback(async () => { try { setHistory(await backend.maintenanceHistory(ticket.id, tenantId)) } catch (reason) { setError(errorText(reason)) } }, [ticket.id, tenantId])
   const loadTechnicians = useCallback(async () => {
     setTechLoading(true)
@@ -525,13 +551,17 @@ export function MaintenanceWorkflowForm({ ticket, tenantId, principal, close, sa
   const isTech = principal.roles.includes('TECHNICIAN')
   const ticketStatus = history?.ticket.status ?? ticket.status
   const ticketClosed = ticketStatus === 'COMPLETED' || ticketStatus === 'CANCELLED'
-  const canApprove = isOps && !(history?.ticket.approved ?? ticket.approved) && !ticketClosed
-  const canAssign = isOps
-  const canTechAct = isTech
-  const canAddChecklist = (isOps || isTech) && !ticketClosed
-  const canTest = (isTech || isOps) && !ticketClosed
-  const approved = history?.ticket.approved ?? ticket.approved ?? false
+  const isWaitingOpsClose = ticketStatus === 'READY_FOR_TEST'
+  const isReadOnlyReview = ticketClosed || isWaitingOpsClose
+  const reportedById = history?.ticket.reportedByActorId ?? ticket.reportedByActorId
   const assignedTechId = history?.ticket.assignedToActorId ?? ticket.assignedToActorId
+  const isTechCreated = Boolean(reportedById && assignedTechId && reportedById === assignedTechId)
+  const canApprove = isOps && !(history?.ticket.approved ?? ticket.approved) && !isReadOnlyReview
+  const canAssign = isOps && !isReadOnlyReview && !isTechCreated
+  const canTechAct = isTech && !isReadOnlyReview
+  const canAddChecklist = !isReadOnlyReview && (isTech || (isOps && !isTechCreated))
+  const canTest = !isReadOnlyReview && (isTech || (isOps && !isTechCreated))
+  const approved = history?.ticket.approved ?? ticket.approved ?? false
   const assignedTech = technicians.find((t) => t.id === assignedTechId)
   const filteredTechnicians = technicians.filter((tech) => {
     const q = techSearch.trim().toLowerCase()
@@ -540,10 +570,13 @@ export function MaintenanceWorkflowForm({ ticket, tenantId, principal, close, sa
   })
   const checklistItems = history?.checklist ?? []
   const completedChecklistCount = checklistItems.filter((item) => item.completed).length
+  const incompleteRequiredCount = checklistItems.filter((item) => item.required && !item.completed).length
   const checklistPct = checklistItems.length ? Math.round((completedChecklistCount / checklistItems.length) * 100) : 0
   const postTests = history?.postMaintenanceTests ?? []
   const latestPostTest = postTests.length ? postTests[postTests.length - 1] : null
   const hasPassedPostTest = latestPostTest?.status === 'PASSED'
+  const isAcknowledged = Boolean(history?.ticket.acknowledgedAt ?? ticket.acknowledgedAt)
+    || ['IN_PROGRESS', 'READY_FOR_TEST', 'COMPLETED', 'CANCELLED'].includes(ticketStatus)
 
   async function applyChecklistTemplate(template: typeof CHECKLIST_TEMPLATES[number]) {
     await run(async () => {
@@ -557,11 +590,13 @@ export function MaintenanceWorkflowForm({ ticket, tenantId, principal, close, sa
     <section>
       <h4>Thông tin, phê duyệt & phân công</h4>
       <div className="workflow-item">
-        <span><strong>{ticket.title}</strong><small>Máy #{ticket.machineId} · Duyệt: {approved ? 'Đã chấp nhận' : 'Chờ chấp nhận'} · Kỹ thuật viên: {assignedTech ? `${assignedTech.fullName} (#${assignedTech.id})` : (assignedTechId ? `#${assignedTechId}` : 'Chưa phân công')}</small></span>
+        <span><strong>{ticket.title}</strong><small>Máy #{ticket.machineId}{(!isTech || approved) ? ` · Duyệt: ${approved ? 'Đã chấp nhận' : 'Chờ chấp nhận'}` : ''} · Kỹ thuật viên: {assignedTech ? `${assignedTech.fullName} (#${assignedTech.id})` : (assignedTechId ? `#${assignedTechId}` : 'Chưa phân công')}</small></span>
         <div className="actions">
-          {approved ? <span className="badge active">Đã chấp nhận</span> : canApprove ? <button className="primary" disabled={busy} onClick={() => void run(() => backend.approveMaintenance(ticket.id, tenantId, principal.id, 'Đã chấp nhận phiếu bảo trì'), 'Đã chấp nhận phiếu bảo trì.')}>Chấp nhận phiếu</button> : <span className="badge pending">Chờ chấp nhận</span>}
+          {approved ? <span className="badge active">Đã chấp nhận</span> : canApprove ? <button className="primary" disabled={busy} onClick={() => void run(() => backend.approveMaintenance(ticket.id, tenantId, principal.id, 'Đã chấp nhận phiếu bảo trì'), 'Đã chấp nhận phiếu bảo trì.')}>Chấp nhận phiếu</button> : !isTech ? <span className="badge pending">Chờ chấp nhận</span> : null}
           {canAssign && <button type="button" className="primary" disabled={busy} onClick={() => { setTechSearch(''); setTechPickerOpen(true); if (!technicians.length) void loadTechnicians() }}>Phân công kỹ thuật viên</button>}
-          {canTechAct && <button type="button" className="primary" disabled={busy} onClick={() => void run(() => backend.acknowledgeMaintenance(ticket.id, tenantId, principal.id), 'Đã xác nhận nhận việc.')}>Xác nhận nhận việc</button>}
+          {canTechAct && !ticketClosed && !isAcknowledged && (
+            <button type="button" className="primary" disabled={busy} onClick={() => void run(() => backend.acknowledgeMaintenance(ticket.id, tenantId, principal.id), 'Đã xác nhận nhận việc.')}>Xác nhận nhận việc</button>
+          )}
         </div>
       </div>
     </section>
@@ -649,24 +684,58 @@ export function MaintenanceWorkflowForm({ ticket, tenantId, principal, close, sa
       {canAddChecklist && <div className="inline-form"><input placeholder="Tên bước kiểm tra tùy chỉnh" value={check.itemName} onChange={(event) => setCheck({ ...check, itemName: event.target.value })} /><input placeholder="Mô tả (tùy chọn)" value={check.description} onChange={(event) => setCheck({ ...check, description: event.target.value })} /><button type="button" disabled={busy || !check.itemName.trim()} onClick={() => { const name = check.itemName.trim(); const desc = check.description.trim(); setCheck({ itemName: '', description: '', required: true }); void run(() => backend.createChecklistItem(ticket.id, tenantId, name, desc, check.required), 'Đã thêm bước checklist.') }}>＋ Thêm bước</button></div>}
     </section>
     <section>
-      <h4>Test spray sau bảo trì</h4>
-      {canTest && <button disabled={busy} onClick={() => void run(() => backend.requestPostMaintenanceTest(ticket.id, tenantId, principal.id), 'Đã gửi yêu cầu test spray.')}>Yêu cầu test spray có kiểm soát</button>}
+      <h4>Kiểm thử xịt sau bảo trì</h4>
+      {canTest && <button disabled={busy} onClick={() => void run(() => backend.requestPostMaintenanceTest(ticket.id, tenantId, principal.id), 'Đã gửi yêu cầu kiểm thử xịt.')}>Yêu cầu kiểm thử xịt có kiểm soát</button>}
       {history?.postMaintenanceTests.length ? history.postMaintenanceTests.map((test) => <div className="workflow-item" key={test.id}>
-        <span><strong>{test.status}</strong><small>{test.externalTestId} · {test.resultMessage || 'Đang chờ kết quả'}</small></span>
+        <span><strong>{POST_TEST_STATUS_LABELS[test.status] ?? test.status}</strong><small>{test.externalTestId} · {test.resultMessage || 'Đang chờ kết quả'}</small></span>
         {canTest && test.status !== 'PASSED' && test.status !== 'FAILED' && (
           <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-            <button type="button" className="primary" disabled={busy} onClick={() => void run(() => backend.recordPostMaintenanceTestResult({ tenantId, externalTestId: test.externalTestId, status: 'PASSED', resultMessage: 'Kiểm thử sau bảo trì đạt yêu cầu' }), 'Đã xác nhận kiểm thử sau bảo trì ĐẠT (PASSED).')}>Đạt (PASSED)</button>
-            <button type="button" className="danger" disabled={busy} onClick={() => void run(() => backend.recordPostMaintenanceTestResult({ tenantId, externalTestId: test.externalTestId, status: 'FAILED', resultMessage: 'Kiểm thử sau bảo trì chưa đạt' }), 'Đã ghi nhận kiểm thử KHÔNG ĐẠT (FAILED).')}>Không đạt</button>
+            <button type="button" className="primary" disabled={busy} onClick={() => void run(() => backend.recordPostMaintenanceTestResult({ tenantId, externalTestId: test.externalTestId, status: 'PASSED', resultMessage: 'Kiểm thử sau bảo trì đạt yêu cầu' }), 'Đã xác nhận kiểm thử sau bảo trì ĐẠT.')}>Đạt</button>
+            <button type="button" className="danger" disabled={busy} onClick={() => void run(() => backend.recordPostMaintenanceTestResult({ tenantId, externalTestId: test.externalTestId, status: 'FAILED', resultMessage: 'Kiểm thử sau bảo trì chưa đạt' }), 'Đã ghi nhận kiểm thử KHÔNG ĐẠT.')}>Không đạt</button>
           </div>
         )}
-      </div>) : <small style={{ color: '#6e7872' }}>Chưa có lần test spray nào.</small>}
+      </div>) : <small style={{ color: '#6e7872' }}>Chưa có lần kiểm thử xịt nào.</small>}
     </section>
     <section>
       <h4>Kết quả sửa chữa</h4>
-      {canTechAct && <div className="compact-form"><textarea placeholder="Kết quả chẩn đoán" value={repair.diagnosticResult} onChange={(event) => setRepair({ ...repair, diagnosticResult: event.target.value })} /><textarea placeholder="Hành động sửa chữa" value={repair.correctiveAction} onChange={(event) => setRepair({ ...repair, correctiveAction: event.target.value })} /><input placeholder="Linh kiện thay thế (tùy chọn)" value={repair.replacedPart} onChange={(event) => setRepair({ ...repair, replacedPart: event.target.value })} /><select value={repair.repairResult} onChange={(event) => setRepair({ ...repair, repairResult: event.target.value })}><option value="SUCCESS">Hoàn thành</option><option value="PARTIAL">Hoàn thành một phần</option><option value="FAILED">Không thành công</option></select><button type="button" className="primary" disabled={busy} onClick={() => { if (!hasPassedPostTest) { setNotice(''); setError('Yêu cầu test spray trước khi ghi kết quả'); return } if (!repair.diagnosticResult.trim() || !repair.correctiveAction.trim()) { setNotice(''); setError('Vui lòng nhập kết quả chẩn đoán và hành động sửa chữa.'); return } void run(() => backend.createRepairLog(ticket.id, { tenantId, diagnosedByActorId: principal.id, diagnosticResult: repair.diagnosticResult.trim(), correctiveAction: repair.correctiveAction.trim(), replacedPart: repair.replacedPart.trim() || null, repairResult: repair.repairResult }), 'Đã ghi kết quả sửa chữa.') }}>Ghi kết quả</button></div>}
-      {history?.repairLogs.length ? history.repairLogs.map((log) => <div className="workflow-item" key={log.id}><span><strong>{log.repairResult}</strong><small>{log.diagnosticResult} · {log.correctiveAction}</small></span></div>) : <small style={{ color: '#6e7872' }}>Chưa có nhật ký sửa chữa.</small>}
+      {canTechAct && !ticketClosed && !isWaitingOpsClose && <div className="compact-form"><textarea placeholder="Kết quả chẩn đoán" value={repair.diagnosticResult} onChange={(event) => setRepair({ ...repair, diagnosticResult: event.target.value })} /><textarea placeholder="Hành động sửa chữa (tùy chọn)" value={repair.correctiveAction} onChange={(event) => setRepair({ ...repair, correctiveAction: event.target.value })} /><input placeholder="Linh kiện thay thế (tùy chọn)" value={repair.replacedPart} onChange={(event) => setRepair({ ...repair, replacedPart: event.target.value })} /><select value={repair.repairResult} onChange={(event) => setRepair({ ...repair, repairResult: event.target.value })}><option value="SUCCESS">Hoàn thành</option><option value="PARTIAL">Hoàn thành một phần</option><option value="FAILED">Không thành công</option></select><button type="button" className="primary" disabled={busy} onClick={() => { if (!hasPassedPostTest) { setNotice(''); setError('Yêu cầu kiểm thử xịt trước khi ghi kết quả'); return } if (!repair.diagnosticResult.trim()) { setNotice(''); setError('Vui lòng nhập kết quả chẩn đoán.'); return } void run(() => backend.createRepairLog(ticket.id, { tenantId, diagnosedByActorId: principal.id, diagnosticResult: repair.diagnosticResult.trim(), correctiveAction: repair.correctiveAction.trim() || 'Không có ghi chú thêm', replacedPart: repair.replacedPart.trim() || null, repairResult: repair.repairResult }), 'Đã ghi kết quả sửa chữa.') }}>Ghi kết quả</button></div>}
+      {history?.repairLogs.length ? history.repairLogs.map((log) => <div className="workflow-item" key={log.id}><span><strong>{REPAIR_RESULT_LABELS[log.repairResult] ?? log.repairResult}</strong><small>{log.diagnosticResult}{log.correctiveAction && log.correctiveAction !== 'Không có ghi chú thêm' ? ` · ${log.correctiveAction}` : ''}</small></span></div>) : <small style={{ color: '#6e7872' }}>Chưa có nhật ký sửa chữa.</small>}
     </section>
     {history?.alertLink && <section><h4>Cảnh báo liên kết</h4><p style={{ margin: 0, fontSize: 13 }}>{history.alertLink.alertType} · #{history.alertLink.sourceAlertId} · Máy {history.alertLink.machineId}</p></section>}
+    {isTech && !ticketClosed && (
+      <section>
+        <h4>Hoàn thành phiếu &amp; gửi Quản lý vận hành</h4>
+        {isWaitingOpsClose ? (
+          <div className="notice">✓ Bạn đã hoàn thành phiếu và gửi báo cáo tới Quản lý vận hành. Đang chờ kiểm tra và đóng phiếu.</div>
+        ) : (
+          <div style={{ display: 'grid', gap: 10 }}>
+            {incompleteRequiredCount > 0 && (
+              <div className="error-box" style={{ margin: 0 }}>
+                Còn {incompleteRequiredCount} bước kiểm tra bắt buộc chưa hoàn thành. Vui lòng hoàn thành hết trước khi gửi quản lý vận hành.
+              </div>
+            )}
+            <div className="inline-form">
+              <input
+                placeholder="Ghi chú báo cáo gửi quản lý vận hành (tùy chọn)…"
+                value={completionNote}
+                onChange={(event) => setCompletionNote(event.target.value)}
+              />
+              <button
+                type="button"
+                className="primary"
+                disabled={busy || incompleteRequiredCount > 0}
+                onClick={() => void run(
+                  () => backend.reportMaintenanceComplete(ticket.id, tenantId, principal.id, completionNote.trim() || 'Đã hoàn thành bảo trì'),
+                  'Đã hoàn thành phiếu và gửi báo cáo tới Quản lý vận hành để kiểm tra & đóng phiếu.',
+                )}
+              >
+                Hoàn thành phiếu
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+    )}
     {notice && <div className="notice">✓ {notice}</div>}
     {error && <div className="error-box">{error}</div>}<div className="modal-actions"><button onClick={close}>Đóng</button></div>
   </div></Modal>

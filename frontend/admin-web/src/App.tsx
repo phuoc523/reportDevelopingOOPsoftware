@@ -771,9 +771,15 @@ const valueLabels: Record<string, string> = {
   OPEN: "Đang mở",
   ACKNOWLEDGED: "Đã xác nhận",
   ASSIGNED: "Đã phân công",
+  IN_PROGRESS: "Đang bảo trì",
+  WAITING_FOR_PARTS: "Chờ linh kiện",
+  READY_FOR_TEST: "Chờ nghiệm thu / đóng phiếu",
   ESCALATED: "Đã chuyển cấp",
   RESOLVED: "Đã xử lý",
   PENDING: "Đang chờ",
+  REQUESTED: "Đang chờ kết quả",
+  PASSED: "Đạt",
+  PARTIAL: "Hoàn thành một phần",
   PAID: "Đã thanh toán",
   FAILED: "Thất bại",
   CONFIRMED: "Đã xác nhận",
@@ -788,6 +794,18 @@ const valueLabels: Record<string, string> = {
   REFUNDED: "Đã hoàn tiền",
   LOW_STOCK: "Sắp hết nước hoa",
   MACHINE_OFFLINE: "Máy mất kết nối",
+  NOZZLE_CLOG: "Nghẹt / tắc đầu phun",
+  PUMP_FAILURE: "Lỗi bơm / van phun",
+  SENSOR_FAULT: "Lỗi cảm biến",
+  SENSOR_FAILURE: "Lỗi cảm biến",
+  ACTUATOR_FAILURE: "Lỗi van phun / đầu phun",
+  LEAKAGE: "Rò rỉ dung dịch",
+  CONNECTIVITY: "Mất kết nối mạng / MQTT",
+  DOOR_OPEN: "Cửa máy mở / an ninh",
+  ROUTINE_MAINTENANCE: "Bảo trì định kỳ",
+  MINOR: "Nhẹ",
+  MODERATE: "Trung bình",
+  MAJOR: "Nghiêm trọng",
   DEVICE: "Thiết bị",
   INVENTORY: "Kho hàng",
   MONITOR: "Giám sát",
@@ -2065,6 +2083,7 @@ function Admin({
     useState<MaintenanceTicket | null>(null);
   const [showAccountSettings, setShowAccountSettings] = useState(false);
   const [closingTicket, setClosingTicket] = useState<{
+    mode: "REPORT_COMPLETE" | "CLOSE";
     ticket: MaintenanceTicket;
     tenantId: number;
   } | null>(null);
@@ -2394,15 +2413,41 @@ function Admin({
             const products = groups.flatMap((group) => group.products);
             setCatalogProducts(products);
             const productMap = new Map(products.map((p) => [p.id, p.name]));
-            data = groups
-              .flatMap((group) => group.campaigns)
-              .map((campaign) => ({
-                ...campaign,
-                tenantName: tenantNameOf(campaign.tenantId),
-                productName:
-                  productMap.get(campaign.productId) ??
-                  `#${campaign.productId}`,
-              })) as unknown as Row[];
+            const groupedCampaigns = new Map<
+              string,
+              { representative: Campaign; productNames: Set<string>; campaignIds: number[] }
+            >();
+            for (const campaign of groups.flatMap((group) => group.campaigns)) {
+              const key = [
+                campaign.tenantId,
+                campaign.name.trim().toLowerCase(),
+                campaign.discountType,
+                campaign.discountValue,
+                campaign.startAt,
+                campaign.endAt,
+                campaign.active,
+              ].join("|");
+              const pName =
+                productMap.get(campaign.productId) ?? `#${campaign.productId}`;
+              const existing = groupedCampaigns.get(key);
+              if (existing) {
+                existing.productNames.add(pName);
+                existing.campaignIds.push(campaign.id);
+              } else {
+                groupedCampaigns.set(key, {
+                  representative: campaign,
+                  productNames: new Set([pName]),
+                  campaignIds: [campaign.id],
+                });
+              }
+            }
+            data = Array.from(groupedCampaigns.values()).map(
+              ({ representative, productNames }) => ({
+                ...representative,
+                tenantName: tenantNameOf(representative.tenantId),
+                productName: Array.from(productNames).join(", "),
+              }),
+            ) as unknown as Row[];
             break;
           }
           case "machines": {
@@ -3786,6 +3831,36 @@ function Admin({
         );
       }
       if (isOpsManager) {
+        const isTechCreated = Boolean(
+          ticket.reportedByActorId &&
+            ticket.assignedToActorId &&
+            ticket.reportedByActorId === ticket.assignedToActorId,
+        );
+        if (ticket.status === "READY_FOR_TEST") {
+          return (
+            <>
+              <button onClick={() => setMaintenanceWorkflow(ticket)}>
+                Kiểm tra chi tiết
+              </button>
+              {can(principal, ["MAINTENANCE_MANAGE"]) && (
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setClosingTicket({
+                      mode: "CLOSE",
+                      ticket,
+                      tenantId: ticketTenantId,
+                    });
+                    setCloseTicketNote("Đã kiểm tra chi tiết và đóng phiếu bảo trì");
+                    setCloseTicketError("");
+                  }}
+                >
+                  Đóng phiếu
+                </button>
+              )}
+            </>
+          );
+        }
         return (
           <>
             {!ticket.approved &&
@@ -3810,13 +3885,20 @@ function Admin({
                 </button>
               )}
             <button onClick={() => setMaintenanceWorkflow(ticket)}>
-              Phân công & quy trình
+              {ticket.status === "COMPLETED" ||
+              ticket.status === "CANCELLED" ||
+              isTechCreated
+                ? "Chi tiết"
+                : "Phân công & quy trình"}
             </button>
-            {can(principal, ["MAINTENANCE_MANAGE"]) && (
-              <button onClick={() => setMaintenanceEditor(ticket)}>
-                Chỉnh sửa
-              </button>
-            )}
+            {can(principal, ["MAINTENANCE_MANAGE"]) &&
+              !isTechCreated &&
+              ticket.status !== "COMPLETED" &&
+              ticket.status !== "CANCELLED" && (
+                <button onClick={() => setMaintenanceEditor(ticket)}>
+                  Chỉnh sửa
+                </button>
+              )}
             {can(principal, ["MAINTENANCE_MANAGE"]) &&
               (ticket.status === "COMPLETED" ? (
                 <button
@@ -3836,20 +3918,43 @@ function Admin({
                   Mở lại
                 </button>
               ) : (
-                <button
-                  onClick={() => {
-                    setClosingTicket({ ticket, tenantId: ticketTenantId });
-                    setCloseTicketNote("");
-                    setCloseTicketError("");
-                  }}
-                >
-                  Đóng phiếu
-                </button>
+                ticket.status !== "CANCELLED" && (
+                  <button
+                    onClick={() => {
+                      setClosingTicket({
+                        mode: "CLOSE",
+                        ticket,
+                        tenantId: ticketTenantId,
+                      });
+                      setCloseTicketNote("Đã kiểm tra và đóng phiếu bảo trì");
+                      setCloseTicketError("");
+                    }}
+                  >
+                    Đóng phiếu
+                  </button>
+                )
               ))}
           </>
         );
       }
       if (isTechnician) {
+        if (ticket.status === "COMPLETED" || ticket.status === "CANCELLED") {
+          return (
+            <button onClick={() => setMaintenanceWorkflow(ticket)}>
+              Chi tiết
+            </button>
+          );
+        }
+        if (ticket.status === "READY_FOR_TEST") {
+          return (
+            <>
+              <button onClick={() => setMaintenanceWorkflow(ticket)}>
+                Chi tiết
+              </button>
+              <span className="badge active">Đã gửi quản lý vận hành</span>
+            </>
+          );
+        }
         return (
           <>
             <button
@@ -3858,17 +3963,19 @@ function Admin({
             >
               Thực hiện bảo trì
             </button>
-            {ticket.status !== "COMPLETED" && ticket.status !== "CANCELLED" && (
-              <button
-                onClick={() => {
-                  setClosingTicket({ ticket, tenantId: ticketTenantId });
-                  setCloseTicketNote("");
-                  setCloseTicketError("");
-                }}
-              >
-                Đóng phiếu
-              </button>
-            )}
+            <button
+              onClick={() => {
+                setClosingTicket({
+                  mode: "REPORT_COMPLETE",
+                  ticket,
+                  tenantId: ticketTenantId,
+                });
+                setCloseTicketNote("Đã hoàn thành toàn bộ công việc bảo trì");
+                setCloseTicketError("");
+              }}
+            >
+              Hoàn thành phiếu
+            </button>
           </>
         );
       }
@@ -4750,7 +4857,11 @@ function Admin({
       )}
       {closingTicket && (
         <Modal
-          title={`Đóng phiếu bảo trì #${closingTicket.ticket.id}`}
+          title={
+            closingTicket.mode === "REPORT_COMPLETE"
+              ? `Hoàn thành phiếu bảo trì #${closingTicket.ticket.id}`
+              : `Đóng phiếu bảo trì #${closingTicket.ticket.id}`
+          }
           close={() => {
             if (!closeTicketBusy) setClosingTicket(null);
           }}
@@ -4759,58 +4870,76 @@ function Admin({
             className="form-grid"
             onSubmit={(event) => {
               event.preventDefault();
+              const isReport = closingTicket.mode === "REPORT_COMPLETE";
               const note = closeTicketNote.trim();
               if (!note) {
-                setCloseTicketError("Vui lòng nhập ghi chú đóng phiếu.");
+                setCloseTicketError(
+                  isReport
+                    ? "Vui lòng nhập ghi chú báo cáo hoàn thành gửi quản lý vận hành."
+                    : "Vui lòng nhập ghi chú nghiệm thu / đóng phiếu.",
+                );
                 return;
               }
               setCloseTicketBusy(true);
               setCloseTicketError("");
-              void backend
-                .closeMaintenance(
+              const runAction = async () => {
+                if (isReport) {
+                  await backend.reportMaintenanceComplete(
+                    closingTicket.ticket.id,
+                    closingTicket.tenantId,
+                    principal.id,
+                    note,
+                  );
+                  return "Đã hoàn thành phiếu và gửi báo cáo tới Quản lý vận hành để kiểm tra & đóng phiếu.";
+                }
+                await backend.closeMaintenance(
                   closingTicket.ticket.id,
                   closingTicket.tenantId,
                   principal.id,
                   note,
-                )
-                .then(async () => {
-                  const alerts = await backend
-                    .alerts(closingTicket.tenantId)
-                    .catch(() => []);
-                  const unresolved = alerts.filter(
-                    (a) => String(a.status ?? "").toUpperCase() !== "RESOLVED",
+                  true,
+                );
+                const alerts = await backend
+                  .alerts(closingTicket.tenantId)
+                  .catch(() => []);
+                const unresolved = alerts.filter(
+                  (a) => String(a.status ?? "").toUpperCase() !== "RESOLVED",
+                );
+                const titleMatch = closingTicket.ticket.title.match(/#(\d+)/);
+                const explicitAlertId = titleMatch
+                  ? Number(titleMatch[1])
+                  : null;
+                const matched = unresolved.filter((a) => {
+                  if (explicitAlertId)
+                    return Number(a.id) === explicitAlertId;
+                  return (
+                    String(a.machineId) ===
+                      String(closingTicket.ticket.machineId) &&
+                    String(a.type ?? "").toUpperCase() ===
+                      String(
+                        closingTicket.ticket.category ?? "",
+                      ).toUpperCase()
                   );
-                  const titleMatch = closingTicket.ticket.title.match(/#(\d+)/);
-                  const explicitAlertId = titleMatch
-                    ? Number(titleMatch[1])
-                    : null;
-                  const matched = unresolved.filter((a) => {
-                    if (explicitAlertId)
-                      return Number(a.id) === explicitAlertId;
-                    return (
-                      String(a.machineId) ===
-                        String(closingTicket.ticket.machineId) &&
-                      String(a.type ?? "").toUpperCase() ===
-                        String(
-                          closingTicket.ticket.category ?? "",
-                        ).toUpperCase()
-                    );
-                  });
-                  await Promise.all(
-                    matched.map((a) =>
-                      backend
-                        .alertAction(
-                          closingTicket.tenantId,
-                          a.id,
-                          "resolve",
-                          `Tự động đóng khi hoàn tất phiếu bảo trì #${closingTicket.ticket.id}`,
-                        )
-                        .catch(() => undefined),
-                    ),
-                  );
+                });
+                await Promise.all(
+                  matched.map((a) =>
+                    backend
+                      .alertAction(
+                        closingTicket.tenantId,
+                        a.id,
+                        "resolve",
+                        `Tự động đóng khi hoàn tất phiếu bảo trì #${closingTicket.ticket.id}`,
+                      )
+                      .catch(() => undefined),
+                  ),
+                );
+                return "Đã kiểm tra và đóng phiếu bảo trì.";
+              };
+              void runAction()
+                .then((message) => {
                   setClosingTicket(null);
                   setCloseTicketNote("");
-                  setNotice("Đã đóng phiếu bảo trì.");
+                  setNotice(message);
                   void load();
                 })
                 .catch((reason) => setCloseTicketError(errorText(reason)))
@@ -4821,12 +4950,18 @@ function Admin({
               <strong>{closingTicket.ticket.title}</strong>
             </div>
             <label className="full">
-              Ghi chú đóng phiếu
+              {closingTicket.mode === "REPORT_COMPLETE"
+                ? "Ghi chú báo cáo hoàn thành gửi quản lý vận hành"
+                : "Ghi chú nghiệm thu / đóng phiếu"}
               <textarea
                 autoFocus
                 required
                 rows={3}
-                placeholder="Nhập ghi chú nghiệm thu / đóng phiếu…"
+                placeholder={
+                  closingTicket.mode === "REPORT_COMPLETE"
+                    ? "Nhập nội dung đã hoàn tất gửi quản lý vận hành kiểm tra…"
+                    : "Nhập ghi chú nghiệm thu / đóng phiếu…"
+                }
                 value={closeTicketNote}
                 onChange={(event) => setCloseTicketNote(event.target.value)}
               />
@@ -4847,7 +4982,11 @@ function Admin({
                 className="primary"
                 disabled={closeTicketBusy || !closeTicketNote.trim()}
               >
-                {closeTicketBusy ? "Đang đóng phiếu…" : "Xác nhận đóng phiếu"}
+                {closeTicketBusy
+                  ? "Đang xử lý…"
+                  : closingTicket.mode === "REPORT_COMPLETE"
+                    ? "Hoàn thành phiếu & gửi quản lý vận hành"
+                    : "Xác nhận đóng phiếu"}
               </button>
             </div>
           </form>

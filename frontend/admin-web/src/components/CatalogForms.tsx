@@ -68,10 +68,11 @@ export function CampaignForm({ campaign, tenantId, products, close, saved }: {
   }
 
   async function submit(event: FormEvent) {
-    event.preventDefault(); setError('')
+    event.preventDefault(); if (saving) return; setError('')
+    const uniqueProductIds = Array.from(new Set(selectedProductIds))
     if (campaign) {
       if (!form.productId) { setError('Vui lòng chọn sản phẩm áp dụng chiến dịch.'); return }
-    } else if (!selectedProductIds.length) {
+    } else if (!uniqueProductIds.length) {
       setError('Vui lòng chọn ít nhất 1 sản phẩm (hoặc tick Tất cả sản phẩm).'); return
     }
     if (form.discountValue <= 0) { setError('Giá trị giảm phải lớn hơn 0.'); return }
@@ -92,7 +93,7 @@ export function CampaignForm({ campaign, tenantId, products, close, saved }: {
         saved(result, 'Đã cập nhật chiến dịch.')
       } else {
         const created = await Promise.all(
-          selectedProductIds.map((productId) =>
+          uniqueProductIds.map((productId) =>
             backend.createCampaign({
               ...form,
               productId,
