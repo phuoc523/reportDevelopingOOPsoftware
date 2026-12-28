@@ -19,9 +19,10 @@ for dashboard, payment synchronization, and replay.
 Vietnamese integration notes: [Tích hợp Reporting](docs/reporting-integration.md).
 Shared Redis setup, cache boundaries, and verification steps are in the
 [Redis guide](docs/redis/README.md).
-The [Identity and Platform guide](docs/identity-platform.md) includes the one-command PowerShell demo and verification.
-See the [final Identity and Gateway verification report](docs/identity-platform/FINAL-VERIFICATION.md) for snapshot results and integration conditions.
-The [Phase 3.1 verification report](docs/identity-platform/PERFORMANCE-VERIFICATION.md) records the tested performance changes and measurements.
+The [Identity and Platform guide](https://github.com/phuoc523/reportDevelopingOOPsoftware/blob/a1d3aea73d201bb40c57d97c09d49b91c31400bc/docs/identity-platform.md) includes the one-command PowerShell demo and verification.
+See the [Identity and Platform handover / PR #10](https://github.com/phuoc523/reportDevelopingOOPsoftware/blob/a1d3aea73d201bb40c57d97c09d49b91c31400bc/docs/identity-platform/CLEANUP-HANDOFF.md) for contribution scope, CI evidence and remaining limitations.
+See the [final Identity and Gateway verification report](https://github.com/phuoc523/reportDevelopingOOPsoftware/blob/a1d3aea73d201bb40c57d97c09d49b91c31400bc/docs/identity-platform/FINAL-VERIFICATION.md) for snapshot results and integration conditions.
+The [Phase 3.1 verification report](https://github.com/phuoc523/reportDevelopingOOPsoftware/blob/a1d3aea73d201bb40c57d97c09d49b91c31400bc/docs/identity-platform/PERFORMANCE-VERIFICATION.md) records the tested performance changes and measurements.
 Kafka topics, outbox guarantees, DLT handling and remaining synchronous boundaries
 are documented in [Kafka integration](docs/kafka-integration.md).
 
